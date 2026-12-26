@@ -417,6 +417,10 @@
       e.preventDefault();
       e.stopImmediatePropagation();
       if (navBusy) return;
+      if (typeof window.confirmUnsavedChanges === 'function') {
+        const ok = await window.confirmUnsavedChanges('returning to Home');
+        if (!ok) return;
+      }
       navBusy = true;
 
       try {

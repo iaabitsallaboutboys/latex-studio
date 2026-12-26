@@ -224,6 +224,75 @@ function makeRelFromShadowDir(projDir, shadowDir, targetRel) {
   return path.relative(shadowDir, fullTarget).replace(/\\/g, '/');
 }
 
+const LEGACY_UNICODE_PUNCT_RE = /[\u2013\u2014\u2018\u2019\u201C\u201D\u2026\u00A0]/g;
+const LEGACY_UNICODE_PUNCT_MAP = {
+  '\u2013': '--',
+  '\u2014': '---',
+  '\u2018': '`',
+  '\u2019': "'",
+  '\u201C': '``',
+  '\u201D': "''",
+  '\u2026': '\\ldots{}',
+  '\u00A0': '~'
+};
+const VERBATIM_ENV_RE = /(?:verbatim\*?|lstlisting|minted|Verbatim|BVerbatim|LVerbatim)/;
+const PROTECTED_PATH_CMD_RE = /\\(?:includepdf|includegraphics|input|include|subfile|bibliography|addbibresource|url|href|label|ref|eqref|pageref|cite[a-z]*|hyperref)\*?(?:\s*<[^>]*>|\s*\[[^\]]*\])*\s*\{/g;
+
+function replaceUnicodePunctSegment(seg) {
+  return seg.replace(LEGACY_UNICODE_PUNCT_RE, (ch) => LEGACY_UNICODE_PUNCT_MAP[ch] || ch);
+}
+
+function mapLegacyUnicodePunctuation(rawText) {
+  const lines = String(rawText || '').split(/\r?\n/);
+  let inVerbatim = null;
+  let changed = false;
+
+  const outLines = lines.map((line) => {
+    if (inVerbatim) {
+      const endRe = new RegExp(`\\\\end\\s*\\{\\s*${inVerbatim.replace('*', '\\*')}\\s*\\}`);
+      if (endRe.test(line)) inVerbatim = null;
+      return line;
+    }
+
+    const [codePart, commentPart] = splitLineComment(line);
+    if (!codePart) return line;
+
+    const begM = codePart.match(new RegExp(`\\\\begin\\s*\\{\\s*(${VERBATIM_ENV_RE.source})\\s*\\}`));
+    if (begM) {
+      const env = begM[1];
+      const endSameLine = new RegExp(`\\\\end\\s*\\{\\s*${env.replace('*', '\\*')}\\s*\\}`).test(codePart.slice(begM.index + begM[0].length));
+      if (!endSameLine) inVerbatim = env;
+      return line;
+    }
+
+    if (!LEGACY_UNICODE_PUNCT_RE.test(codePart)) return line;
+    LEGACY_UNICODE_PUNCT_RE.lastIndex = 0;
+
+    let res = '';
+    let last = 0;
+    PROTECTED_PATH_CMD_RE.lastIndex = 0;
+    let m;
+    while ((m = PROTECTED_PATH_CMD_RE.exec(codePart))) {
+      const braceStart = m.index + m[0].length - 1;
+      res += replaceUnicodePunctSegment(codePart.slice(last, braceStart + 1));
+      const blk = readBalanced(codePart, braceStart, '{', '}');
+      if (blk) {
+        res += blk.content + '}';
+        last = blk.end;
+        PROTECTED_PATH_CMD_RE.lastIndex = blk.end;
+      } else {
+        last = braceStart + 1;
+      }
+    }
+    res += replaceUnicodePunctSegment(codePart.slice(last));
+
+    if (res !== codePart) changed = true;
+    return res + commentPart;
+  });
+
+  return { content: outLines.join('\n'), changed };
+}
+
 function applyCompatShims(rawTex, failedFontsSet = new Set(), envOpts = {}) {
   let out = String(rawTex || '');
   const fixes = envOpts._sharedFixes || [];
@@ -236,7 +305,7 @@ function applyCompatShims(rawTex, failedFontsSet = new Set(), envOpts = {}) {
     projectFiles = null,
     shadowPrefix = '_turbo_',
     isRoot = true,
-    _state = { incIdx: 0, imgIdx: 0, stagedMap: new Map(), stagedToReal: new Map(), visited: new Set() }
+    _state = { incIdx: 0, imgIdx: 0, stagedMap: new Map(), stagedToReal: new Map(), visited: new Set(), isLegacyFontDoc: false }
   } = envOpts || {};
 
   const rootDirPosix = rootRel ? path.posix.dirname(rootRel) : '.';
@@ -247,6 +316,12 @@ function applyCompatShims(rawTex, failedFontsSet = new Set(), envOpts = {}) {
   };
 
   if (isRoot) {
+    const strippedRoot = out.split(/\r?\n/).map(ln => splitLineComment(ln)[0]).join('\n');
+    const hasUnicodeFontPkg =
+      /\\usepackage(?:\[[^\]]*\])?\{[^}]*\b(?:fontspec|polyglossia|xeCJK|unicode-math)\b/.test(strippedRoot) ||
+      /\\(?:setmainfont|setsansfont|setmonofont|babelfont)\b/.test(strippedRoot);
+    _state.isLegacyFontDoc = !hasUnicodeFontPkg;
+
     // 1. Fix babel LuaTeX-only bidi=basic / bidi=bidi-l / bidi=bidi-r
     out = out.replace(/\\usepackage\s*\[([\s\S]*?)\]\s*\{babel\}/g, (match, opts) => {
       if (!/\bbidi\s*=\s*(?:basic(?:-r)?|bidi-[lr])\b/i.test(opts)) return match;
@@ -536,6 +611,14 @@ function applyCompatShims(rawTex, failedFontsSet = new Set(), envOpts = {}) {
           }
         }
       }
+    }
+  }
+
+  if (_state.isLegacyFontDoc) {
+    const mapped = mapLegacyUnicodePunctuation(out);
+    if (mapped.changed) {
+      out = mapped.content;
+      recordFix('unicode: mapped punctuation for 8-bit TeX font');
     }
   }
 

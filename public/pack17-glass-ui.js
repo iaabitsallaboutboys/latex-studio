@@ -206,10 +206,101 @@
       max-width: 170px;
     }
     header .ls-sel-btn[data-for="projectSelect"] {
-      max-width: 165px;
+      max-width: 215px;
     }
     header .ls-sel-btn[data-for="mainFileSelect"] {
       max-width: 135px;
+    }
+
+    /* Split Projects Pill: click name to rename inline, click arrow to switch projects */
+    .ls-sel-btn.ls-proj-split {
+      padding: 0 !important;
+      gap: 0;
+      overflow: hidden;
+      min-width: 96px;
+      max-width: 215px;
+    }
+    .ls-proj-name-btn {
+      flex: 1;
+      min-width: 0 !important;
+      height: 100%;
+      padding: 0 6px 0 10px !important;
+      border: none !important;
+      border-radius: 0 !important;
+      background: transparent !important;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12.2px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: text;
+      box-shadow: none !important;
+      transition: background-color 0.14s ease, color 0.14s ease;
+    }
+    .ls-proj-name-btn:hover {
+      background: rgba(129, 140, 248, 0.1) !important;
+      color: var(--text);
+    }
+    .ls-proj-edit-ic {
+      width: 11px !important;
+      height: 11px !important;
+      flex-shrink: 0;
+      color: var(--muted);
+      opacity: 0;
+      transition: opacity 0.15s ease, transform 0.15s var(--ls-spring);
+    }
+    .ls-proj-name-btn:hover .ls-proj-edit-ic,
+    .ls-proj-name-btn:focus-visible .ls-proj-edit-ic {
+      opacity: 0.78;
+    }
+    .ls-proj-split-sep {
+      width: 1px;
+      height: 14px;
+      background: var(--border);
+      flex-shrink: 0;
+    }
+    .ls-proj-arrow-btn {
+      width: 26px !important;
+      min-width: 26px !important;
+      height: 100%;
+      padding: 0 !important;
+      border: none !important;
+      border-radius: 0 !important;
+      background: transparent !important;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      cursor: pointer;
+      box-shadow: none !important;
+      transition: background-color 0.14s ease, color 0.14s ease;
+    }
+    .ls-proj-arrow-btn:hover {
+      background: rgba(129, 140, 248, 0.14) !important;
+      color: var(--text);
+    }
+    .ls-proj-rename-input {
+      flex: 1;
+      min-width: 84px;
+      width: 140px;
+      height: 100%;
+      padding: 0 8px;
+      border: none !important;
+      border-radius: 0 !important;
+      outline: none !important;
+      box-shadow: none !important;
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12.2px;
+      font-weight: 500;
+    }
+    .ls-sel-btn.ls-proj-split.renaming {
+      border-color: var(--accent, #6366f1) !important;
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
     }
 
     /* Compact sizing inside toolbars & modals */
@@ -387,11 +478,16 @@
         `<span class="ls-sel-opt-txt"></span>` +
         `<svg class="ic ls-sel-chk" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>`;
       btn.querySelector('.ls-sel-opt-txt').textContent = opt.textContent || opt.label || '';
-      btn.onclick = (e) => {
+      btn.onclick = async (e) => {
         e.preventDefault();
         e.stopPropagation();
         if (opt.disabled) return;
         const prevVal = sel.value;
+        if (sel.id === 'projectSelect' && opt.value !== prevVal && typeof isDirty !== 'undefined' && isDirty && typeof window.confirmUnsavedChanges === 'function') {
+          closeSelectMenu();
+          const ok = await window.confirmUnsavedChanges(`switching to "${opt.value}"`);
+          if (!ok) return;
+        }
         sel.value = opt.value;
         if (sel._lsSyncBtn) sel._lsSyncBtn();
         closeSelectMenu();
@@ -469,10 +565,187 @@
     }
   }
 
+  function migrateRenamedProjectStorage(oldName, newName) {
+    const moveObjKey = (key) => {
+      try {
+        const obj = JSON.parse(localStorage.getItem(key) || '{}');
+        if (obj && typeof obj === 'object' && Object.prototype.hasOwnProperty.call(obj, oldName)) {
+          obj[newName] = obj[oldName];
+          delete obj[oldName];
+          localStorage.setItem(key, JSON.stringify(obj));
+        }
+      } catch {}
+    };
+    moveObjKey('latex_project_opened_v1');
+    moveObjKey('latex_open_tabs_v1');
+    try {
+      const pins = JSON.parse(localStorage.getItem('latex_pinned_projects_v1') || '[]');
+      if (Array.isArray(pins) && pins.includes(oldName)) {
+        const next = [...new Set(pins.map(x => x === oldName ? newName : x))];
+        localStorage.setItem('latex_pinned_projects_v1', JSON.stringify(next));
+      }
+    } catch {}
+    ['latex_last_opened_v1', 'latex_pending_task_v1'].forEach((key) => {
+      try {
+        const rec = JSON.parse(localStorage.getItem(key) || 'null');
+        if (rec && rec.project === oldName) {
+          rec.project = newName;
+          localStorage.setItem(key, JSON.stringify(rec));
+        }
+      } catch {}
+    });
+  }
+
   function upgradeSelectElement(sel) {
     if (!sel || sel.tagName !== 'SELECT' || sel.dataset.lsSelectUpgraded === '1' || sel.multiple) return;
     if (!sel.parentNode) return;
     sel.dataset.lsSelectUpgraded = '1';
+
+    if (sel.id === 'projectSelect') {
+      const wrap = document.createElement('div');
+      wrap.className = 'ls-sel-btn ls-proj-split';
+      wrap.dataset.for = sel.id;
+      wrap.innerHTML =
+        '<button type="button" class="ls-proj-name-btn" title="Click to rename project">' +
+          '<span class="ls-sel-lbl"></span>' +
+          '<svg class="ic ls-proj-edit-ic" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>' +
+        '</button>' +
+        '<span class="ls-proj-split-sep"></span>' +
+        '<button type="button" class="ls-proj-arrow-btn" title="Switch project" aria-label="Switch project">' +
+          '<svg class="ic ls-sel-chev" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>' +
+        '</button>';
+
+      const nameBtn = wrap.querySelector('.ls-proj-name-btn');
+      const arrowBtn = wrap.querySelector('.ls-proj-arrow-btn');
+      const lblEl = wrap.querySelector('.ls-sel-lbl');
+      let renameInput = null;
+      let commitBusy = false;
+
+      const syncTrigger = () => {
+        const opt = sel.options[sel.selectedIndex] || sel.options[0];
+        const txt = opt ? (opt.textContent || opt.label || '') : '';
+        lblEl.textContent = txt || 'Select...';
+        nameBtn.title = document.getElementById('guestScopePill') ? txt : `Rename "${txt}"`;
+        nameBtn.disabled = Boolean(sel.disabled);
+        arrowBtn.disabled = Boolean(sel.disabled);
+        const hidden = sel.style.display === 'none' || sel.hidden;
+        wrap.style.display = hidden ? 'none' : '';
+      };
+
+      const exitRename = () => {
+        if (renameInput) {
+          renameInput.remove();
+          renameInput = null;
+        }
+        nameBtn.style.display = '';
+        wrap.classList.remove('renaming');
+      };
+
+      let cancelRenameFn = null;
+      const enterRename = () => {
+        if (renameInput || sel.disabled || document.getElementById('guestScopePill')) return;
+        const oldName = sel.value;
+        if (!oldName) return;
+        closeSelectMenu();
+        renameInput = document.createElement('input');
+        renameInput.type = 'text';
+        renameInput.className = 'ls-proj-rename-input';
+        renameInput.value = oldName;
+        renameInput.setAttribute('aria-label', 'Rename project');
+        nameBtn.style.display = 'none';
+        wrap.classList.add('renaming');
+        wrap.insertBefore(renameInput, wrap.firstChild);
+        renameInput.focus();
+        renameInput.select();
+
+        let done = false;
+        const finishRename = async (save) => {
+          if (done || commitBusy) return;
+          done = true;
+          cancelRenameFn = null;
+          const nextRaw = renameInput ? renameInput.value.trim() : '';
+          exitRename();
+          if (!save || !nextRaw || nextRaw === oldName) return;
+          commitBusy = true;
+          try {
+            if (typeof isDirty !== 'undefined' && isDirty && typeof saveCurrentFile === 'function') {
+              await saveCurrentFile();
+              window.setDirtyIndicator?.(false);
+            }
+            const prevFile = typeof currentFile !== 'undefined' ? currentFile : null;
+            const res = await fetch(`/api/projects/${encodeURIComponent(oldName)}/rename`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ newName: nextRaw })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || data.error) {
+              throw new Error(data.error || 'Rename failed');
+            }
+            const finalName = data.name || nextRaw;
+            migrateRenamedProjectStorage(oldName, finalName);
+            if (typeof loadProjects === 'function') {
+              await loadProjects(finalName);
+              if (prevFile && typeof currentFile !== 'undefined' && currentFile !== prevFile && typeof openFile === 'function') {
+                try { await openFile(prevFile); } catch {}
+              }
+            }
+            if (typeof setStatus === 'function') setStatus(`Renamed to ${finalName}`, 'ok');
+          } catch (err) {
+            if (window.lsAlert) await window.lsAlert(err.message || 'Rename failed');
+          } finally {
+            commitBusy = false;
+            syncTrigger();
+          }
+        };
+        cancelRenameFn = () => finishRename(false);
+
+        renameInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            e.stopPropagation();
+            finishRename(true);
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            finishRename(false);
+          }
+        });
+        renameInput.addEventListener('blur', () => finishRename(true));
+      };
+
+      sel._lsSyncBtn = syncTrigger;
+      sel._lsTrigger = wrap;
+
+      sel.classList.add('ls-native-hidden');
+      sel.parentNode.insertBefore(wrap, sel.nextSibling);
+      syncTrigger();
+
+      nameBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        enterRename();
+      });
+      arrowBtn.addEventListener('mousedown', () => {
+        if (cancelRenameFn) cancelRenameFn();
+      });
+      arrowBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (cancelRenameFn) cancelRenameFn();
+        exitRename();
+        openSelectMenu(sel, wrap);
+      });
+
+      sel.addEventListener('change', syncTrigger);
+      new MutationObserver(syncTrigger).observe(sel, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['disabled', 'style', 'hidden', 'title']
+      });
+      return;
+    }
 
     const trigger = document.createElement('button');
     trigger.type = 'button';

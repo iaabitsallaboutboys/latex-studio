@@ -21,17 +21,12 @@ const ACTIVITY_FILE = path.join(__dirname, 'project-activity.json');
 const DEFAULT_GEMINI_MODEL = 'gemini-helium';
 
 const GEMINI_MODEL_CATALOG = [
-  { id: 'gemini-helium', label: 'Gemini Helium', group: 'Gemini 4 (Latest)', tag: 'Default', desc: 'Fast, smart everyday LaTeX & coding' },
-  { id: 'gemini-4-neon', label: 'Gemini 4 Neon', group: 'Gemini 4 (Latest)', tag: 'Frontier', desc: 'High-speed frontier math & code reasoning' },
-  { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon', group: 'Gemini 4 (Latest)', tag: 'Flagship', desc: 'Strongest deep reasoning for hardest tasks' },
-  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', group: 'Gemini 4 (Latest)', tag: 'Free Tier', desc: 'General-purpose Gemini 4 model' },
-  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', group: 'Gemini 3 (Fast & Stable)', tag: 'Fastest', desc: 'Ultra-fast, lowest-cost error fixes' },
-  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', group: 'Gemini 3 (Fast & Stable)', tag: 'Balanced', desc: 'Strong Flash for complex LaTeX & TikZ' },
-  { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', group: 'Gemini 3 (Fast & Stable)', tag: 'Stable', desc: 'Balanced speed & multimodal writing' },
-  { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite', group: 'Gemini 3 (Fast & Stable)', tag: 'Budget', desc: 'Lightweight high-throughput helper' },
-  { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro', group: 'Gemini 3 (Fast & Stable)', tag: 'Preview', desc: 'Deep proof & theorem reasoning' },
-  { id: 'gemini-3-flash-preview', label: 'Gemini 3 Flash', group: 'Gemini 3 (Fast & Stable)', tag: 'Preview', desc: 'Fast preview Flash model' },
-  { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite', group: 'Legacy', tag: 'Legacy', desc: 'Legacy budget model (existing accounts)' }
+  { id: 'gemini-helium', label: 'Gemini Helium', group: 'Free Tier (Recommended)', tag: 'Free · Default', tier: 'free', desc: 'Latest Gemini 4 — best everyday LaTeX & coding' },
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', group: 'Free Tier (Recommended)', tag: 'Free · Fastest', tier: 'free', desc: 'Ultra-fast, high-limit quick error fixes' },
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', group: 'Free Tier (Recommended)', tag: 'Free · Strong', tier: 'free', desc: 'Great for complex TikZ, proofs & long files' },
+  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', group: 'Free Tier (Recommended)', tag: 'Free · Gen 4', tier: 'free', desc: 'General-purpose Gemini 4 with 1M context' },
+  { id: 'gemini-4-neon', label: 'Gemini 4 Neon', group: 'Paid API Tier (Billing)', tag: 'Paid', tier: 'paid', desc: 'Frontier math & code engineering (paid billing)' },
+  { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon', group: 'Paid API Tier (Billing)', tag: 'Paid · Flagship', tier: 'paid', desc: 'Deepest reasoning for hardest proofs (paid billing)' }
 ];
 
 const EXCLUDED_LIVE_MODEL_RE = /(?:embedding|imagen|veo|lyria|tts|transcribe|live|audio|image|robotics|computer-use|aqa|decision|genie|deep-research|antigravity|bisociat|gemini-1\.|gemini-2\.0|gemini-2\.5-(?:flash|pro)(?:$|-(?!lite))|gemini-4-argon|gemini-3-pro-preview|gemini-3\.1-flash-lite-preview)/i;
@@ -660,7 +655,6 @@ const liveModelsCache = new Map(); // keyHash -> { ts, models }
 
 function mergeLiveModels(liveList) {
   const catalogById = new Map(GEMINI_MODEL_CATALOG.map(m => [m.id, { ...m, available: false }]));
-  const extras = [];
   if (Array.isArray(liveList)) {
     for (const raw of liveList) {
       const id = String(raw.name || raw.id || '').replace(/^models\//, '').trim();
@@ -672,21 +666,12 @@ function mergeLiveModels(liveList) {
         const entry = catalogById.get(id);
         entry.available = true;
         if (raw.displayName && !entry.displayName) entry.displayName = raw.displayName;
-      } else if (/^(?:gemini|gemma)-/i.test(id)) {
-        extras.push({
-          id,
-          label: raw.displayName || id,
-          group: 'Live API (Other)',
-          tag: 'Live',
-          desc: (raw.description || 'Available on your Gemini API key').slice(0, 72),
-          available: true
-        });
       }
     }
   }
-  const merged = [...catalogById.values()];
-  extras.sort((a, b) => a.id.localeCompare(b.id));
-  return merged.concat(extras);
+  const all = [...catalogById.values()];
+  const matched = all.filter(m => m.available);
+  return matched.length ? matched : GEMINI_MODEL_CATALOG.map(m => ({ ...m }));
 }
 
 async function fetchLiveGeminiModels(apiKey, forceRefresh = false) {
@@ -847,7 +832,12 @@ app.post('/api/ai', async (req, res) => {
     });
     const data = await apiRes.json();
     if (!apiRes.ok) {
-      return res.status(apiRes.status).json({ error: data.error?.message || 'Gemini API request failed.' });
+      let errMsg = data.error?.message || 'Gemini API request failed.';
+      const meta = GEMINI_MODEL_CATALOG.find(m => m.id === model);
+      if (meta && meta.tier === 'paid' && (apiRes.status === 429 || /quota|billing|free tier|limit:\s*0/i.test(errMsg))) {
+        errMsg += ' — Tip: This model requires Gemini API billing. Switch to Gemini Helium or Gemini 3.5 Flash-Lite for the Free tier.';
+      }
+      return res.status(apiRes.status).json({ error: errMsg });
     }
     const reply = data.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || 'No response returned.';
     res.json({ reply, model, durationMs: Date.now() - t0 });
@@ -955,6 +945,7 @@ app.post('/api/projects/:project/rename', (req, res, next) => {
   const oldName = safeName(req.params.project);
   const newName = safeName(req.body.newName || '').replace(/\s+/g, '_');
   if (!newName) return res.status(400).json({ error: 'Invalid project name' });
+  if (newName === oldName) return res.json({ ok: true, name: oldName });
   const oldDir = path.join(PROJECTS_DIR, oldName);
   const newDir = path.join(PROJECTS_DIR, newName);
   if (!fs.existsSync(oldDir)) return res.status(404).json({ error: 'Project not found' });

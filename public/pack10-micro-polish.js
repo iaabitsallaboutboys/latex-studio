@@ -377,6 +377,10 @@
         close.innerHTML = '&#10005;';
         close.onclick = async (e) => {
           e.stopPropagation();
+          if (name === currentFile && typeof isDirty !== 'undefined' && isDirty && typeof window.confirmUnsavedChanges === 'function') {
+            const ok = await window.confirmUnsavedChanges('closing this tab');
+            if (!ok) return;
+          }
           const idx = tabs.indexOf(name);
           const nextTabs = tabs.filter(t => t !== name);
           setProjectTabs(currentProject, nextTabs);

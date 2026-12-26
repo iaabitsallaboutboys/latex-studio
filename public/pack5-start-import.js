@@ -370,9 +370,15 @@
   const brandWrap = document.querySelector('.brand-wrap');
   if (brandWrap) {
     brandWrap.addEventListener('click', () => {
-      const p = getPending();
-      if (p && !p.manual && p.reason === 'unsaved') setPending(null);
-      setTimeout(() => { syncPendingUi(); decorateHomeCards(); }, 180);
+      setTimeout(() => {
+        const homeEl = document.getElementById('homeOverlay');
+        const p = getPending();
+        if (homeEl?.classList.contains('open') && !isDirty && p && !p.manual && p.reason === 'unsaved') {
+          setPending(null);
+        }
+        syncPendingUi();
+        decorateHomeCards();
+      }, 180);
     }, true);
   }
 
@@ -678,9 +684,14 @@
   ['newProjectBtn', 'homeNewProjBtn'].forEach(id => {
     const el = document.getElementById(id);
     if (el) {
-      el.addEventListener('click', (e) => {
+      el.addEventListener('click', async (e) => {
         e.preventDefault();
         e.stopImmediatePropagation();
+        const homeOpen = document.getElementById('homeOverlay')?.classList.contains('open');
+        if (!homeOpen && typeof isDirty !== 'undefined' && isDirty && typeof window.confirmUnsavedChanges === 'function') {
+          const ok = await window.confirmUnsavedChanges('creating a new project');
+          if (!ok) return;
+        }
         openCreateStudio('template');
       }, true);
     }

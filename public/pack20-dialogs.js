@@ -166,6 +166,7 @@
       display: flex;
       align-items: center;
       justify-content: flex-end;
+      flex-wrap: wrap;
       gap: 8px;
       margin-top: 2px;
     }
@@ -198,6 +199,26 @@
       border-color: rgba(15, 23, 42, 0.12);
     }
     [data-theme="light"] .p20-btn.cancel:hover { background: #f1f5f9; }
+    .p20-btn.warn-soft {
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(251, 191, 36, 0.36);
+      color: #fde68a;
+    }
+    .p20-btn.warn-soft:hover {
+      background: rgba(244, 63, 94, 0.16);
+      border-color: rgba(251, 113, 133, 0.45);
+      color: #fecdd3;
+    }
+    [data-theme="light"] .p20-btn.warn-soft {
+      background: #fffbeb;
+      border-color: rgba(217, 119, 6, 0.35);
+      color: #b45309;
+    }
+    [data-theme="light"] .p20-btn.warn-soft:hover {
+      background: #fff1f2;
+      border-color: rgba(225, 29, 72, 0.35);
+      color: #be123c;
+    }
 
     .p20-btn.confirm {
       background: linear-gradient(135deg, #6366f1, #4f46e5);
@@ -249,6 +270,7 @@
       </div>
       <div class="p20-foot">
         <button id="p20CancelBtn" type="button" class="p20-btn cancel">Cancel</button>
+        <button id="p20AltBtn" type="button" class="p20-btn warn-soft" style="display:none;">Continue Without Saving</button>
         <button id="p20OkBtn" type="button" class="p20-btn confirm">Confirm</button>
       </div>
     </div>
@@ -261,6 +283,7 @@
   const inputWrap = document.getElementById('p20InputWrap');
   const inputEl = document.getElementById('p20Input');
   const cancelBtn = document.getElementById('p20CancelBtn');
+  const altBtn = document.getElementById('p20AltBtn');
   const okBtn = document.getElementById('p20OkBtn');
 
   function formatRichMessage(raw) {
@@ -273,6 +296,15 @@
   function inferMeta(kind, msg) {
     const m = String(msg || '');
     const low = m.toLowerCase();
+
+    if (kind === 'choice') {
+      return {
+        title: /\bunsaved\b/.test(low) ? 'Unsaved Changes' : 'Choose an Option',
+        okText: 'Save & Continue',
+        tone: 'warn',
+        icon: ICONS.warn
+      };
+    }
 
     if (kind === 'confirm') {
       const isDanger = /\b(?:delete|remove|revoke|discard|clear|wipe|reset|cannot be undone|permanently)\b/.test(low);
@@ -345,6 +377,8 @@
       okBtn.className = 'p20-btn ' + (tone === 'danger' && kind === 'confirm' ? 'danger' : 'confirm');
       cancelBtn.style.display = kind === 'alert' ? 'none' : 'inline-flex';
       cancelBtn.textContent = opts.cancelText || 'Cancel';
+      altBtn.style.display = kind === 'choice' ? 'inline-flex' : 'none';
+      altBtn.textContent = opts.altText || 'Continue Without Saving';
 
       if (kind === 'prompt') {
         inputWrap.classList.add('show');
@@ -372,10 +406,12 @@
 
       activeResolver = finish;
 
-      const onConfirm = () => finish(kind === 'prompt' ? inputEl.value : (kind === 'confirm' ? true : undefined));
-      const onCancel = () => finish(kind === 'prompt' ? null : (kind === 'confirm' ? false : undefined));
+      const onConfirm = () => finish(kind === 'prompt' ? inputEl.value : (kind === 'choice' ? 'ok' : (kind === 'confirm' ? true : undefined)));
+      const onAlt = () => finish('alt');
+      const onCancel = () => finish(kind === 'prompt' ? null : (kind === 'choice' ? 'cancel' : (kind === 'confirm' ? false : undefined)));
 
       okBtn.onclick = onConfirm;
+      altBtn.onclick = onAlt;
       cancelBtn.onclick = onCancel;
       backdrop.onclick = (e) => { if (e.target === backdrop) onCancel(); };
 
@@ -385,7 +421,7 @@
           e.stopImmediatePropagation();
           onCancel();
         } else if (e.key === 'Enter') {
-          if (kind === 'prompt' || document.activeElement !== cancelBtn) {
+          if (kind === 'prompt' || (document.activeElement !== cancelBtn && document.activeElement !== altBtn)) {
             e.preventDefault();
             e.stopImmediatePropagation();
             onConfirm();
@@ -415,6 +451,7 @@
   }
 
   window.lsConfirm = (msg, opts) => showDialog('confirm', msg, '', opts);
+  window.lsChoice = (msg, opts) => showDialog('choice', msg, '', opts);
   window.lsPrompt = (msg, defVal = '', opts) => showDialog('prompt', msg, defVal, opts);
   window.lsAlert = (msg, opts) => showDialog('alert', msg, '', opts);
 

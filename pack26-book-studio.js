@@ -178,7 +178,7 @@ async function getOrExtractSinglePdfPage(projDir, pdfFullPath, pageNumber1Based,
   const st = fs.statSync(pdfFullPath);
   const hash = crypto
     .createHash('sha1')
-    .update(`${pdfFullPath}|${st.size}|${Math.round(st.mtimeMs)}`)
+    .update(`${pdfFullPath}|${st.size}|${Math.round(st.mtimeMs)}|pdf15`)
     .digest('hex')
     .slice(0, 14);
 
@@ -206,6 +206,14 @@ async function getOrExtractSinglePdfPage(projDir, pdfFullPath, pageNumber1Based,
   const [copied] = await singleDoc.copyPages(srcDoc, [pageNumber1Based - 1]);
   singleDoc.addPage(copied);
   const outBytes = await singleDoc.save({ useObjectStreams: true });
+  // Patch %PDF-1.7 -> %PDF-1.5 in place (preserves xref offsets; object streams are valid PDF 1.5)
+  if (
+    outBytes.length >= 8 &&
+    outBytes[0] === 0x25 && outBytes[1] === 0x50 && outBytes[2] === 0x44 && outBytes[3] === 0x46 &&
+    outBytes[4] === 0x2d && outBytes[5] === 0x31 && outBytes[6] === 0x2e && outBytes[7] === 0x37
+  ) {
+    outBytes[7] = 0x35;
+  }
   fs.writeFileSync(cachedFile, outBytes);
   return { cachedFile, fromCache: false };
 }

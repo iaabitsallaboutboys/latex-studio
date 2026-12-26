@@ -642,6 +642,16 @@
     letter-spacing: 0.01em;
     flex-shrink: 0;
   }
+  .ai-tier-pill.free {
+    background: rgba(16, 185, 129, 0.16);
+    color: #6ee7b7;
+    border-color: rgba(52, 211, 153, 0.32);
+  }
+  .ai-tier-pill.paid {
+    background: rgba(245, 158, 11, 0.16);
+    color: #fcd34d;
+    border-color: rgba(251, 191, 36, 0.36);
+  }
   #aiModelRefreshBtn {
     width: 30px;
     height: 30px;
@@ -1338,16 +1348,11 @@
 <!-- AI Settings Modal -->
 <datalist id="geminiModelPresets">
   <option value="gemini-helium"></option>
-  <option value="gemini-4-neon"></option>
-  <option value="gemini-4-carbon"></option>
-  <option value="gemini-4-hydrogen"></option>
   <option value="gemini-3.5-flash-lite"></option>
   <option value="gemini-3.8-flash"></option>
-  <option value="gemini-3.6-flash"></option>
-  <option value="gemini-3.1-flash-lite"></option>
-  <option value="gemini-3.1-pro-preview"></option>
-  <option value="gemini-3-flash-preview"></option>
-  <option value="gemini-2.5-flash-lite"></option>
+  <option value="gemini-4-hydrogen"></option>
+  <option value="gemini-4-neon"></option>
+  <option value="gemini-4-carbon"></option>
 </datalist>
 <div id="aiSettingsModal" class="modal-bg">
   <div class="modal">
@@ -1470,26 +1475,24 @@
   let currentAiModel = DEFAULT_AI_MODEL;
   let aiHasKey = false;
   let aiModelsCatalog = [
-    { id: 'gemini-helium', label: 'Gemini Helium', group: 'Gemini 4 (Latest)', tag: 'Default', desc: 'Fast, smart everyday LaTeX & coding' },
-    { id: 'gemini-4-neon', label: 'Gemini 4 Neon', group: 'Gemini 4 (Latest)', tag: 'Frontier', desc: 'High-speed frontier math & code reasoning' },
-    { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon', group: 'Gemini 4 (Latest)', tag: 'Flagship', desc: 'Strongest deep reasoning for hardest tasks' },
-    { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', group: 'Gemini 4 (Latest)', tag: 'Free Tier', desc: 'General-purpose Gemini 4 model' },
-    { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', group: 'Gemini 3 (Fast & Stable)', tag: 'Fastest', desc: 'Ultra-fast, lowest-cost error fixes' },
-    { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', group: 'Gemini 3 (Fast & Stable)', tag: 'Balanced', desc: 'Strong Flash for complex LaTeX & TikZ' },
-    { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', group: 'Gemini 3 (Fast & Stable)', tag: 'Stable', desc: 'Balanced speed & multimodal writing' },
-    { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite', group: 'Gemini 3 (Fast & Stable)', tag: 'Budget', desc: 'Lightweight high-throughput helper' },
-    { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro', group: 'Gemini 3 (Fast & Stable)', tag: 'Preview', desc: 'Deep proof & theorem reasoning' },
-    { id: 'gemini-3-flash-preview', label: 'Gemini 3 Flash', group: 'Gemini 3 (Fast & Stable)', tag: 'Preview', desc: 'Fast preview Flash model' },
-    { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite', group: 'Legacy', tag: 'Legacy', desc: 'Legacy budget model (existing accounts)' }
+    { id: 'gemini-helium', label: 'Gemini Helium', group: 'Free Tier (Recommended)', tag: 'Free · Default', tier: 'free', desc: 'Latest Gemini 4 — best everyday LaTeX & coding' },
+    { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', group: 'Free Tier (Recommended)', tag: 'Free · Fastest', tier: 'free', desc: 'Ultra-fast, high-limit quick error fixes' },
+    { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', group: 'Free Tier (Recommended)', tag: 'Free · Strong', tier: 'free', desc: 'Great for complex TikZ, proofs & long files' },
+    { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', group: 'Free Tier (Recommended)', tag: 'Free · Gen 4', tier: 'free', desc: 'General-purpose Gemini 4 with 1M context' },
+    { id: 'gemini-4-neon', label: 'Gemini 4 Neon', group: 'Paid API Tier (Billing)', tag: 'Paid', tier: 'paid', desc: 'Frontier math & code engineering (paid billing)' },
+    { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon', group: 'Paid API Tier (Billing)', tag: 'Paid · Flagship', tier: 'paid', desc: 'Deepest reasoning for hardest proofs (paid billing)' }
   ];
   let aiLiveStatus = { liveFetched: false, liveCount: 0, liveError: null };
 
-  const getModelMeta = (id) => aiModelsCatalog.find(m => m.id === id) || { id: id || DEFAULT_AI_MODEL, label: id || DEFAULT_AI_MODEL, group: 'Custom', tag: 'Custom', desc: 'Custom Gemini model ID' };
+  const getModelMeta = (id) => aiModelsCatalog.find(m => m.id === id) || { id: id || DEFAULT_AI_MODEL, label: id || DEFAULT_AI_MODEL, group: 'Custom', tag: 'Custom', tier: '', desc: 'Custom Gemini model ID' };
 
   function syncAiModelUi() {
     const meta = getModelMeta(currentAiModel);
     if ($('aiModelLabel')) $('aiModelLabel').textContent = meta.label || meta.id;
-    if ($('aiModelTag')) $('aiModelTag').textContent = meta.tag || 'AI';
+    if ($('aiModelTag')) {
+      $('aiModelTag').textContent = meta.tag || 'AI';
+      $('aiModelTag').className = 'ai-tier-pill' + (meta.tier === 'paid' ? ' paid' : (meta.tier === 'free' ? ' free' : ''));
+    }
     if ($('aiModelDot')) $('aiModelDot').classList.toggle('no-key', !aiHasKey);
     if ($('aiKeyBadge')) {
       $('aiKeyBadge').textContent = aiHasKey ? 'Ready' : 'No API key';
@@ -1544,23 +1547,29 @@
 
   function renderAiModelPop() {
     const groups = new Map();
+    let freeCnt = 0;
+    let paidCnt = 0;
     for (const m of aiModelsCatalog) {
       const g = m.group || 'Models';
       if (!groups.has(g)) groups.set(g, []);
       groups.get(g).push(m);
+      if (m.tier === 'paid') paidCnt++;
+      else if (m.tier === 'free') freeCnt++;
     }
+    const summaryTxt = (freeCnt || paidCnt) ? `${freeCnt} free · ${paidCnt} paid` : `${aiModelsCatalog.length} models`;
     const liveNote = aiLiveStatus.liveFetched
-      ? `<span style="color:var(--success);font-size:10.5px;">● ${aiLiveStatus.liveCount} live</span>`
-      : `<span style="color:var(--faint);font-size:10.5px;">Catalog</span>`;
+      ? `<span style="color:var(--success);font-size:10.5px;">● ${summaryTxt}</span>`
+      : `<span style="color:var(--faint);font-size:10.5px;">${summaryTxt}</span>`;
     let html = `<div class="amp-head"><span>Select Gemini Model</span>${liveNote}</div><div class="amp-list">`;
     for (const [grp, items] of groups.entries()) {
       html += `<div class="amp-group">${escHtml(grp)}</div>`;
       for (const m of items) {
         const active = m.id === currentAiModel;
+        const tierCls = m.tier === 'paid' ? ' paid' : (m.tier === 'free' ? ' free' : '');
         html += `<button type="button" class="amp-item ${active ? 'active' : ''}" data-mid="${escHtml(m.id)}">
           ${m.available === true ? '<span class="amp-live-dot" title="Verified on your API key"></span>' : '<span style="width:6px;flex-shrink:0;"></span>'}
           <div class="amp-item-body">
-            <div class="amp-item-top"><b>${escHtml(m.label || m.id)}</b><span class="ai-tier-pill">${escHtml(m.tag || 'AI')}</span></div>
+            <div class="amp-item-top"><b>${escHtml(m.label || m.id)}</b><span class="ai-tier-pill${tierCls}">${escHtml(m.tag || 'AI')}</span></div>
             <div class="amp-item-desc">${escHtml(m.desc || m.id)}</div>
           </div>
           ${active ? '<svg class="ic amp-chk" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
@@ -1753,11 +1762,43 @@
     isDirty = false;
   }
 
+  async function confirmUnsavedChanges(actionLabel = 'continuing') {
+    if (!isDirty || !currentFile || isBinary(currentFile)) return true;
+    const msg = `"${currentFile}" has unsaved changes. Save before ${actionLabel}?`;
+    let choice = 'ok';
+    if (typeof window.lsChoice === 'function') {
+      choice = await window.lsChoice(msg, {
+        title: 'Unsaved Changes',
+        tone: 'warn',
+        okText: 'Save & Continue',
+        altText: 'Continue Without Saving',
+        cancelText: 'Cancel'
+      });
+    } else {
+      choice = confirm(`${msg}\n\nOK = Save & Continue, Cancel = Stay here`) ? 'ok' : 'cancel';
+    }
+    if (choice === 'cancel') return false;
+    if (choice === 'ok') {
+      await saveCurrentFile();
+      window.setDirtyIndicator?.(false);
+      setStatus('Saved', 'ok');
+      return true;
+    }
+    isDirty = false;
+    window.setDirtyIndicator?.(false);
+    return true;
+  }
+  window.confirmUnsavedChanges = confirmUnsavedChanges;
+
   async function openFile(name) {
     if (!name || !currentProject) return false;
 
+    if (isDirty && currentFile && currentFile !== name && !isBinary(currentFile)) {
+      const ok = await confirmUnsavedChanges(`opening "${name.split('/').pop()}"`);
+      if (!ok) return false;
+    }
+
     if (isImage(name)) {
-      if (isDirty && currentFile && !isBinary(currentFile)) await saveCurrentFile();
       currentFile = name;
       document.querySelectorAll('.file-item').forEach(el => {
         el.classList.toggle('active', el.dataset.name === name);
@@ -1769,7 +1810,6 @@
     }
 
     if (name.endsWith('.pdf')) {
-      if (isDirty && currentFile && !isBinary(currentFile)) await saveCurrentFile();
       currentFile = name;
       document.querySelectorAll('.file-item').forEach(el => {
         el.classList.toggle('active', el.dataset.name === name);
@@ -1794,7 +1834,6 @@
       return false;
     }
 
-    if (isDirty && currentFile && currentFile !== name && !isBinary(currentFile)) await saveCurrentFile();
     currentFile = name;
     document.querySelectorAll('.file-item').forEach(el => {
       el.classList.toggle('active', el.dataset.name === name);
@@ -1803,6 +1842,7 @@
     cm.getWrapperElement().style.display = 'block';
     cm.setValue(data.content || '');
     isDirty = false;
+    window.setDirtyIndicator?.(false);
     cm.refresh();
     return true;
   }
@@ -2194,8 +2234,17 @@
 
   // Projects
   $('projectSelect').onchange = async (e) => {
-    await saveCurrentFile();
-    currentProject = e.target.value;
+    const nextProj = e.target.value;
+    if (nextProj === currentProject) return;
+    if (isDirty && currentFile && !isBinary(currentFile)) {
+      const ok = await confirmUnsavedChanges(`switching to "${nextProj}"`);
+      if (!ok) {
+        e.target.value = currentProject;
+        if (e.target._lsSyncBtn) e.target._lsSyncBtn();
+        return;
+      }
+    }
+    currentProject = nextProj;
     currentFile = null;
     currentPdfUrl = null;
     currentPdfDoc = null;

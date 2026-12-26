@@ -30,7 +30,7 @@
     autoSaveSec: 0,
     saveCompiles: false,
     homeView: 'gallery',
-    homeSort: 'updated'
+    homeSort: 'opened'
   };
 
   function loadSettings() {
@@ -451,8 +451,12 @@
     document.getElementById('edSaveBtn').classList.toggle('dirty', dirty);
     document.getElementById('edSaveStat').textContent = dirty ? 'Unsaved' : 'Saved';
     document.getElementById('edSaveStat').style.color = dirty ? 'var(--warn)' : 'var(--muted)';
+    if (!dirty) {
+      document.querySelectorAll('.ed-tab.dirty').forEach(el => el.classList.remove('dirty'));
+    }
     if (currentFile) document.getElementById('edFileName').textContent = currentFile;
   }
+  window.setDirtyIndicator = setDirtyIndicator;
 
   async function doManualSave() {
     if (!currentProject || !currentFile || isBinary(currentFile)) return;
@@ -1594,7 +1598,12 @@
   window.renderHomeDashboard = refreshHome;
 
   async function openHome() {
-    if (typeof isDirty !== 'undefined' && isDirty) await doManualSave();
+    if (typeof isDirty !== 'undefined' && isDirty && typeof window.confirmUnsavedChanges === 'function') {
+      const ok = await window.confirmUnsavedChanges('returning to Home');
+      if (!ok) return;
+    } else if (typeof isDirty !== 'undefined' && isDirty) {
+      await doManualSave();
+    }
     homeEl.classList.add('open');
     if (typeof window.syncThemeIcons === 'function') window.syncThemeIcons();
     await refreshHome();

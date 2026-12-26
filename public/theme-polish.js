@@ -203,6 +203,16 @@
       border-color: rgba(124, 58, 237, 0.24);
       color: #6d28d9;
     }
+    [data-theme="light"] .ai-tier-pill.free {
+      background: rgba(5, 150, 105, 0.1);
+      border-color: rgba(5, 150, 105, 0.28);
+      color: #047857;
+    }
+    [data-theme="light"] .ai-tier-pill.paid {
+      background: rgba(217, 119, 6, 0.11);
+      border-color: rgba(217, 119, 6, 0.3);
+      color: #b45309;
+    }
     [data-theme="light"] #aiModelPop {
       background: rgba(255, 255, 255, 0.97);
       border-color: rgba(139, 92, 246, 0.22);
