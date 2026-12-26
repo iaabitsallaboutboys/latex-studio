@@ -1489,8 +1489,21 @@
     st.textContent = `Restored ${data.projectsRestored} project(s), ${data.templatesRestored} template(s), ${data.snippetsMerged} snippet(s)!`;
     st.style.color = 'var(--success)';
     await loadProjects(currentProject);
+    if (typeof window.renderHomeDashboard === 'function') await window.renderHomeDashboard();
     await refreshSavedTemplates();
     await refreshCustomSnippets();
+    try {
+      const sr = await fetch('/api/workspace/backup-stats');
+      const sd = await sr.json();
+      if (sd && typeof sd.projects === 'number') {
+        const c1 = document.getElementById('bkCntProj');
+        const c2 = document.getElementById('bkCntTpl');
+        const c3 = document.getElementById('bkCntSnip');
+        if (c1) c1.textContent = sd.projects;
+        if (c2) c2.textContent = sd.templates;
+        if (c3) c3.textContent = sd.snippets;
+      }
+    } catch {}
   };
 
   // Global Shortcuts: Ctrl+Shift+K (Custom Snippets), Esc closes Pack 13 modals
