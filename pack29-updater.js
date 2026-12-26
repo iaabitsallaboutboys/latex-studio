@@ -126,7 +126,7 @@ function registerPack29Routes(app, opts = {}) {
   app.post('/api/studio/apply-update-url', async (req, res) => {
     if (!isLocalhostReq(req)) return res.status(403).json({ ok: false, error: 'Host only' });
     const bundleUrl = String(req.body?.bundleUrl || '').trim();
-    if (!/^https:\/\//i.test(bundleUrl)) {
+    if (!/^https:\/\/(?:github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)\//i.test(bundleUrl)) {
       return res.status(400).json({ ok: false, error: 'Valid HTTPS bundleUrl required' });
     }
     try {

@@ -193,7 +193,7 @@ function resolveProjectAsset(targetArg, fromRel, projectFiles, exts = IMAGE_EXTS
     }
   }
 
-  // 4. Search ALL project subdirectories (fixes dejillo_proposal_defense_source/msu_logo.png, figures/, images/, etc.!)
+  // 4. Search ALL project subdirectories (fixes source_folder/logo.png, figures/, images/, etc.!)
   const wantFileLower = path.posix.basename(clean).toLowerCase();
   const wantStemLower = wantFileLower.replace(/\.[a-z0-9]{2,5}$/i, '');
 
