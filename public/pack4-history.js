@@ -200,6 +200,20 @@
     [data-theme="light"] .diff-add { background: #dcfce7; color: #166534; }
     [data-theme="light"] .diff-empty { background: #f8fafc; }
     .diff-sign { width: 20px; text-align: center; user-select: none; font-weight: 700; }
+    .snap-day-hdr {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      padding: 8px 6px 4px;
+      margin-top: 2px;
+      border-bottom: 1px solid var(--border);
+    }
+    .snap-badge.auto { background: rgba(99, 102, 241, 0.16); color: #a5b4fc; }
+    .snap-badge.safety { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+    [data-theme="light"] .snap-badge.auto { background: #e0e7ff; color: #3730a3; }
+    [data-theme="light"] .snap-badge.safety { background: #fef3c7; color: #92400e; }
   `;
   document.head.appendChild(style);
 
@@ -512,25 +526,53 @@
     renderDiff();
   }
 
+  function dayGroupLabel(ts) {
+    if (!ts) return 'Earlier';
+    const d = new Date(ts);
+    const now = new Date();
+    const startOf = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diffDays = Math.round((startOf(now) - startOf(d)) / 86400000);
+    if (diffDays === 0) return 'Today';
+    if (diffDays === 1) return 'Yesterday';
+    return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined });
+  }
+
   function renderSnapshotList() {
     const pane = document.getElementById('histListPane');
     pane.innerHTML = '';
     if (!snapshots.length) {
-      pane.innerHTML = '<div style="padding:18px 10px;text-align:center;color:var(--muted);font-size:12px;">No snapshots yet for this project.<br><br>Tap <b>+ Save Snapshot</b> above or press <b>Ctrl+Shift+S</b> anytime.</div>';
+      pane.innerHTML = '<div style="padding:18px 10px;text-align:center;color:var(--muted);font-size:12px;">No versions saved yet.<br><br>LoTusX Studio automatically records revisions as you edit, or tap <b>+ Save Snapshot</b> anytime.</div>';
       return;
     }
+    let lastDay = '';
     snapshots.forEach(s => {
+      const day = dayGroupLabel(s.createdAt);
+      if (day !== lastDay) {
+        lastDay = day;
+        const hdr = document.createElement('div');
+        hdr.className = 'snap-day-hdr';
+        hdr.textContent = day;
+        pane.appendChild(hdr);
+      }
       const card = document.createElement('div');
       card.className = 'snap-item' + (s.id === activeSnapId ? ' active' : '');
-      const badgeLabel = s.reason === 'ai' ? 'AI Backup' : s.reason === 'restore' ? 'Pre-Restore' : 'Manual';
+      const badgeMap = {
+        safety: 'Safety Guard',
+        auto: 'Auto-save',
+        ai: 'AI Backup',
+        restore: 'Pre-Restore',
+        manual: 'Named'
+      };
+      const badgeLabel = badgeMap[s.reason] || 'Named';
+      const timeStr = s.createdAt ? new Date(s.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
       card.innerHTML = `
         <div class="snap-top">
           <span class="snap-label" title="${esc(s.label)}">${esc(s.label)}</span>
-          <button class="snap-del" title="Delete snapshot">&#10005;</button>
+          <button class="snap-del" title="Delete version">&#10005;</button>
         </div>
         <div class="snap-meta">
-          <span class="snap-badge ${s.reason}">${badgeLabel}</span>
-          <span>${fmtDate(s.createdAt)}</span>
+          <span class="snap-badge ${esc(s.reason)}">${badgeLabel}</span>
+          <span>${timeStr}</span>
         </div>
       `;
       card.onclick = (e) => {
@@ -539,7 +581,7 @@
       };
       card.querySelector('.snap-del').onclick = async (e) => {
         e.stopPropagation();
-        if (!(await window.lsConfirm(`Delete snapshot "${s.label}"?`))) return;
+        if (!(await window.lsConfirm(`Delete version "${s.label}"?`))) return;
         await fetch(`/api/projects/${encodeURIComponent(currentProject)}/history/${encodeURIComponent(s.id)}`, { method: 'DELETE' });
         if (activeSnapId === s.id) { activeSnapId = null; activeSnapData = null; }
         await refreshSnapshots();
@@ -581,6 +623,7 @@
     if (!res.ok || data.error) return (await window.lsAlert(data.error || 'Restore failed'));
 
     isDirty = false;
+    if (typeof window.__lsClearDocCache === "function") window.__lsClearDocCache(currentProject, all ? null : file);
     await loadFiles();
     const reopen = file || currentFile;
     if (reopen) await openFile(reopen);

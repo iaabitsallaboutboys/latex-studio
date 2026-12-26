@@ -1399,7 +1399,18 @@
       'Cmd-S': () => saveAndCompile()
     }
   });
-  cm.on('change', () => { isDirty = true; });
+  window.__lsDocCache = new Map();
+  window.__lsClearDocCache = (project, file) => {
+    if (!project) { window.__lsDocCache.clear(); return; }
+    const prefix = project + '::';
+    for (const k of [...window.__lsDocCache.keys()]) {
+      if (file ? k === (prefix + file) : k.startsWith(prefix)) window.__lsDocCache.delete(k);
+    }
+  };
+  cm.on('change', (_inst, chg) => {
+    if (chg && chg.origin === 'setValue') return;
+    isDirty = true;
+  });
   window.addEventListener('beforeunload', (e) => {
     if (isDirty && currentFile && !isBinary(currentFile)) {
       e.preventDefault();
@@ -1795,6 +1806,13 @@
   async function openFile(name) {
     if (!name || !currentProject) return false;
 
+    if (currentProject && currentFile && !isBinary(currentFile)) {
+      const curDoc = window.__lsDocCache.get(`${currentProject}::${currentFile}`);
+      if (curDoc) {
+        const sc = cm.getScrollInfo();
+        curDoc._lsScroll = { left: sc.left, top: sc.top };
+      }
+    }
     if (isDirty && currentFile && currentFile !== name && !isBinary(currentFile)) {
       const ok = await confirmUnsavedChanges(`opening "${name.split('/').pop()}"`);
       if (!ok) return false;
@@ -1842,7 +1860,17 @@
     });
     $('imagePreview').style.display = 'none';
     cm.getWrapperElement().style.display = 'block';
-    cm.setValue(data.content || '');
+    const docKey = `${currentProject}::${name}`;
+    const diskText = data.content || '';
+    let doc = window.__lsDocCache.get(docKey);
+    if (!doc || doc.getValue() !== diskText) {
+      doc = CodeMirror.Doc(diskText, 'stex');
+      window.__lsDocCache.set(docKey, doc);
+    }
+    const prevScroll = doc._lsScroll || { left: 0, top: 0 };
+    cm.swapDoc(doc);
+    if (doc.historySize().undo === 0) cm.clearHistory();
+    cm.scrollTo(prevScroll.left, prevScroll.top);
     isDirty = false;
     window.setDirtyIndicator?.(false);
     cm.refresh();

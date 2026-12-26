@@ -36,14 +36,70 @@
       }
     }
 
-    /* ---------- FULL-SCREEN UI ZOOM SUPPORT ---------- */
-    html.ls-zoomed {
-      height: 100% !important;
-      width: 100% !important;
+    /* ---------- CODEMIRROR-SAFE UI ZOOM (Never CSS-zooms .CodeMirror so taps stay 100% stagnant & accurate!) ---------- */
+    :root { --ls-ui-zoom: 1; }
+    html.ls-zoomed header,
+    html.ls-zoomed #homeOverlay,
+    html.ls-zoomed aside.files-side,
+    html.ls-zoomed #edActionBar,
+    html.ls-zoomed #edTabsStrip,
+    html.ls-zoomed #edStatusBar,
+    html.ls-zoomed .pdf-floating-bar,
+    html.ls-zoomed .modal,
+    html.ls-zoomed .p29-card,
+    html.ls-zoomed .p30-card {
+      zoom: var(--ls-ui-zoom);
     }
-    html.ls-zoomed body {
-      height: 100% !important;
-      min-height: 100% !important;
+
+    /* ---------- REFINED CODING PANEL: SLIM GUTTER, SUBTLE TINT & CRISP CURSOR ---------- */
+    .CodeMirror {
+      background: #121622 !important;
+    }
+    .CodeMirror-gutters {
+      background: #0d1019 !important;
+      border-right: 1px solid rgba(255, 255, 255, 0.065) !important;
+      padding-right: 0 !important;
+    }
+    .CodeMirror-linenumber {
+      min-width: 22px !important;
+      padding: 0 5px 0 6px !important;
+      font-size: 11px !important;
+      color: #5b6785 !important;
+    }
+    .CodeMirror-foldgutter {
+      width: 11px !important;
+    }
+    .CodeMirror-foldgutter-open,
+    .CodeMirror-foldgutter-folded {
+      padding-left: 1px !important;
+      font-size: 10.5px !important;
+    }
+    .CodeMirror-lines {
+      padding-left: 4px !important;
+    }
+    .CodeMirror-cursor {
+      border-left: 2.3px solid #60a5fa !important;
+      box-shadow: 0 0 8px rgba(96, 165, 250, 0.55);
+    }
+    .cm-active-line-bg {
+      background: rgba(129, 140, 248, 0.075) !important;
+    }
+    [data-theme="light"] .CodeMirror {
+      background: #fafcff !important;
+    }
+    [data-theme="light"] .CodeMirror-gutters {
+      background: #f1f5fb !important;
+      border-right: 1px solid rgba(15, 23, 42, 0.08) !important;
+    }
+    [data-theme="light"] .CodeMirror-linenumber {
+      color: #8896ab !important;
+    }
+    [data-theme="light"] .CodeMirror-cursor {
+      border-left: 2.3px solid #4f46e5 !important;
+      box-shadow: 0 0 6px rgba(79, 70, 229, 0.35);
+    }
+    [data-theme="light"] .cm-active-line-bg {
+      background: rgba(79, 70, 229, 0.055) !important;
     }
     #p29ZoomToast {
       position: fixed;
@@ -303,13 +359,10 @@
     uiZoomPct = Math.max(70, Math.min(125, Math.round(pct / 5) * 5));
     localStorage.setItem(UI_ZOOM_KEY, String(uiZoomPct));
     const factor = uiZoomPct / 100;
-    if (uiZoomPct === 100) {
-      document.documentElement.classList.remove('ls-zoomed');
-      document.documentElement.style.zoom = '';
-    } else {
-      document.documentElement.classList.add('ls-zoomed');
-      document.documentElement.style.zoom = String(factor);
-    }
+    // Always clear any legacy root zoom that broke CodeMirror 5 coordinates
+    document.documentElement.style.zoom = '';
+    document.documentElement.style.setProperty('--ls-ui-zoom', String(factor));
+    document.documentElement.classList.toggle('ls-zoomed', uiZoomPct !== 100);
     syncUiZoomControls();
     if (typeof cm !== 'undefined' && cm) {
       setTimeout(() => { try { cm.refresh(); } catch {} }, 40);
@@ -320,6 +373,47 @@
       clearTimeout(zoomToastTimer);
       zoomToastTimer = setTimeout(() => zoomToast.classList.remove('show'), 1200);
     }
+  }
+
+  // Keep coding panel completely stagnant on tap (prevents Android WebView focus-scroll jumps)
+  function installStagnantTapGuard() {
+    if (typeof cm === 'undefined' || !cm || cm.__lsTapGuard) return;
+    cm.__lsTapGuard = true;
+    const scroller = cm.getScrollerElement();
+    if (!scroller) return;
+
+    let tapScroll = null;
+    let moved = false;
+    let startX = 0, startY = 0;
+
+    scroller.addEventListener('pointerdown', (e) => {
+      moved = false;
+      startX = e.clientX;
+      startY = e.clientY;
+      tapScroll = { top: scroller.scrollTop, left: scroller.scrollLeft };
+    }, { passive: true });
+
+    scroller.addEventListener('pointermove', (e) => {
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
+        moved = true;
+        tapScroll = null;
+      }
+    }, { passive: true });
+
+    const restoreIfJumped = () => {
+      if (moved || !tapScroll) return;
+      const target = tapScroll;
+      requestAnimationFrame(() => {
+        if (Math.abs(scroller.scrollTop - target.top) > 18) {
+          scroller.scrollTop = target.top;
+          scroller.scrollLeft = target.left;
+        }
+      });
+      setTimeout(() => { tapScroll = null; }, 160);
+    };
+
+    scroller.addEventListener('pointerup', restoreIfJumped, { passive: true });
+    cm.on('focus', restoreIfJumped);
   }
   window.setStudioUiZoom = (pct) => applyUiZoom(pct, true);
 
@@ -870,6 +964,7 @@
     loadCurrentVersion();
     mountAppearanceZoomControl();
     startCompileProgressWatcher();
+    installStagnantTapGuard();
 
     const homeAnchor = document.getElementById('homeGitSyncBtn') || document.getElementById('homeThemeBtn');
     if (homeAnchor && homeAnchor.parentNode && !document.getElementById('homeUpdaterBtn')) {

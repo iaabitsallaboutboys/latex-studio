@@ -5,7 +5,7 @@ const dbg = createLogger('history');
 
 const TEXT_EXT = /\.(tex|bib|sty|cls|txt|md|cfg|def|bst|json|csv)$/i;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
-const MAX_SNAPSHOTS = 60;
+const MAX_SNAPSHOTS = 120;
 
 module.exports = function registerPack4Routes(app, { PROJECTS_DIR, safeName, resolveInProject, listFilesRecursive }) {
   const HISTORY_DIR = path.join(__dirname, 'history');
@@ -86,7 +86,7 @@ module.exports = function registerPack4Routes(app, { PROJECTS_DIR, safeName, res
     const snap = {
       id,
       label: String(label || 'Snapshot').trim().slice(0, 80) || 'Snapshot',
-      reason: ['manual', 'ai', 'restore'].includes(reason) ? reason : 'manual',
+      reason: ['manual', 'auto', 'safety', 'ai', 'restore'].includes(reason) ? reason : 'manual',
       createdAt: now,
       files
     };
@@ -95,7 +95,7 @@ module.exports = function registerPack4Routes(app, { PROJECTS_DIR, safeName, res
     // Prune oldest auto snapshots if over limit
     const all = listSnapshots(project);
     if (all.length > MAX_SNAPSHOTS) {
-      const autos = all.filter(s => s.reason !== 'manual').reverse();
+      const autos = all.filter(s => s.reason === 'auto').reverse();
       const toRemove = all.length - MAX_SNAPSHOTS;
       for (let i = 0; i < Math.min(toRemove, autos.length); i++) {
         try { fs.unlinkSync(path.join(dir, autos[i].id + '.json')); } catch (err) { dbg('prune snapshot unlink failed', err); }
@@ -111,7 +111,47 @@ module.exports = function registerPack4Routes(app, { PROJECTS_DIR, safeName, res
     };
   }
 
-  // List snapshots
+  // Google Docs-style automatic revision tracker + Pre-Overwrite Safety Guard
+  const lastAutoSnapByProject = new Map();
+  const AUTO_SNAP_INTERVAL_MS = 2 * 60 * 1000;
+
+  app.locals.autoSnapshotFileChange = function(projectRaw, relFile, prevContent, nextContent) {
+    try {
+      const project = safeName(projectRaw);
+      const prev = String(prevContent || '');
+      const next = String(nextContent || '');
+      if (prev === next) return;
+      if (!TEXT_EXT.test(String(relFile || ''))) return;
+
+      const shortName = String(relFile || 'file').split('/').pop();
+      const prevLines = prev ? prev.split(/\r?\n/).length : 0;
+      const nextLines = next ? next.split(/\r?\n/).length : 0;
+      const lenDelta = Math.abs(next.length - prev.length);
+      const isMajorOverwrite = prev.length > 200 && (
+        (lenDelta / Math.max(1, prev.length) > 0.30) ||
+        Math.abs(nextLines - prevLines) >= 30
+      );
+
+      if (isMajorOverwrite) {
+        // Capture OLD disk state right BEFORE major overwrite/wipe
+        createProjectSnapshot(project, `Before major edit (${shortName})`, 'safety', true);
+        lastAutoSnapByProject.set(project, Date.now());
+        return;
+      }
+
+      const now = Date.now();
+      const lastTs = lastAutoSnapByProject.get(project) || 0;
+      if (now - lastTs >= AUTO_SNAP_INTERVAL_MS) {
+        const hhmm = new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        createProjectSnapshot(project, `Auto-saved · ${hhmm} (${shortName})`, 'auto', true);
+        lastAutoSnapByProject.set(project, now);
+      }
+    } catch (err) {
+      dbg('autoSnapshotFileChange error', err);
+    }
+  };
+
+    // List snapshots
   app.get('/api/projects/:project/history', (req, res) => {
     res.json(listSnapshots(req.params.project));
   });

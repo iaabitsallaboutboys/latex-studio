@@ -248,10 +248,20 @@ app.get('/api/projects/:project/file', (req, res) => {
 });
 
 app.put('/api/projects/:project/file', (req, res) => {
-  const filePath = resolveInProject(req.params.project, (req.body && req.body.name) || req.query.name);
+  const relName = (req.body && req.body.name) || req.query.name;
+  const filePath = resolveInProject(req.params.project, relName);
   if (!filePath) return res.status(400).json({ error: 'Invalid path' });
+  const nextContent = (req.body && req.body.content) ?? '';
+  try {
+    if (fs.existsSync(filePath) && typeof app.locals.autoSnapshotFileChange === 'function') {
+      const prevContent = fs.readFileSync(filePath, 'utf8');
+      app.locals.autoSnapshotFileChange(req.params.project, relName, prevContent, nextContent);
+    }
+  } catch (err) {
+    dbg('pre-save history check failed', err);
+  }
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, (req.body && req.body.content) ?? '', 'utf8');
+  fs.writeFileSync(filePath, nextContent, 'utf8');
   res.json({ ok: true });
 });
 
