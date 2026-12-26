@@ -289,10 +289,11 @@
     cm.refresh();
   }
 
-  // Highlight matching \begin{env} <-> \end{env} when cursor touches either
+  // Highlight matching \begin{env} <-> \end{env} when cursor touches either (debounced + swapDoc-safe)
   let envMarks = [];
+  let envMatchTimer = null;
   function clearEnvMarks() {
-    envMarks.forEach(m => m.clear());
+    envMarks.forEach(m => { try { m.clear(); } catch {} });
     envMarks = [];
   }
   function highlightMatchingEnv() {
@@ -310,8 +311,8 @@
     }
     if (!hit) return;
 
-    const esc = hit.env.replace(/\*/g, '\\*');
-    const tokRe = new RegExp('\\\\(begin|end)\\{' + esc + '\\}', 'g');
+    const escEnv = hit.env.replace(/\*/g, '\\*');
+    const tokRe = new RegExp('\\\\(begin|end)\\{' + escEnv + '\\}', 'g');
     let depth = 0;
     let partner = null;
 
@@ -351,7 +352,15 @@
       envMarks.push(cm.markText({ line: partner.line, ch: partner.from }, { line: partner.line, ch: partner.to }, { className: 'cm-match-env' }));
     }
   }
-  cm.on('cursorActivity', highlightMatchingEnv);
+  cm.on('cursorActivity', () => {
+    clearTimeout(envMatchTimer);
+    envMatchTimer = setTimeout(highlightMatchingEnv, 60);
+  });
+  cm.on('swapDoc', () => {
+    clearTimeout(envMatchTimer);
+    envMarks = [];
+    hideBibPopup();
+  });
 
   // Add Fold All / Unfold All + Refs buttons to Editor Action Bar
   const edOutlineBtn = document.getElementById('edOutlineBtn');
@@ -396,11 +405,12 @@
   async function refreshBibCache(force = false) {
     if (!currentProject) return;
     if (!force && bibCache.project === currentProject && bibCache.entries.length) return;
+    const reqProj = currentProject;
     try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/bib`);
-      if (res.ok) {
+      const res = await fetch(`/api/projects/${encodeURIComponent(reqProj)}/bib`);
+      if (res.ok && currentProject === reqProj) {
         const data = await res.json();
-        bibCache = { project: currentProject, files: data.files || [], entries: data.entries || [] };
+        bibCache = { project: reqProj, files: data.files || [], entries: data.entries || [] };
       }
     } catch {}
   }
@@ -429,23 +439,33 @@
   let bibMatches = [];
   let bibSel = 0;
   let bibRange = null;
+  let bibPopSeq = 0;
 
   function hideBibPopup() {
+    bibPopSeq++;
     bibPopup.classList.remove('open');
     bibMatches = [];
     bibRange = null;
   }
 
   function applyBibItem(idx) {
+    if (cm.isReadOnly?.()) return hideBibPopup();
     const item = bibMatches[idx];
     if (!item || !bibRange) return;
     const cur = cm.getCursor();
     const line = cm.getLine(cur.line) || '';
-    const hasClose = line[cur.ch] === '}';
-    const insertText = item.key + (hasClose ? '' : '}');
-    cm.replaceRange(insertText, { line: cur.line, ch: bibRange.from }, { line: cur.line, ch: cur.ch });
-    const newCh = bibRange.from + item.key.length + (hasClose ? 1 : 1);
-    cm.setCursor({ line: cur.line, ch: Math.min((cm.getLine(cur.line) || '').length, newCh) });
+    const rest = line.slice(cur.ch);
+    const hasImmediateClose = rest[0] === '}';
+    const hasCloseAhead = /^[^\{\n]*\}/.test(rest);
+    const insertText = item.key + (hasCloseAhead ? '' : '}');
+    cm.operation(() => {
+      cm.replaceRange(insertText, { line: cur.line, ch: bibRange.from }, { line: cur.line, ch: cur.ch }, '+cite');
+      const afterKeyCh = bibRange.from + item.key.length;
+      const newCh = hasImmediateClose
+        ? afterKeyCh + 1
+        : (hasCloseAhead ? afterKeyCh : afterKeyCh + 1);
+      cm.setCursor({ line: cur.line, ch: Math.min((cm.getLine(cur.line) || '').length, newCh) });
+    });
     hideBibPopup();
     cm.focus();
   }
@@ -477,13 +497,18 @@
   }
 
   async function updateBibPopup() {
-    if (!currentFile || isBinary(currentFile)) return hideBibPopup();
+    if (!currentFile || isBinary(currentFile) || cm.isReadOnly?.()) return hideBibPopup();
+    const mySeq = ++bibPopSeq;
+    const startDoc = cm.getDoc();
     const cur = cm.getCursor();
     const before = (cm.getLine(cur.line) || '').slice(0, cur.ch);
     const m = before.match(/\\(?:[a-z]*cite[a-z]*|nocite)\*?(?:\[[^\]]*\]){0,2}\{([^}]*)$/);
     if (!m) return hideBibPopup();
 
     await refreshBibCache(false);
+    if (mySeq !== bibPopSeq || cm.getDoc() !== startDoc) return;
+    const nowCur = cm.getCursor();
+    if (nowCur.line !== cur.line || nowCur.ch !== cur.ch) return;
     if (!bibCache.entries.length) return hideBibPopup();
 
     const inside = m[1];
@@ -595,6 +620,7 @@
       ins.textContent = 'Insert \\cite';
       ins.onclick = async () => {
         if (!currentFile || isBinary(currentFile)) return (await window.lsAlert('Open a .tex file first.'));
+        if (cm.isReadOnly?.()) return (await window.lsAlert('This file is read-only.'));
         cm.replaceSelection(`\\cite{${e.key}}`);
         refsModal.classList.remove('open');
         cm.focus();
@@ -609,7 +635,8 @@
     await refreshBibCache(true);
     const sel = document.getElementById('bibTargetSelect');
     const files = bibCache.files.length ? bibCache.files : ['references.bib'];
-    sel.innerHTML = files.map(f => `<option value="${f}">${f}</option>`).join('');
+    const escOpt = (s) => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    sel.innerHTML = files.map(f => `<option value="${escOpt(f)}">${escOpt(f)}</option>`).join('');
     renderRefsList();
     refsModal.classList.add('open');
     document.getElementById('refsFilterInput').focus();
@@ -957,12 +984,15 @@
   };
   cm.on('cursorActivity', scheduleMath);
   cm.on('change', scheduleMath);
+  cm.on('swapDoc', () => { clearTimeout(mathTimer); mathPop.classList.remove('open'); });
   cm.on('scroll', () => mathPop.classList.remove('open'));
   cm.on('blur', () => setTimeout(() => mathPop.classList.remove('open'), 120));
 
   // Global Shortcuts: Ctrl+Shift+F (Multi-File Search), Esc closes modals
   window.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
+      const inPdf = document.activeElement && document.getElementById('pdfPane')?.contains(document.activeElement);
+      if (inPdf) return;
       e.preventDefault();
       openMultiSearch();
     } else if (e.key === 'Escape') {

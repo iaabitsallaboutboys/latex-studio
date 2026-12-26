@@ -247,18 +247,7 @@
   }
   window.createLaTeXSnapshot = createSnapshot;
 
-  // Hook AI "Replace" button to automatically take a safety snapshot first
-  const origReplace = window.replaceWithSnippet;
-  if (typeof origReplace === 'function') {
-    window.replaceWithSnippet = async function(idx) {
-      if (currentProject && currentFile && !isBinary(currentFile)) {
-        try {
-          await createSnapshot(`Before AI Replace (${currentFile})`, 'ai', true);
-        } catch {}
-      }
-      return origReplace(idx);
-    };
-  }
+  // Note: AI "Replace" safety snapshot is now triggered inside index.html AFTER user confirms.
 
   // Build History & Diff Modal
   const modalBg = document.createElement('div');
@@ -515,14 +504,20 @@
     }
   }
 
+  let snapSelectSeq = 0;
   async function selectSnapshot(id) {
+    const mySeq = ++snapSelectSeq;
+    const reqProj = currentProject;
     activeSnapId = id;
     renderSnapshotList();
-    if (!id) { activeSnapData = null; renderDiff(); return; }
+    if (!id || !reqProj) { activeSnapData = null; renderDiff(); return; }
     document.getElementById('diffScroll').innerHTML = '<div class="empty-state" style="margin-top:60px;">Computing diff...</div>';
-    const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/history/${encodeURIComponent(id)}`);
+    const res = await fetch(`/api/projects/${encodeURIComponent(reqProj)}/history/${encodeURIComponent(id)}`);
+    if (mySeq !== snapSelectSeq || currentProject !== reqProj) return;
     if (!res.ok) { activeSnapData = null; renderDiff(); return; }
-    activeSnapData = await res.json();
+    const parsed = await res.json();
+    if (mySeq !== snapSelectSeq || currentProject !== reqProj) return;
+    activeSnapData = parsed;
     renderDiff();
   }
 

@@ -333,17 +333,23 @@
     emptyEl.innerHTML = emptyEl.innerHTML.replace('Ctrl+S', 'Ctrl+Enter');
   }
 
-  // 2. Global Ctrl+Enter (Compile) and Ctrl+S (Quick Save)
+  // 2. Global Ctrl+Enter (Compile) and Ctrl+S (Unified Quick Save / Save+Compile)
   window.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key === 'Enter') {
       if (document.activeElement && document.activeElement.id === 'aiPrompt') return;
       e.preventDefault();
       e.stopPropagation();
       if (compileBtn && !compileBtn.disabled) saveAndCompile();
-    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
       e.preventDefault();
       e.stopPropagation();
-      saveCurrentFile().then(() => setStatus('Saved', 'ok'));
+      if (typeof window.lsHandleSaveShortcut === 'function') {
+        window.lsHandleSaveShortcut();
+      } else {
+        saveCurrentFile().then((ok) => {
+          if (ok !== false) setStatus('Saved', 'ok');
+        });
+      }
     }
   }, true);
 

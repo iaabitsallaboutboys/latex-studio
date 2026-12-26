@@ -377,12 +377,9 @@
   }
 
   // B. Switching Project via Top Bar #projectSelect Dropdown
-  const projSelect = document.getElementById('projectSelect');
-  if (projSelect) {
-    projSelect.addEventListener('change', async () => {
-      if (isGuestMode() || navBusy) return;
-      const nextProj = projSelect.value;
-      if (!nextProj) return;
+  if (window.LSBus && typeof window.LSBus.on === 'function') {
+    window.LSBus.on('project-switched', async ({ project: nextProj }) => {
+      if (isGuestMode() || navBusy || !nextProj) return;
 
       const rootFile = await resolveRootFileForProject(nextProj);
       if (rootFile) {
@@ -400,7 +397,7 @@
         pulseWorkspaceEnter();
         hideStage();
       }, motionOn() ? 320 : 120);
-    }, true);
+    }, 10);
   }
 
   // C. Clicking the Home TeX Logo in the Editor Header -> Cute Transition to Home Dashboard

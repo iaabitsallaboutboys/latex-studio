@@ -8,12 +8,23 @@
     return n % 2 === 1;
   }
 
+  let imeComposing = false;
+  const inputField = typeof cm.getInputField === 'function' ? cm.getInputField() : null;
+  if (inputField) {
+    inputField.addEventListener('compositionstart', () => { imeComposing = true; });
+    inputField.addEventListener('compositionend', () => { imeComposing = false; });
+  }
+
   function active() {
-    return window.__latexAutoPairs !== false && currentFile && !isBinary(currentFile);
+    return window.__latexAutoPairs !== false &&
+      !imeComposing &&
+      !cm.isReadOnly?.() &&
+      currentFile &&
+      !isBinary(currentFile);
   }
 
   cm.on('keydown', (_, e) => {
-    if (!active() || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!active() || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.keyCode === 229) return;
     const key = e.key;
 
     if (PAIRS[key] && cm.somethingSelected()) {
@@ -21,11 +32,13 @@
       const sel = cm.getSelection();
       const from = cm.getCursor('from');
       const to = cm.getCursor('to');
-      cm.replaceSelection(key + sel + PAIRS[key], null, '+autopair');
-      cm.setSelection(
-        { line: from.line, ch: from.ch + 1 },
-        { line: to.line, ch: to.line === from.line ? to.ch + 1 : to.ch }
-      );
+      cm.operation(() => {
+        cm.replaceSelection(key + sel + PAIRS[key], null, '+autopair');
+        cm.setSelection(
+          { line: from.line, ch: from.ch + 1 },
+          { line: to.line, ch: to.line === from.line ? to.ch + 1 : to.ch }
+        );
+      });
       return;
     }
 
@@ -70,15 +83,19 @@
         }
         if (/[a-zA-Z0-9]/.test(next)) return;
         e.preventDefault();
-        cm.replaceRange('$$', cur, cur, '+input');
-        cm.setCursor({ line: cur.line, ch: cur.ch + 1 });
+        cm.operation(() => {
+          cm.replaceRange('$$', cur, cur, '+input');
+          cm.setCursor({ line: cur.line, ch: cur.ch + 1 });
+        });
         return;
       }
       if (/[a-zA-Z0-9]/.test(next)) return;
       e.preventDefault();
       const close = esc ? '\\' + PAIRS[key] : PAIRS[key];
-      cm.replaceRange(key + close, cur, cur, '+input');
-      cm.setCursor({ line: cur.line, ch: cur.ch + 1 });
+      cm.operation(() => {
+        cm.replaceRange(key + close, cur, cur, '+input');
+        cm.setCursor({ line: cur.line, ch: cur.ch + 1 });
+      });
     }
   });
 
@@ -94,7 +111,9 @@
     if (ch === '$' && (esc || /[a-zA-Z0-9$]/.test(next))) return;
     if (ch !== '$' && /[a-zA-Z0-9]/.test(next)) return;
     const close = (esc && ch !== '$') ? '\\' + PAIRS[ch] : PAIRS[ch];
-    cm.replaceRange(close, cur, cur, '+input');
-    cm.setCursor(cur);
+    cm.operation(() => {
+      cm.replaceRange(close, cur, cur, '+autopair');
+      cm.setCursor(cur);
+    });
   });
 })();

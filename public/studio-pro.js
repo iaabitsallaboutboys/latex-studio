@@ -459,27 +459,43 @@
   window.setDirtyIndicator = setDirtyIndicator;
 
   async function doManualSave() {
-    if (!currentProject || !currentFile || isBinary(currentFile)) return;
-    await saveCurrentFile();
-    setDirtyIndicator(false);
-    setStatus('Saved', 'ok');
+    if (!currentProject || !currentFile || isBinary(currentFile)) return false;
+    const ok = await saveCurrentFile();
+    if (ok !== false) {
+      if (!isDirty) setDirtyIndicator(false);
+      setStatus('Saved', 'ok');
+      return true;
+    }
+    return false;
   }
 
+  window.lsHandleSaveShortcut = async function() {
+    if (settings.saveCompiles) {
+      const btn = document.getElementById('compileBtn');
+      if (btn && !btn.disabled && typeof window.saveAndCompile === 'function') {
+        return window.saveAndCompile(false);
+      }
+    }
+    return doManualSave();
+  };
+
   function wrapSelection(left, right) {
-    if (!currentFile || isBinary(currentFile)) return;
+    if (!currentFile || isBinary(currentFile) || cm.isReadOnly?.()) return;
     const sel = cm.getSelection();
     const from = cm.getCursor('from');
-    cm.replaceSelection(left + sel + right);
-    if (!sel) {
-      const lines = left.split('\n');
-      const ch = lines.length === 1 ? from.ch + lines[0].length : lines[lines.length - 1].length;
-      cm.setCursor({ line: from.line + lines.length - 1, ch });
-    }
+    cm.operation(() => {
+      cm.replaceSelection(left + sel + right);
+      if (!sel) {
+        const lines = left.split('\n');
+        const ch = lines.length === 1 ? from.ch + lines[0].length : lines[lines.length - 1].length;
+        cm.setCursor({ line: from.line + lines.length - 1, ch });
+      }
+    });
     cm.focus();
   }
 
   function toggleComment() {
-    if (!currentFile || isBinary(currentFile)) return;
+    if (!currentFile || isBinary(currentFile) || cm.isReadOnly?.()) return;
     const from = cm.getCursor('from').line;
     const to = cm.getCursor('to').line;
     const lines = [];
@@ -549,11 +565,12 @@
   }
 
   let statTimer = null;
-  function updateEditorStats() {
+  function updateEditorStats(recountWords = false) {
     const cur = cm.getCursor();
     document.getElementById('edLnColBtn').textContent = `Ln ${cur.line + 1}, Col ${cur.ch + 1}`;
     document.getElementById('edLineStat').textContent = `${cm.lineCount()} lines`;
     if (currentFile) document.getElementById('edFileName').textContent = currentFile;
+    if (!recountWords) return;
     clearTimeout(statTimer);
     statTimer = setTimeout(() => {
       const stripped = cm.getValue()
@@ -562,7 +579,7 @@
         .replace(/[{}[\]$&_^~]/g, ' ');
       const words = stripped.trim() ? stripped.trim().split(/\s+/).length : 0;
       document.getElementById('edWordStat').textContent = `${words} word${words === 1 ? '' : 's'}`;
-    }, 180);
+    }, 240);
   }
 
   edBar.querySelectorAll('[data-wrap-l]').forEach(btn => {
@@ -602,11 +619,13 @@
 
   // Active-line highlight & live stats
   let activeLineHandle = null;
+  let activeLineDoc = null;
   function updateActiveLine() {
-    if (activeLineHandle) {
-      cm.removeLineClass(activeLineHandle, 'background', 'cm-active-line-bg');
-      activeLineHandle = null;
+    if (activeLineHandle && activeLineDoc === cm.getDoc()) {
+      try { cm.removeLineClass(activeLineHandle, 'background', 'cm-active-line-bg'); } catch {}
     }
+    activeLineHandle = null;
+    activeLineDoc = cm.getDoc();
     if (!settings.activeLine) return;
     const h = cm.getLineHandle(cm.getCursor().line);
     if (h) {
@@ -614,18 +633,19 @@
       activeLineHandle = h;
     }
   }
-  cm.on('cursorActivity', () => { updateActiveLine(); updateEditorStats(); });
+  cm.on('cursorActivity', () => { updateActiveLine(); updateEditorStats(false); });
   cm.on('change', (_, chg) => {
     setDirtyIndicator(chg.origin !== 'setValue');
-    updateEditorStats();
+    updateEditorStats(true);
+  });
+  cm.on('swapDoc', () => {
+    activeLineHandle = null;
+    activeLineDoc = cm.getDoc();
+    updateActiveLine();
+    updateEditorStats(true);
   });
 
-  // Hook into compile button to clear unsaved indicator after save
-  document.getElementById('compileBtn').addEventListener('click', () => {
-    setTimeout(() => { if (!isDirty) setDirtyIndicator(false); }, 400);
-  });
-
-  // Auto-save timer
+  // Auto-save timer (verifies save succeeded before clearing dirty state)
   let autoSaveTimer = null;
   function applyAutoSave() {
     if (autoSaveTimer) clearInterval(autoSaveTimer);
@@ -634,7 +654,12 @@
     if (sec > 0) {
       autoSaveTimer = setInterval(() => {
         if (typeof isDirty !== 'undefined' && isDirty && currentFile && !isBinary(currentFile)) {
-          saveCurrentFile().then(() => { setDirtyIndicator(false); setStatus('Auto-saved', 'ok'); });
+          saveCurrentFile().then((ok) => {
+            if (ok !== false) {
+              if (!isDirty) setDirtyIndicator(false);
+              setStatus('Auto-saved', 'ok');
+            }
+          });
         }
       }, sec * 1000);
     }
@@ -669,20 +694,14 @@
     cm.refresh();
   }
 
-  // Keyboard shortcuts: Ctrl+/ (comment), Ctrl+G (go to line), Ctrl+S indicator
+  // Keyboard shortcuts: Ctrl+/ (comment), Ctrl+G (go to line)
   window.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === '/') {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key === '/') {
       e.preventDefault();
       toggleComment();
-    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g') {
+    } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'g') {
       e.preventDefault();
       promptGoToLine();
-    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-      setTimeout(() => setDirtyIndicator(false), 180);
-      if (settings.saveCompiles) {
-        const btn = document.getElementById('compileBtn');
-        if (btn && !btn.disabled) saveAndCompile();
-      }
     }
   }, true);
 

@@ -415,7 +415,13 @@
         run: async () => {
           const txt = editor.getSelection();
           if (!txt) return;
-          try { await writeClipboardText(txt); } catch {}
+          let copied = false;
+          try { copied = Boolean(await writeClipboardText(txt)); } catch { copied = false; }
+          if (!copied) {
+            editor.focus();
+            showHint('Press Ctrl+X to cut (clipboard blocked)', '');
+            return;
+          }
           editor.replaceSelection('', 'around');
           editor.focus();
           showHint('Cut selection', 'ok');
@@ -591,6 +597,8 @@
 
     wrap.addEventListener('contextmenu', (e) => {
       if (e.shiftKey) return; // Hold Shift + right-click for browser's native menu
+      // Preserve native mobile touch long-press selection handles on touch screens
+      if (e.pointerType === 'touch') return;
       e.preventDefault();
       e.stopPropagation();
       if (!cm.somethingSelected() && typeof cm.coordsChar === 'function') {

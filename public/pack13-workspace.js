@@ -329,13 +329,29 @@
     const raw = (await window.lsPrompt(`New file inside "${folderPath}/" (e.g. chapter4.tex):`));
     if (!raw || !raw.trim()) return;
     const rel = `${folderPath}/${raw.trim().replace(/^\/+/, '')}`;
-    const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/file?name=${encodeURIComponent(rel)}`, {
+    const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/file?name=${encodeURIComponent(rel)}&exclusive=1`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: rel, content: rel.endsWith('.tex') ? `% ${rel}\n` : '' })
+      body: JSON.stringify({ name: rel, content: rel.endsWith('.tex') ? `% ${rel}\n` : '', exclusive: true })
     });
+    if (res.status === 409) {
+      const openIt = await window.lsConfirm(`"${rel}" already exists. Open the existing file instead?`);
+      if (openIt) { await loadFiles(); await openFile(rel); }
+      return;
+    }
     if (!res.ok) return (await window.lsAlert('Could not create file'));
     await loadFiles();
     await openFile(rel);
+  }
+
+  function evictDocCachePrefix(project, oldPath, isDir) {
+    if (!window.__lsDocCache || !project) return;
+    const exactKey = `${project}::${oldPath}`;
+    const prefix = `${project}::${oldPath}/`;
+    for (const k of [...window.__lsDocCache.keys()]) {
+      if (k === exactKey || (isDir && k.startsWith(prefix))) {
+        window.__lsDocCache.delete(k);
+      }
+    }
   }
 
   async function promptRenamePath(oldPath, isDir = false) {
@@ -343,19 +359,32 @@
     const next = (await window.lsPrompt(`Rename or move "${oldPath}" to:`, oldPath));
     if (!next || !next.trim() || next.trim() === oldPath) return;
     const newPath = next.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+
+    // Flush unsaved edits before renaming/moving an open file so edits are never lost
+    const affectsCurrent = (!isDir && currentFile === oldPath) || (isDir && currentFile && currentFile.startsWith(oldPath + '/'));
+    if (affectsCurrent && typeof isDirty !== 'undefined' && isDirty && typeof saveCurrentFile === 'function') {
+      const saved = await saveCurrentFile();
+      if (!saved) return;
+    }
+
     const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/rename`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ oldPath, newPath })
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok || data.error) return (await window.lsAlert(data.error || 'Rename failed'));
 
+    evictDocCachePrefix(currentProject, oldPath, isDir);
     const reopen = (!isDir && currentFile === oldPath)
       ? newPath
       : (isDir && currentFile && currentFile.startsWith(oldPath + '/'))
         ? newPath + currentFile.slice(oldPath.length)
         : null;
 
+    if (reopen) {
+      currentFile = reopen;
+      isDirty = false;
+    }
     await loadFiles();
     if (reopen) await openFile(reopen);
     setStatus(`Moved → ${newPath}`, 'ok');
@@ -363,11 +392,14 @@
 
   async function duplicateFilePath(filePath) {
     if (!currentProject) return;
+    if (currentFile === filePath && typeof isDirty !== 'undefined' && isDirty && typeof saveCurrentFile === 'function') {
+      await saveCurrentFile();
+    }
     const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/duplicate-file`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ filePath })
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok || data.error) return (await window.lsAlert(data.error || 'Duplicate failed'));
     await loadFiles();
     if (data.newPath) await openFile(data.newPath);
@@ -586,7 +618,9 @@
         onClick: async () => {
           const ok = await (window.lsConfirm ? window.lsConfirm(`Delete file "${fullPath}"?`) : confirm(`Delete ${fullPath}?`));
           if (!ok) return;
-          await fetch(`/api/projects/${encodeURIComponent(currentProject)}/file?name=${encodeURIComponent(fullPath)}`, { method: 'DELETE' });
+          const delRes = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/file?name=${encodeURIComponent(fullPath)}`, { method: 'DELETE' });
+          if (!delRes.ok) return setStatus('Delete failed', 'err');
+          evictDocCachePrefix(currentProject, fullPath, false);
           if (currentFile === fullPath) { currentFile = null; isDirty = false; }
           await loadFiles();
           setStatus(`Deleted ${baseName}`, 'ok');
@@ -728,8 +762,15 @@
         head.querySelector('.f-del').onclick = async (e) => {
           e.stopPropagation();
           if (!(await window.lsConfirm(`Delete folder "${d.fullPath}" and everything inside it?`))) return;
-          await fetch(`/api/projects/${encodeURIComponent(currentProject)}/rmdir?path=${encodeURIComponent(d.fullPath)}`, { method: 'DELETE' });
+          const delRes = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/rmdir?path=${encodeURIComponent(d.fullPath)}`, { method: 'DELETE' });
+          if (!delRes.ok) return setStatus('Delete folder failed', 'err');
+          evictDocCachePrefix(currentProject, d.fullPath, true);
+          if (currentFile && (currentFile === d.fullPath || currentFile.startsWith(d.fullPath + '/'))) {
+            currentFile = null;
+            isDirty = false;
+          }
           await loadFiles();
+          setStatus(`Deleted ${d.fullPath}/`, 'ok');
         };
 
         const body = document.createElement('div');
@@ -814,25 +855,27 @@
   async function uploadAndInsertImages(fileList) {
     const images = [...(fileList || [])].filter(isImageFileObj);
     if (!images.length || !canInsertEditorImage()) return false;
+    const targetProject = currentProject;
+    const targetFile = currentFile;
     const fd = new FormData();
     for (const f of images) {
       fd.append('files', f, makePasteImageName(f));
     }
     setStatus(`Uploading ${images.length} image${images.length > 1 ? 's' : ''}...`, 'busy');
     try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/upload?folder=images&unique=1`, {
+      const res = await fetch(`/api/projects/${encodeURIComponent(targetProject)}/upload?folder=images&unique=1`, {
         method: 'POST',
         body: fd
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.error) throw new Error(data.error || 'Image upload failed');
       const uploaded = Array.isArray(data.uploaded) ? data.uploaded : [];
-      if (uploaded.length && typeof cm !== 'undefined') {
+      if (uploaded.length && typeof cm !== 'undefined' && currentProject === targetProject && currentFile === targetFile) {
         const snippet = uploaded.map(rel => `\\includegraphics[width=0.8\\linewidth]{${rel}}`).join('\n');
         cm.replaceSelection(snippet);
         cm.focus();
       }
-      await loadFiles();
+      if (currentProject === targetProject) await loadFiles();
       setStatus(`Inserted ${uploaded.length} image${uploaded.length > 1 ? 's' : ''}`, 'ok');
       return true;
     } catch (err) {
@@ -907,22 +950,27 @@
 
   async function insertSmartSnippet(body) {
     if (!currentFile || isBinary(currentFile)) return (await window.lsAlert('Open a .tex file first.'));
+    if (cm.isReadOnly && cm.isReadOnly()) return;
     const sel = cm.getSelection() || '';
-    let text = String(body || '').replace(/\$SEL/g, sel);
+    // Use function replacer so literal $$ / $& in LaTeX math selection are never corrupted!
+    let text = String(body || '').replace(/\$SEL/g, () => sel);
     const cursorMarker = text.indexOf('$0');
     const from = cm.getCursor('from');
     if (cursorMarker !== -1) text = text.slice(0, cursorMarker) + text.slice(cursorMarker + 2);
-    cm.replaceSelection(text, 'around');
-    if (cursorMarker !== -1) {
-      const startIdx = cm.indexFromPos(from);
-      const targetPos = cm.posFromIndex(startIdx + cursorMarker);
-      cm.setCursor(targetPos);
-    }
+    cm.operation(() => {
+      cm.replaceSelection(text, 'around');
+      if (cursorMarker !== -1) {
+        const startIdx = cm.indexFromPos(from);
+        const targetPos = cm.posFromIndex(startIdx + cursorMarker);
+        cm.setCursor(targetPos);
+      }
+    });
     cm.focus();
   }
 
   function injectSnippetsIntoQuickBar() {
-    const bar = document.getElementById('snippetBar')
+    const bar = document.getElementById('snippetItems')
+      || document.getElementById('snippetBar')
       || document.getElementById('snippetsBar')
       || document.querySelector('.snippet-bar, .snippets-bar');
     if (!bar) return;
@@ -1425,7 +1473,7 @@
   backupModal.id = 'backupModal';
   backupModal.className = 'modal-bg';
   backupModal.innerHTML = `
-    <div class="modal p13-modal" style="width:520px !important;">
+    <div class="modal p13-modal" style="width:560px !important;">
       <div class="p13-head">
         <h3>Full Workspace Backup &amp; Restore</h3>
         <div class="spacer"></div>
@@ -1441,13 +1489,41 @@
           Downloads one dated <code>.zip</code> archive with all your projects (excluding cache/build junk), saved reusable templates, version history, and custom snippets.
         </div>
         <button id="bkDownloadBtn" class="primary" style="height:36px;font-size:13px;">&#11015; Download Full Workspace Backup (.zip)</button>
-        <div style="border-top:1px solid var(--border);padding-top:12px;display:flex;flex-direction:column;gap:8px;">
-          <b style="font-size:12.5px;">Restore from a Backup (.zip)</b>
-          <div style="font-size:11.5px;color:var(--muted);">Safely imports projects (renaming any collisions as <code>_restored</code>), templates, and snippets.</div>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <input id="bkRestoreFile" type="file" accept=".zip,application/zip" style="flex:1;font-size:12px;" />
-            <button id="bkRestoreBtn" class="ghost-btn" style="height:32px;">Restore</button>
+        <div style="border-top:1px solid var(--border);padding-top:12px;display:flex;flex-direction:column;gap:9px;">
+          <b style="font-size:12.5px;">Restore from Backup or Project Archive (.zip)</b>
+          <div style="font-size:11.5px;color:var(--muted);">Pick any backup or multi-project <code>.zip</code> — we scan it first so you can restore <b>all</b> projects or pick only specific ones safely.</div>
+          <div id="bkDropZone" class="dropzone compact" style="padding:11px 13px;border-width:1.5px;">
+            <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">
+              <b id="bkDropTitle" style="font-size:12.5px;">Tap or drop a backup .zip here</b>
+              <span id="bkDropSub" style="font-size:11px;">Supports full LoTusX backups, multi-project ZIPs, or single projects</span>
+            </div>
+            <button type="button" id="bkPickBtn" class="ghost-btn" style="height:28px;font-size:11.5px;flex-shrink:0;">Choose .zip</button>
+            <input id="bkRestoreFile" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden />
           </div>
+
+          <div id="bkScanBox" class="zscan-box">
+            <div class="zscan-head">
+              <span id="bkKindBadge" class="zscan-badge backup">Workspace Backup</span>
+              <span id="bkMetaTxt" style="font-size:11px;color:var(--muted);"></span>
+            </div>
+            <div class="zscan-toolbar">
+              <input id="bkFilterIn" placeholder="Filter projects..." style="flex:1;min-width:120px;height:27px;font-size:11.5px;" />
+              <button type="button" id="bkSelAllBtn" class="ghost-btn" style="height:25px;font-size:11px;padding:0 8px;">Select All</button>
+              <button type="button" id="bkSelNoneBtn" class="ghost-btn" style="height:25px;font-size:11px;padding:0 8px;">None</button>
+            </div>
+            <div id="bkProjList" class="zscan-list" style="max-height:175px;"></div>
+            <div id="bkExtras" class="zscan-extras" style="display:none;"></div>
+            <div class="zscan-opts">
+              <span>If name exists:</span>
+              <select id="bkColSel" style="height:26px;font-size:11.5px;">
+                <option value="rename">Keep both (_restored — Safe)</option>
+                <option value="skip">Skip existing</option>
+                <option value="overwrite">Replace existing (safety backup)</option>
+              </select>
+            </div>
+            <button type="button" id="bkRestoreBtn" class="primary" style="height:34px;font-size:12.5px;">Restore Selected</button>
+          </div>
+
           <span id="bkStatus" style="font-size:12px;color:var(--muted);"></span>
         </div>
       </div>
@@ -1455,56 +1531,267 @@
   `;
   document.body.appendChild(backupModal);
 
-  async function openBackupModal() {
-    document.getElementById('bkStatus').textContent = '';
-    document.getElementById('bkRestoreFile').value = '';
-    backupModal.classList.add('open');
+  const bkSafeJson = async (url, opts) => {
+    if (typeof window.lsFetchJson === 'function') return window.lsFetchJson(url, opts);
+    const res = await fetch(url, opts);
+    const raw = await res.text();
+    let data = {};
+    try { data = raw ? JSON.parse(raw) : {}; } catch {
+      const stripped = raw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180);
+      return { res, ok: false, data: { ok: false, error: stripped || `Server returned HTTP ${res.status}` } };
+    }
+    return { res, ok: res.ok && !data.error, data };
+  };
+  const bkFmtBytes = (b) => {
+    const n = Number(b) || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / (1024 * 1024)).toFixed(1) + ' MB';
+  };
+
+  let bkScan = null;
+  let bkSelIds = new Set();
+  let bkBusy = false;
+
+  async function cancelBkScan() {
+    if (!bkScan || !bkScan.token) return;
+    const tok = bkScan.token;
+    bkScan = null;
+    bkSelIds.clear();
     try {
-      const res = await fetch('/api/workspace/stats');
-      if (res.ok) {
-        const s = await res.json();
+      await fetch('/api/import/cancel-zip', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: tok })
+      });
+    } catch {}
+  }
+
+  function resetBkScanUi() {
+    document.getElementById('bkScanBox').classList.remove('show');
+    document.getElementById('bkRestoreFile').value = '';
+    document.getElementById('bkFilterIn').value = '';
+    document.getElementById('bkDropTitle').textContent = 'Tap or drop a backup .zip here';
+    document.getElementById('bkDropSub').textContent = 'Supports full LoTusX backups, multi-project ZIPs, or single projects';
+  }
+
+  async function refreshBackupStats() {
+    try {
+      const { ok, data: s } = await bkSafeJson('/api/workspace/stats');
+      if (ok && typeof s.projects === 'number') {
         document.getElementById('bkCntProj').textContent = s.projects;
         document.getElementById('bkCntTpl').textContent = s.templates;
         document.getElementById('bkCntSnip').textContent = s.snippets;
       }
     } catch {}
   }
-  document.getElementById('bkCloseBtn').onclick = () => backupModal.classList.remove('open');
-  backupModal.addEventListener('click', (e) => { if (e.target === backupModal) backupModal.classList.remove('open'); });
+
+  function updateBkRestoreBtn() {
+    const btn = document.getElementById('bkRestoreBtn');
+    if (!bkScan) return;
+    const total = bkScan.projects.length;
+    const cnt = bkSelIds.size;
+    const hasExtra = Boolean(
+      document.getElementById('bkIncTpl')?.checked ||
+      document.getElementById('bkIncSnip')?.checked ||
+      document.getElementById('bkIncHist')?.checked
+    );
+    btn.disabled = bkBusy || (cnt === 0 && !hasExtra);
+    if (cnt === total && total > 1) btn.textContent = `Restore All (${total} Projects)`;
+    else if (cnt > 0) btn.textContent = `Restore ${cnt} Selected Project${cnt === 1 ? '' : 's'}`;
+    else if (hasExtra) btn.textContent = 'Restore Selected Extras';
+    else btn.textContent = 'Select at least 1 item';
+  }
+
+  function renderBkProjectList() {
+    if (!bkScan) return;
+    const listEl = document.getElementById('bkProjList');
+    const q = (document.getElementById('bkFilterIn').value || '').trim().toLowerCase();
+    const filtered = bkScan.projects.filter(p => !q || p.name.toLowerCase().includes(q));
+    listEl.innerHTML = '';
+    if (!filtered.length) {
+      listEl.innerHTML = '<div style="padding:12px;text-align:center;font-size:11.5px;color:var(--muted);">No projects match that filter.</div>';
+      updateBkRestoreBtn();
+      return;
+    }
+    filtered.forEach(p => {
+      const checked = bkSelIds.has(p.id);
+      const row = document.createElement('label');
+      row.className = 'zscan-item' + (checked ? ' selected' : '');
+      row.innerHTML = `
+        <input type="checkbox" ${checked ? 'checked' : ''} style="accent-color:var(--accent);flex-shrink:0;" />
+        <div class="zscan-item-meta">
+          <b title="${esc(p.name)}">${esc(p.name)}</b>
+          <span>${p.fileCount} file${p.fileCount === 1 ? '' : 's'} · ${bkFmtBytes(p.totalBytes)}${p.mainTex ? ' · ' + esc(p.mainTex.split('/').pop()) : ''}</span>
+        </div>
+        ${p.hasHistory ? '<span class="zscan-pill">History</span>' : ''}
+        ${p.existsLocally ? '<span class="zscan-pill warn">Exists</span>' : ''}
+      `;
+      row.querySelector('input').onchange = (e) => {
+        if (e.target.checked) bkSelIds.add(p.id);
+        else bkSelIds.delete(p.id);
+        row.classList.toggle('selected', e.target.checked);
+        updateBkRestoreBtn();
+      };
+      listEl.appendChild(row);
+    });
+    updateBkRestoreBtn();
+  }
+
+  async function scanBackupZip(file) {
+    if (!file || bkBusy) return;
+    await cancelBkScan();
+    const st = document.getElementById('bkStatus');
+    st.textContent = `Scanning ${file.name} (${bkFmtBytes(file.size)})...`;
+    st.style.color = 'var(--muted)';
+    document.getElementById('bkDropTitle').textContent = file.name;
+    document.getElementById('bkDropSub').textContent = bkFmtBytes(file.size) + ' — tap to pick another .zip';
+
+    try {
+      const fd = new FormData();
+      fd.append('zip', file);
+      const { ok, data } = await bkSafeJson('/api/import/scan-zip', { method: 'POST', body: fd });
+      if (!ok) throw new Error(data.error || 'Could not inspect this .zip file.');
+      bkScan = data;
+      bkSelIds = new Set((data.projects || []).map(p => p.id));
+
+      const badge = document.getElementById('bkKindBadge');
+      const isBackup = data.kind === 'workspace-backup';
+      badge.className = 'zscan-badge' + (isBackup ? ' backup' : '');
+      badge.textContent = isBackup
+        ? 'Workspace Backup'
+        : (data.projects.length === 1 ? 'Single Project' : `Multi-Project Archive (${data.projects.length})`);
+
+      const dateStr = data.manifest?.createdAt ? `Backed up ${new Date(data.manifest.createdAt).toLocaleDateString()} · ` : '';
+      document.getElementById('bkMetaTxt').textContent = `${dateStr}${data.projects.length} project(s)`;
+      document.getElementById('bkFilterIn').style.display = data.projects.length > 4 ? '' : 'none';
+
+      const ex = data.extras || {};
+      const checks = [];
+      if (ex.templatesCount > 0) checks.push(`<label><input id="bkIncTpl" type="checkbox" checked style="accent-color:var(--accent);" /> Templates (${ex.templatesCount})</label>`);
+      if (ex.snippetsCount > 0) checks.push(`<label><input id="bkIncSnip" type="checkbox" checked style="accent-color:var(--accent);" /> Snippets (${ex.snippetsCount})</label>`);
+      if (ex.historyProjectCount > 0) checks.push(`<label><input id="bkIncHist" type="checkbox" checked style="accent-color:var(--accent);" /> History (${ex.historyProjectCount} proj)</label>`);
+      const extrasEl = document.getElementById('bkExtras');
+      if (checks.length) {
+        extrasEl.innerHTML = checks.join('');
+        extrasEl.style.display = 'flex';
+        extrasEl.querySelectorAll('input').forEach(c => c.addEventListener('change', updateBkRestoreBtn));
+      } else {
+        extrasEl.innerHTML = '';
+        extrasEl.style.display = 'none';
+      }
+
+      renderBkProjectList();
+      document.getElementById('bkScanBox').classList.add('show');
+      st.textContent = `Ready! Keep all checked or pick only the projects you want to restore.`;
+      st.style.color = 'var(--success)';
+    } catch (err) {
+      document.getElementById('bkScanBox').classList.remove('show');
+      st.textContent = err.message || 'Could not inspect this .zip file.';
+      st.style.color = 'var(--danger)';
+    }
+  }
+
+  async function openBackupModal() {
+    await cancelBkScan();
+    resetBkScanUi();
+    document.getElementById('bkStatus').textContent = '';
+    backupModal.classList.add('open');
+    await refreshBackupStats();
+  }
+  async function closeBackupModal() {
+    backupModal.classList.remove('open');
+    await cancelBkScan();
+    resetBkScanUi();
+  }
+
+  document.getElementById('bkCloseBtn').onclick = closeBackupModal;
+  backupModal.addEventListener('click', (e) => { if (e.target === backupModal) closeBackupModal(); });
   document.getElementById('bkDownloadBtn').onclick = () => {
     window.location.href = '/api/workspace/backup';
     document.getElementById('bkStatus').textContent = 'Backup download started!';
     document.getElementById('bkStatus').style.color = 'var(--success)';
   };
-  document.getElementById('bkRestoreBtn').onclick = async () => {
-    const file = document.getElementById('bkRestoreFile').files[0];
-    const st = document.getElementById('bkStatus');
-    if (!file) { st.textContent = 'Select a backup .zip file first.'; st.style.color = 'var(--warn)'; return; }
-    st.textContent = 'Restoring workspace...'; st.style.color = 'var(--muted)';
-    const fd = new FormData();
-    fd.append('backup', file);
-    const res = await fetch('/api/workspace/restore', { method: 'POST', body: fd });
-    const data = await res.json();
-    if (!res.ok || data.error) { st.textContent = data.error || 'Restore failed'; st.style.color = 'var(--danger)'; return; }
-    st.textContent = `Restored ${data.projectsRestored} project(s), ${data.templatesRestored} template(s), ${data.snippetsMerged} snippet(s)!`;
-    st.style.color = 'var(--success)';
-    await loadProjects(currentProject);
-    if (typeof window.renderHomeDashboard === 'function') await window.renderHomeDashboard();
-    await refreshSavedTemplates();
-    await refreshCustomSnippets();
-    try {
-      const sr = await fetch('/api/workspace/backup-stats');
-      const sd = await sr.json();
-      if (sd && typeof sd.projects === 'number') {
-        const c1 = document.getElementById('bkCntProj');
-        const c2 = document.getElementById('bkCntTpl');
-        const c3 = document.getElementById('bkCntSnip');
-        if (c1) c1.textContent = sd.projects;
-        if (c2) c2.textContent = sd.templates;
-        if (c3) c3.textContent = sd.snippets;
-      }
-    } catch {}
+
+  const bkDrop = document.getElementById('bkDropZone');
+  const bkFileIn = document.getElementById('bkRestoreFile');
+  document.getElementById('bkPickBtn').onclick = (e) => { e.stopPropagation(); bkFileIn.value = ''; bkFileIn.click(); };
+  bkDrop.onclick = () => { bkFileIn.value = ''; bkFileIn.click(); };
+  bkFileIn.onchange = (e) => { if (e.target.files[0]) scanBackupZip(e.target.files[0]); };
+  bkDrop.addEventListener('dragover', (e) => { e.preventDefault(); bkDrop.classList.add('dragover'); });
+  bkDrop.addEventListener('dragleave', () => bkDrop.classList.remove('dragover'));
+  bkDrop.addEventListener('drop', (e) => {
+    e.preventDefault();
+    bkDrop.classList.remove('dragover');
+    if (e.dataTransfer.files[0]) scanBackupZip(e.dataTransfer.files[0]);
+  });
+
+  document.getElementById('bkFilterIn').addEventListener('input', renderBkProjectList);
+  document.getElementById('bkSelAllBtn').onclick = () => {
+    if (!bkScan) return;
+    bkSelIds = new Set(bkScan.projects.map(p => p.id));
+    renderBkProjectList();
   };
+  document.getElementById('bkSelNoneBtn').onclick = () => {
+    bkSelIds.clear();
+    renderBkProjectList();
+  };
+
+  document.getElementById('bkRestoreBtn').onclick = async () => {
+    if (!bkScan || bkBusy) return;
+    const st = document.getElementById('bkStatus');
+    const btn = document.getElementById('bkRestoreBtn');
+    bkBusy = true;
+    btn.disabled = true;
+    st.textContent = 'Restoring selected workspace items...';
+    st.style.color = 'var(--muted)';
+
+    try {
+      const { ok, data } = await bkSafeJson('/api/import/commit-zip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token: bkScan.token,
+          selectedProjects: [...bkSelIds],
+          selectAll: false,
+          collisionMode: document.getElementById('bkColSel').value || 'rename',
+          includeTemplates: Boolean(document.getElementById('bkIncTpl')?.checked),
+          includeSnippets: Boolean(document.getElementById('bkIncSnip')?.checked),
+          includeHistory: Boolean(document.getElementById('bkIncHist')?.checked)
+        })
+      });
+      if (!ok) throw new Error(data.error || 'Restore failed');
+      bkScan = null;
+      bkSelIds.clear();
+      resetBkScanUi();
+
+      const parts = [];
+      if (data.projectsRestored) parts.push(`${data.projectsRestored} project(s)`);
+      if (data.templatesRestored) parts.push(`${data.templatesRestored} template(s)`);
+      if (data.snippetsMerged) parts.push(`${data.snippetsMerged} snippet(s)`);
+      if (data.historyRestored) parts.push(`${data.historyRestored} history file(s)`);
+      st.textContent = `Restored ${parts.join(', ') || 'items'}!`;
+      st.style.color = 'var(--success)';
+
+      await loadProjects(currentProject);
+      if (typeof window.renderHomeDashboard === 'function') await window.renderHomeDashboard();
+      await refreshSavedTemplates();
+      await refreshCustomSnippets();
+      await refreshBackupStats();
+    } catch (err) {
+      st.textContent = err.message || 'Restore failed';
+      st.style.color = 'var(--danger)';
+    } finally {
+      bkBusy = false;
+      updateBkRestoreBtn();
+    }
+  };
+
+  if (window.LSBus) {
+    window.LSBus.on('workspace-imported', async () => {
+      await refreshSavedTemplates();
+      await refreshCustomSnippets();
+    });
+  }
 
   // Global Shortcuts: Ctrl+Shift+K (Custom Snippets), Esc closes Pack 13 modals
   window.addEventListener('keydown', (e) => {
@@ -1514,7 +1801,7 @@
     } else if (e.key === 'Escape') {
       if (snipModal.classList.contains('open')) snipModal.classList.remove('open');
       if (smartTplModal.classList.contains('open')) smartTplModal.classList.remove('open');
-      if (backupModal.classList.contains('open')) backupModal.classList.remove('open');
+      if (backupModal.classList.contains('open')) closeBackupModal();
     }
   }, true);
 })();

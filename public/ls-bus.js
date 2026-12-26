@@ -146,10 +146,12 @@
   if (typeof baseSaveCurrentFile === 'function') {
     window.saveCurrentFile = async function() {
       const res = await baseSaveCurrentFile.apply(this, arguments);
-      await emit('file-saved', {
-        project: typeof currentProject !== 'undefined' ? currentProject : null,
-        file: typeof currentFile !== 'undefined' ? currentFile : null
-      });
+      if (res !== false) {
+        await emit('file-saved', {
+          project: typeof currentProject !== 'undefined' ? currentProject : null,
+          file: typeof currentFile !== 'undefined' ? currentFile : null
+        });
+      }
       return res;
     };
   }

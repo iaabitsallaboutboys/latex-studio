@@ -72,6 +72,8 @@ function terminateActiveEntry(entry) {
 
 function cancelProjectCompile(project) {
   const key = deps && deps.safeName ? deps.safeName(project) : String(project || '');
+  activeProgress.delete(key);
+  activeProgress.delete(project);
   const entry = activeProcesses.get(key) || activeProcesses.get(project);
   if (!entry) return false;
   activeProcesses.delete(key);
@@ -157,6 +159,24 @@ function probeTectonicCaps() {
 let detectedCacheDir = null;
 let verifiedCacheWarm = false;
 
+function dirHasRealCacheContent(dir) {
+  try {
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    for (const e of entries) {
+      if (e.name === 'studio-kits-ready.json' || e.name.startsWith('.')) continue;
+      const full = path.join(dir, e.name);
+      if (e.isFile()) return true;
+      if (e.isDirectory()) {
+        try {
+          const sub = fs.readdirSync(full);
+          if (sub.some(s => s !== 'studio-kits-ready.json' && !s.startsWith('.'))) return true;
+        } catch {}
+      }
+    }
+  } catch {}
+  return false;
+}
+
 function hasWarmTectonicCache() {
   if (verifiedCacheWarm) return true;
   const cands = [
@@ -181,7 +201,7 @@ function hasWarmTectonicCache() {
 
   for (const d of cands) {
     try {
-      if (fs.existsSync(d) && fs.readdirSync(d).length > 0) {
+      if (fs.existsSync(d) && dirHasRealCacheContent(d)) {
         detectedCacheDir = d;
         verifiedCacheWarm = true;
         return true;
@@ -653,13 +673,104 @@ function extractOutDirFromArgs(args, defaultDir) {
   return defaultDir;
 }
 
-function decideRetryAction(ctx, logText) {
+const NET_ERR_RE = /(?:error sending request for url|failed to lookup address|could not resolve host|temporary failure in name resolution|dns error|network is unreachable|no route to host|connection refused|connection timed out|operation timed out|error trying to connect|tcp connect error|tls handshake|failed to fetch[^\n]*bundle|unable to open[^\n]*bundle|cannot download|reqwest|hyper::error)/i;
+const CACHE_ONLY_ERR_RE = /(?:cache-only mode|cannot use the network|not in the cache|not in cache|only-cached|failed to open[^\n]*bundle|unable to retrieve|cannot open bundle|generating format[^\n]*failed|cannot find format|need to download|could not open[^\n]*bundle)/i;
+const TEX_PKG_EXT_RE = /\.(?:sty|cls|def|fd|tfm|cfg|bst|clo|enc|map|otf|ttf|pfb|vf|fmt|ldf|bbx|cbx|lbx|dbx|mf|dtx|ins|code\.tex)$/i;
+
+function detectMissingTexPackages(logText) {
+  const txt = String(logText || '');
+  const isNetworkError = NET_ERR_RE.test(txt);
+  const isCacheMissText = CACHE_ONLY_ERR_RE.test(txt);
+  const found = new Set();
+
+  let m;
+  const fileNotFoundRe = /File [`']([^'`\r\n]+)['`] not found/gi;
+  while ((m = fileNotFoundRe.exec(txt))) {
+    const name = m[1].trim();
+    if (TEX_PKG_EXT_RE.test(name)) found.add(name);
+  }
+
+  const cantFindRe = /I can't find file [`']([^'`\r\n]+)['`]/gi;
+  while ((m = cantFindRe.exec(txt))) {
+    const name = m[1].trim();
+    if (TEX_PKG_EXT_RE.test(name)) found.add(name);
+  }
+
+  const cannotFindRe = /cannot (?:find|open) (?:file|font|bundle) [`'"]?([^'`"\s\r\n]+)[`'"]?/gi;
+  while ((m = cannotFindRe.exec(txt))) {
+    const name = m[1].trim();
+    if (TEX_PKG_EXT_RE.test(name) || /bundle/i.test(m[0])) found.add(name);
+  }
+
+  const tfmRe = /Font [^=\r\n]+?=([^\s\r\n]+)[^\r\n]*not loadable[^\r\n]*(?:TFM|metric|not found)/gi;
+  while ((m = tfmRe.exec(txt))) {
+    const name = m[1].trim();
+    if (name) found.add(name + ' (font)');
+  }
+
+  if (isNetworkError || isCacheMissText) {
+    const dlRe = /downloading\s+([^\s\r\n]+)/gi;
+    while ((m = dlRe.exec(txt))) {
+      const name = m[1].trim().replace(/[.,:;)]+$/, '');
+      if (name && name.length < 80) found.add(name);
+    }
+    const fmtRe = /generating format [`"]?([^\s`"\r\n]+)[`"]?/gi;
+    while ((m = fmtRe.exec(txt))) {
+      const name = m[1].trim();
+      if (name) found.add(name + ' (format)');
+    }
+  }
+
+  const missingResources = [...found].slice(0, 12);
+  const isCacheMiss = isCacheMissText || missingResources.length > 0;
+  return { isCacheMiss, isNetworkError, missingResources };
+}
+
+async function checkInternetQuick() {
+  if (deps && typeof deps.checkInternetReachable === 'function') {
+    try {
+      const st = await deps.checkInternetReachable(true, 1800);
+      return Boolean(st && st.online);
+    } catch {}
+  }
+  return true;
+}
+
+async function decideRetryActionAsync(ctx, logText) {
   const caps = probeTectonicCaps();
-  if (ctx.appliedOfflineCache && /cached|offline|not found|bundle|cannot open|not in cache|failed to open/i.test(logText)) {
+  const miss = detectMissingTexPackages(logText);
+
+  if (ctx.appliedOfflineCache && (miss.isCacheMiss || miss.isNetworkError)) {
+    const online = await checkInternetQuick();
+    if (!online) {
+      ctx.needsOnline = true;
+      ctx.missingResources = miss.missingResources;
+      ctx.offlineReason = 'Some LaTeX packages or fonts required by this document are not cached on this device yet.';
+      return null;
+    }
     ctx.useOfflineCache = false;
     ctx.appliedOfflineCache = false;
+    ctx._cacheMissResources = miss.missingResources;
     return 'online-retry';
   }
+
+  if (!ctx.appliedOfflineCache && miss.isNetworkError) {
+    ctx.needsOnline = true;
+    ctx.missingResources = [...new Set([...(ctx._cacheMissResources || []), ...miss.missingResources])].slice(0, 12);
+    ctx.offlineReason = 'Tectonic tried to download required LaTeX packages, but this device appears to be offline.';
+    return null;
+  }
+
+  if (!ctx.appliedOfflineCache && miss.missingResources.length > 0) {
+    const online = await checkInternetQuick();
+    if (!online) {
+      ctx.needsOnline = true;
+      ctx.missingResources = miss.missingResources;
+      ctx.offlineReason = 'Some LaTeX packages are not cached locally and require an internet connection once.';
+      return null;
+    }
+  }
+
   if (ctx.compatEnabled) {
     const missingFont = extractMissingFontFromLog(logText);
     if (missingFont && !ctx.failedFonts.has(missingFont)) {
@@ -793,7 +904,10 @@ function patchChildProcess() {
       activeProcesses.set(ctx.project, { proc: proxy, ctx });
 
       const emitDone = (code, outText, errText) => {
-        if (activeProcesses.get(ctx.project)?.proc === proxy) activeProcesses.delete(ctx.project);
+        if (activeProcesses.get(ctx.project)?.proc === proxy) {
+          activeProcesses.delete(ctx.project);
+          activeProgress.delete(ctx.project);
+        }
         if (ctx.shadowWrap) finalizeShadowBuild(ctx.shadowWrap, code === 0 && !ctx.cancelled, ctx.projDir);
 
         if (code === 0 && !ctx.cancelled) {
@@ -827,14 +941,17 @@ function patchChildProcess() {
         if (child.stderr) child.stderr.on('data', d => errChunks.push(Buffer.isBuffer(d) ? d : Buffer.from(String(d))));
 
         child.on('error', (err) => {
-          if (activeProcesses.get(ctx.project)?.proc === proxy) activeProcesses.delete(ctx.project);
+          if (activeProcesses.get(ctx.project)?.proc === proxy) {
+            activeProcesses.delete(ctx.project);
+            activeProgress.delete(ctx.project);
+          }
           if (ctx.shadowWrap) finalizeShadowBuild(ctx.shadowWrap, false, ctx.projDir);
           proxy.stdout.end();
           proxy.stderr.end();
           proxy.emit('error', err);
         });
 
-        child.on('close', (code) => {
+        child.on('close', async (code) => {
           const outStr = Buffer.concat(outChunks).toString('utf8');
           const errStr = Buffer.concat(errChunks).toString('utf8');
           const combined = outStr + '\n' + errStr;
@@ -844,8 +961,8 @@ function patchChildProcess() {
           ctx.downloadedPkgs = (ctx.downloadedPkgs || 0) + (dlHits ? dlHits.length : 0);
 
           if (code !== 0 && !killedManually && !ctx.cancelled && attempt < 3) {
-            const retryKind = decideRetryAction(ctx, combined);
-            if (retryKind) return runTectonicAttempt(attempt + 1);
+            const retryKind = await decideRetryActionAsync(ctx, combined);
+            if (retryKind && !killedManually && !ctx.cancelled) return runTectonicAttempt(attempt + 1);
           }
           emitDone(code, outStr, errStr);
         });
@@ -894,7 +1011,7 @@ function patchChildProcess() {
       const runTectonicExec = (attempt) => {
         ctx.actualEngine = 'tectonic';
         const optArgs = optimizeTectonicArgs(a, ctx);
-        activeHandle = origExecFile.call(cp, file, optArgs, opts, (err, stdout, stderr) => {
+        activeHandle = origExecFile.call(cp, file, optArgs, opts, async (err, stdout, stderr) => {
           const outRaw = String(stdout || '');
           const errRaw = String(stderr || '');
           const combined = outRaw + '\n' + errRaw;
@@ -906,11 +1023,14 @@ function patchChildProcess() {
           ctx.downloadedPkgs = (ctx.downloadedPkgs || 0) + (dlHits ? dlHits.length : 0);
 
           if (err && !ctx.cancelled && attempt < 3) {
-            const retryKind = decideRetryAction(ctx, combined);
-            if (retryKind) return runTectonicExec(attempt + 1);
+            const retryKind = await decideRetryActionAsync(ctx, combined);
+            if (retryKind && !ctx.cancelled) return runTectonicExec(attempt + 1);
           }
 
-          if (activeProcesses.get(ctx.project)?.proc === activeHandle) { activeProcesses.delete(ctx.project); activeProgress.delete(ctx.project); }
+          if (activeProcesses.get(ctx.project)?.proc === activeHandle) {
+            activeProcesses.delete(ctx.project);
+            activeProgress.delete(ctx.project);
+          }
           if (ctx.shadowWrap) finalizeShadowBuild(ctx.shadowWrap, !err && !ctx.cancelled, ctx.projDir);
 
           const notes = [];
@@ -924,7 +1044,13 @@ function patchChildProcess() {
           const prefixNote = notes.length ? `note: Turbo (${notes.join(' | ')})\n` : '';
           if (typeof cb === 'function') cb(err, prefixNote + remapShadowLog(outRaw, ctx), remapShadowLog(errRaw, ctx));
         });
-        activeProgress.set(ctx.project, { phase: 'Starting', downloads: 0, lastLine: '', startedAt: Date.now() });
+        const existingProg = attempt > 0 ? activeProgress.get(ctx.project) : null;
+        activeProgress.set(ctx.project, {
+          phase: attempt > 0 ? 'Downloading packs...' : 'Starting',
+          downloads: existingProg ? (existingProg.downloads || 0) : 0,
+          lastLine: existingProg ? (existingProg.lastLine || '') : '',
+          startedAt: existingProg ? existingProg.startedAt : Date.now()
+        });
         if (activeHandle && activeHandle.stdout) activeHandle.stdout.on('data', d => updateProgressFromChunk(ctx.project, d.toString()));
         if (activeHandle && activeHandle.stderr) activeHandle.stderr.on('data', d => updateProgressFromChunk(ctx.project, d.toString()));
         activeProcesses.set(ctx.project, { proc: activeHandle, ctx });
@@ -932,8 +1058,12 @@ function patchChildProcess() {
 
       if (ctx.tryPdflatexFirst) {
         ctx.actualEngine = 'pdflatex';
+        activeProgress.set(ctx.project, { phase: 'Typesetting', downloads: 0, lastLine: '', startedAt: Date.now() });
         activeHandle = runPdflatexSequence(ctx, a, opts, origSpawn, (code, outStr) => {
-          if (activeProcesses.get(ctx.project)?.proc === activeHandle) activeProcesses.delete(ctx.project);
+          if (activeProcesses.get(ctx.project)?.proc === activeHandle) {
+            activeProcesses.delete(ctx.project);
+            activeProgress.delete(ctx.project);
+          }
           if (code === 0 && !ctx.cancelled) {
             if (ctx.shadowWrap) finalizeShadowBuild(ctx.shadowWrap, true, ctx.projDir);
             return typeof cb === 'function' && cb(null, remapShadowLog(outStr, ctx), '');
@@ -967,6 +1097,7 @@ function createTurboMiddleware() {
 
     const { PROJECTS_DIR, safeName, listFilesRecursive } = deps;
     const project = safeName(decodeURIComponent(m[1]));
+    if (!project) return next();
     const projDir = path.join(PROJECTS_DIR, project);
     if (!fs.existsSync(projDir)) return next();
 
@@ -996,16 +1127,17 @@ function createTurboMiddleware() {
     const targetPdfFull = path.join(projDir, targetFile.replace(/\.tex$/i, '.pdf'));
     const targetAuxFull = path.join(projDir, targetFile.replace(/\.tex$/i, '.aux'));
 
-    // 1. ZERO-CHANGE INSTANT CACHE HIT (~5ms)
+    // 1. ZERO-CHANGE INSTANT CACHE HIT (~5ms) — strictly only for cached SUCCESSFUL compiles!
     if (!forceFull && compileMode !== 'full') {
       const hit = compileCache.get(cacheKey);
-      if (hit && hit.fingerprint === fingerprint && lastRenderedKey.get(project) === cacheKey && fs.existsSync(targetPdfFull)) {
+      if (hit && hit.response && hit.response.ok === true && hit.fingerprint === fingerprint && lastRenderedKey.get(project) === cacheKey && fs.existsSync(targetPdfFull)) {
         const ms = Math.max(1, Date.now() - t0);
         pState.stats.cacheHits++;
         pState.stats.lastMs = ms;
         pState.stats.lastMode = 'Cached';
         return res.json({
           ...hit.response,
+          needsOnline: false,
           turbo: {
             durationMs: ms, cacheHit: true, modeLabel: 'Cached',
             compileMode, engine: pState.lastEngine || 'tectonic',
@@ -1036,8 +1168,9 @@ function createTurboMiddleware() {
       isChapterOnly: false,
       shadowWrap: null,
       auxWasCold: !warmAux,
-      // Try offline cache first whenever enabled (decideRetryAction auto-retries online seamlessly if a package isn't cached yet!)
-      useOfflineCache: !forceFull && allowOffline && (hasWarmTectonicCache() || samePkgs),
+      // Always try local cache first when warm (even in Full mode) so offline compiling works seamlessly;
+      // decideRetryActionAsync retries online automatically if online & a package is missing!
+      useOfflineCache: allowOffline && (hasWarmTectonicCache() || samePkgs),
       // Smart: 1 pass when warm & structure unchanged, max 2 passes (--reruns 1) on cold/structural edits; Draft: 1 pass + skip synctex; Full: uncapped
       useSinglePass: compileMode === 'draft' || (compileMode === 'smart' && warmAux && sameStruct),
       maxReruns: compileMode === 'draft' ? 0 : (compileMode === 'smart' ? (warmAux && sameStruct ? 0 : 1) : null),
@@ -1050,12 +1183,16 @@ function createTurboMiddleware() {
       appliedContinueOnErrors: false,
       tryPdflatexFirst: false,
       pdflatexFallback: false,
-      actualEngine: 'tectonic'
+      actualEngine: 'tectonic',
+      needsOnline: false,
+      missingResources: [],
+      offlineReason: ''
     };
 
     const prevProc = activeProcesses.get(project);
     if (prevProc) {
       activeProcesses.delete(project);
+      activeProgress.delete(project);
       terminateActiveEntry(prevProc);
     }
 
@@ -1088,11 +1225,15 @@ function createTurboMiddleware() {
         }
       }
 
+      // CRITICAL: Never treat failed compiles (ok: false / error / HTTP >= 400) as cacheable successes!
+      const explicitFail = Boolean(payload && (payload.ok === false || payload.success === false || payload.error));
       const isOk = Boolean(
         !ctx.cancelled &&
         payload &&
         typeof payload === 'object' &&
-        (payload.ok === true || payload.success === true || (!payload.error && res.statusCode < 400)) &&
+        !explicitFail &&
+        (payload.ok === true || payload.success === true) &&
+        res.statusCode < 400 &&
         fs.existsSync(targetPdfFull)
       );
 
@@ -1125,7 +1266,7 @@ function createTurboMiddleware() {
         lastRenderedKey.set(project, cacheKey);
         compileCache.set(cacheKey, {
           fingerprint,
-          response: { ...payload },
+          response: { ...payload, ok: true },
           compatFixes: [...(ctx.compatFixes || [])],
           isChapterOnly: Boolean(ctx.isChapterOnly),
           ts: Date.now()
@@ -1136,6 +1277,13 @@ function createTurboMiddleware() {
       }
 
       if (payload && typeof payload === 'object') {
+        if (!isOk && !ctx.cancelled && ctx.needsOnline) {
+          payload.needsOnline = true;
+          payload.missingResources = Array.isArray(ctx.missingResources) ? ctx.missingResources.slice(0, 12) : [];
+          payload.offlineReason = ctx.offlineReason || 'Additional LaTeX packages need to be downloaded while online.';
+        } else {
+          payload.needsOnline = false;
+        }
         payload.turbo = {
           durationMs: ms,
           cacheHit: false,
@@ -1158,7 +1306,10 @@ function createTurboMiddleware() {
 }
 
 function initPack21(app, injectedDeps) {
-  deps = injectedDeps;
+  deps = {
+    ...injectedDeps,
+    checkInternetReachable: app && app.locals ? app.locals.checkInternetReachable : null
+  };
   probeTectonicCaps();
 
   app.post('/api/projects/:project/compile/cancel', (req, res) => {
@@ -1176,6 +1327,7 @@ function initPack21(app, injectedDeps) {
 
   app.get('/api/projects/:project/turbo-stats', (req, res) => {
     const project = deps.safeName(req.params.project);
+    if (!project) return res.status(400).json({ error: 'Invalid project name' });
     const projDir = path.join(deps.PROJECTS_DIR, project);
     const st = getOrCreateProjState(project, projDir).stats;
     res.json({
@@ -1187,6 +1339,7 @@ function initPack21(app, injectedDeps) {
 
   app.post('/api/projects/:project/repair-prism-paths', (req, res) => {
     const project = deps.safeName(req.params.project);
+    if (!project) return res.status(400).json({ error: 'Invalid project name' });
     const projDir = path.join(deps.PROJECTS_DIR, project);
     if (!fs.existsSync(projDir)) return res.status(404).json({ error: 'Project not found' });
 
@@ -1222,6 +1375,7 @@ function initPack21(app, injectedDeps) {
 
   app.post('/api/projects/:project/turbo-clear-cache', (req, res) => {
     const project = deps.safeName(req.params.project);
+    if (!project) return res.status(400).json({ error: 'Invalid project name' });
     const projDir = path.join(deps.PROJECTS_DIR, project);
     clearProjectCompileCache(project, projDir);
     res.json({ ok: true });
@@ -1235,5 +1389,6 @@ module.exports = {
   remapShadowLog,
   cancelProjectCompile,
   killAllActiveProcesses,
-  clearProjectCompileCache
+  clearProjectCompileCache,
+  detectMissingTexPackages
 };

@@ -6,10 +6,11 @@ const os = require('os');
 const { execFile, spawn } = require('child_process');
 const multer = require('multer');
 const AdmZip = require('adm-zip');
+const { ensureTmpDir, wrapMulter, atomicWriteFileSync } = require('./lib/fs-safe');
 
 const DEFAULT_REPO = 'iaabitsallaboutboys/latex-studio';
 const PRESERVE_TOP = new Set([
-  'projects', 'history', 'collab-history', '.git', 'android', '.github',
+  'projects', 'templates', 'history', 'collab-history', '.git', 'android', '.github',
   'config.json', 'shares.json', 'custom-snippets.json', 'project-activity.json',
   'studio-kits-ready.json', '.apk_bundle_id', '.bundle_id'
 ]);
@@ -210,7 +211,7 @@ function registerPack29Routes(app, opts = {}) {
 
   function writeKitsStamp(data) {
     try {
-      fs.writeFileSync(appStampFile, JSON.stringify(data, null, 2), 'utf8');
+      atomicWriteFileSync(appStampFile, JSON.stringify(data, null, 2), 'utf8');
     } catch {}
   }
 
@@ -349,7 +350,7 @@ function registerPack29Routes(app, opts = {}) {
     setupState.error = '';
 
     const tecBin = process.env.TECTONIC_BIN || 'tectonic';
-    const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'ls-setup-'));
+    const tmpBase = fs.mkdtempSync(path.join(ensureTmpDir(), 'ls-setup-'));
 
     try {
       for (let i = 0; i < selected.length; i++) {
@@ -407,14 +408,22 @@ function registerPack29Routes(app, opts = {}) {
       const candDirs = await getCandidateCacheDirs();
       const stats = scanStorageStats(candDirs);
       const stamp = readKitsStamp(candDirs);
-      const isTermuxWarm = (process.env.STUDIO_APP_MODE || 'termux') !== 'android' && stats.hasFormat && stats.cachedFiles > 50;
+      const appMode = process.env.STUDIO_APP_MODE || 'termux';
+      const isTermuxWarm = appMode !== 'android' && stats.hasFormat && stats.cachedFiles > 50;
+      const isPrewarmedCache = stats.hasFormat && stats.cachedFiles > 120;
 
       const kits = ENGINE_KITS.map(k => ({
         id: k.id,
         name: k.name,
         desc: k.desc,
         required: k.required,
-        ready: Boolean(stamp[k.id]?.verified || stamp[k.id]?.readyAt || (k.id === 'core' && stats.hasFormat && stats.cachedFiles > 40) || isTermuxWarm)
+        ready: Boolean(
+          stamp[k.id]?.verified ||
+          stamp[k.id]?.readyAt ||
+          (k.id === 'core' && stats.hasFormat && stats.cachedFiles > 40) ||
+          (k.id === 'beamer' && isPrewarmedCache) ||
+          isTermuxWarm
+        )
       }));
 
       const coreReady = kits.find(k => k.id === 'core')?.ready;
@@ -423,7 +432,7 @@ function registerPack29Routes(app, opts = {}) {
 
       res.json({
         ok: true,
-        appMode: process.env.STUDIO_APP_MODE || 'termux',
+        appMode,
         ...stats,
         needsSetup,
         kits,
@@ -468,7 +477,7 @@ function registerPack29Routes(app, opts = {}) {
 
       let testCompile = null;
       if (req.query.test === '1') {
-        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ls-diag-'));
+        const tmp = fs.mkdtempSync(path.join(ensureTmpDir(), 'ls-diag-'));
         try {
           fs.writeFileSync(path.join(tmp, 'test.tex'), '\\documentclass{article}\\begin{document}OK\\end{document}\n');
           testCompile = await runProbe(['--only-cached', '--reruns', '0', 'test.tex'], tmp, 45000);
@@ -595,7 +604,7 @@ function registerPack29Routes(app, opts = {}) {
     }
   });
 
-  app.post('/api/studio/apply-update-zip', uploadZip.single('bundle'), (req, res) => {
+  app.post('/api/studio/apply-update-zip', wrapMulter(uploadZip.single('bundle')), (req, res) => {
     if (!isLocalhostReq(req)) return res.status(403).json({ ok: false, error: 'Host only' });
     if (!req.file || !req.file.buffer) {
       return res.status(400).json({ ok: false, error: 'No .zip update bundle uploaded' });

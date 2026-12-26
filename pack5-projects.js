@@ -200,10 +200,14 @@ module.exports = function registerPack5Routes(app, { PROJECTS_DIR, safeName, res
     return rootTex[0] || texFiles[0];
   }
 
+  const { ensureTmpDir, atomicWriteFileSync, wrapMulter } = require('./lib/fs-safe');
+  const { MAX_ZIP_BYTES } = require('./lib/zip-importer');
+
   // Create project from expanded templates
   app.post('/api/projects/create-rich', (req, res) => {
-    const rawName = String(req.body.name || 'Untitled').trim();
-    const tplKey = String(req.body.template || 'beamer');
+    const body = req.body || {};
+    const rawName = String(body.name || 'Untitled').trim();
+    const tplKey = String(body.template || 'beamer');
     const tpl = RICH_TEMPLATES[tplKey] || RICH_TEMPLATES.blank;
     const name = uniqueProjectName(rawName);
     const dir = path.join(PROJECTS_DIR, name);
@@ -212,25 +216,29 @@ module.exports = function registerPack5Routes(app, { PROJECTS_DIR, safeName, res
     for (const [rel, content] of Object.entries(tpl)) {
       const dest = resolveInProject(name, rel);
       if (!dest) continue;
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.writeFileSync(dest, content, 'utf8');
+      atomicWriteFileSync(dest, content, 'utf8');
     }
     res.json({ ok: true, name, mainFile: detectMainTex(dir) });
   });
 
   // Create brand-new project directly from a Prism / Overleaf .zip archive
-  const zipMulter = multer({ dest: os.tmpdir(), limits: { fileSize: 150 * 1024 * 1024 } });
-  app.post('/api/projects/create-from-zip', zipMulter.single('zip'), (req, res) => {
-    if (!req.file) return res.status(400).json({ error: 'Please choose a .zip file.' });
+  const zipMulter = multer({
+    storage: multer.diskStorage({
+      destination: (_req, _file, cb) => cb(null, ensureTmpDir()),
+      filename: (_req, _file, cb) => cb(null, `ls_p5zip_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.zip`)
+    }),
+    limits: { fileSize: MAX_ZIP_BYTES }
+  });
+  app.post('/api/projects/create-from-zip', wrapMulter(zipMulter.single('zip')), (req, res) => {
+    if (!req.file) return res.status(400).json({ ok: false, error: 'Please choose a .zip file.' });
     try {
-      const rawName = (req.body && req.body.name && req.body.name.trim())
-        ? req.body.name.trim()
-        : req.file.originalname.replace(/\.zip$/i, '');
-      const name = uniqueProjectName(rawName);
-      const projDir = path.join(PROJECTS_DIR, name);
-      fs.mkdirSync(projDir, { recursive: true });
-
-      const zip = new AdmZip(req.file.path);
+      // Validate zip BEFORE creating any project folder so corrupt archives leave no orphans
+      let zip;
+      try {
+        zip = new AdmZip(req.file.path);
+      } catch (zErr) {
+        return res.status(400).json({ ok: false, error: 'Invalid or corrupted .zip archive: ' + zErr.message });
+      }
       const entries = zip.getEntries().filter(e => {
         if (e.isDirectory) return false;
         const n = e.entryName.replace(/\\/g, '/');
@@ -240,6 +248,13 @@ module.exports = function registerPack5Routes(app, { PROJECTS_DIR, safeName, res
         if (JUNK_EXT.test(base)) return false;
         return true;
       });
+
+      const rawName = (req.body && req.body.name && req.body.name.trim())
+        ? req.body.name.trim()
+        : req.file.originalname.replace(/\.zip$/i, '');
+      const name = uniqueProjectName(rawName);
+      const projDir = path.join(PROJECTS_DIR, name);
+      fs.mkdirSync(projDir, { recursive: true });
 
       // Unwrap single root folder if all files share one (common in Prism & Overleaf exports)
       let stripPrefix = '';
@@ -262,23 +277,29 @@ module.exports = function registerPack5Routes(app, { PROJECTS_DIR, safeName, res
       }
 
       if (count === 0) {
-        fs.writeFileSync(path.join(projDir, 'main.tex'), RICH_TEMPLATES.blank['main.tex'], 'utf8');
+        atomicWriteFileSync(path.join(projDir, 'main.tex'), RICH_TEMPLATES.blank['main.tex'], 'utf8');
       }
 
       const mainFile = detectMainTex(projDir);
       res.json({ ok: true, name, count, mainFile });
     } catch (err) {
-      res.status(500).json({ error: 'Failed to import zip: ' + err.message });
+      res.status(500).json({ ok: false, error: 'Failed to import zip: ' + err.message });
     } finally {
       fs.unlink(req.file.path, () => {});
     }
   });
 
   // Create brand-new project from individual .tex / .bib / image files
-  const filesMulter = multer({ dest: os.tmpdir(), limits: { fileSize: 100 * 1024 * 1024 } });
-  app.post('/api/projects/create-from-files', filesMulter.array('files'), (req, res) => {
+  const filesMulter = multer({
+    storage: multer.diskStorage({
+      destination: (_req, _file, cb) => cb(null, ensureTmpDir()),
+      filename: (_req, _file, cb) => cb(null, `ls_p5f_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`)
+    }),
+    limits: { fileSize: 250 * 1024 * 1024 }
+  });
+  app.post('/api/projects/create-from-files', wrapMulter(filesMulter.array('files')), (req, res) => {
     const uploaded = req.files || [];
-    if (!uploaded.length) return res.status(400).json({ error: 'Please select at least one file.' });
+    if (!uploaded.length) return res.status(400).json({ ok: false, error: 'Please select at least one file.' });
     try {
       const firstBase = uploaded[0].originalname.replace(/\.[^.]+$/, '');
       const rawName = (req.body && req.body.name && req.body.name.trim()) ? req.body.name.trim() : firstBase;
@@ -288,7 +309,7 @@ module.exports = function registerPack5Routes(app, { PROJECTS_DIR, safeName, res
 
       let count = 0;
       for (const f of uploaded) {
-        const cleanFile = safeName(f.originalname);
+        const cleanFile = safeName(f.originalname) || `file_${count + 1}`;
         const dest = resolveInProject(name, cleanFile);
         if (dest) {
           fs.copyFileSync(f.path, dest);
@@ -301,16 +322,18 @@ module.exports = function registerPack5Routes(app, { PROJECTS_DIR, safeName, res
       res.json({ ok: true, name, count, mainFile });
     } catch (err) {
       uploaded.forEach(f => fs.unlink(f.path, () => {}));
-      res.status(500).json({ error: 'Failed to create project from files: ' + err.message });
+      res.status(500).json({ ok: false, error: 'Failed to create project from files: ' + err.message });
     }
   });
 
   // Duplicate an existing project
   app.post('/api/projects/:project/duplicate', (req, res) => {
     const srcName = safeName(req.params.project);
+    if (!srcName) return res.status(400).json({ error: 'Invalid project name' });
     const srcDir = path.join(PROJECTS_DIR, srcName);
     if (!fs.existsSync(srcDir)) return res.status(404).json({ error: 'Project not found' });
-    const newName = uniqueProjectName(req.body.newName || `${srcName}_Copy`);
+    const body = req.body || {};
+    const newName = uniqueProjectName(body.newName || `${srcName}_Copy`);
     const destDir = path.join(PROJECTS_DIR, newName);
     fs.cpSync(srcDir, destDir, { recursive: true });
     res.json({ ok: true, name: newName });

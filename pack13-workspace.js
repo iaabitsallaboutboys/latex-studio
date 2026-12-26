@@ -6,6 +6,8 @@ const multer = require('multer');
 const AdmZip = require('adm-zip');
 const { stripLineComment, readBalanced } = require('./lib/tex-utils');
 const { createLogger } = require('./lib/debug');
+const { ensureTmpDir, atomicWriteFileSync, safeNameStrict, wrapMulter } = require('./lib/fs-safe');
+const { analyzeZipFile, commitZipScan, MAX_ZIP_BYTES } = require('./lib/zip-importer');
 const dbg = createLogger('workspace');
 
 let analyzeTexRoots = null;
@@ -18,7 +20,7 @@ try {
 }
 
 const BUILD_JUNK_RE = /\.(aux|bbl|blg|toc|out|nav|snm|vrb|lof|lot|fls|fdb_latexmk|log|bcf|run\.xml|synctex\.gz|xdv|idx|ilg|ind|glo|gls|acn|acr|alg)$/i;
-const isJunk = (name) => !name || name.startsWith('.') || name === '__MACOSX' || name === '.tikz_sandbox' || BUILD_JUNK_RE.test(name);
+const isJunk = (name) => !name || (name !== '.latex-studio.json' && name.startsWith('.')) || name === '__MACOSX' || name === '.tikz_sandbox' || name === '.draft_bg_cache' || name.startsWith('_turbo_') || BUILD_JUNK_RE.test(name);
 
 const DEFAULT_SNIPPETS = [
   {
@@ -485,7 +487,9 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
   }
 
   app.get('/api/projects/:project/tree', (req, res) => {
-    const dir = path.join(PROJECTS_DIR, safeName(req.params.project));
+    const project = safeNameStrict(req.params.project);
+    if (!project) return res.status(400).json({ error: 'Invalid project name' });
+    const dir = path.join(PROJECTS_DIR, project);
     if (!fs.existsSync(dir)) return res.status(404).json({ error: 'Project not found' });
     res.json({
       files: listFilesRecursive(dir),
@@ -494,8 +498,10 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
   });
 
   app.post('/api/projects/:project/mkdir', (req, res) => {
-    const project = safeName(req.params.project);
-    const folderPath = String(req.body.folderPath || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const project = safeNameStrict(req.params.project);
+    if (!project) return res.status(400).json({ error: 'Invalid project name' });
+    const body = req.body || {};
+    const folderPath = String(body.folderPath || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
     if (!folderPath) return res.status(400).json({ error: 'Folder name is required.' });
     const full = resolveInProject(project, folderPath);
     if (!full) return res.status(400).json({ error: 'Invalid folder path.' });
@@ -504,11 +510,16 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
   });
 
   app.post('/api/projects/:project/rename', (req, res) => {
-    const project = safeName(req.params.project);
-    const oldPath = String(req.body.oldPath || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
-    const newPath = String(req.body.newPath || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const project = safeNameStrict(req.params.project);
+    if (!project) return res.status(400).json({ error: 'Invalid project name' });
+    const body = req.body || {};
+    const oldPath = String(body.oldPath || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const newPath = String(body.newPath || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
     if (!oldPath || !newPath) return res.status(400).json({ error: 'Old and new paths are required.' });
     if (oldPath === newPath) return res.json({ ok: true, oldPath, newPath });
+    if (newPath.startsWith(oldPath + '/')) {
+      return res.status(400).json({ error: 'Cannot move a folder inside itself.' });
+    }
 
     const src = resolveInProject(project, oldPath);
     const dest = resolveInProject(project, newPath);
@@ -523,8 +534,10 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
   });
 
   app.post('/api/projects/:project/duplicate-file', (req, res) => {
-    const project = safeName(req.params.project);
-    const filePath = String(req.body.filePath || '').trim().replace(/\\/g, '/').replace(/^\/+/, '');
+    const project = safeNameStrict(req.params.project);
+    if (!project) return res.status(400).json({ error: 'Invalid project name' });
+    const body = req.body || {};
+    const filePath = String(body.filePath || '').trim().replace(/\\/g, '/').replace(/^\/+/, '');
     const src = resolveInProject(project, filePath);
     if (!src || !fs.existsSync(src) || fs.statSync(src).isDirectory()) {
       return res.status(404).json({ error: 'File not found.' });
@@ -540,7 +553,8 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
   });
 
   app.delete('/api/projects/:project/rmdir', (req, res) => {
-    const project = safeName(req.params.project);
+    const project = safeNameStrict(req.params.project);
+    if (!project) return res.status(400).json({ error: 'Invalid project name' });
     const folderPath = String(req.query.path || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
     if (!folderPath) return res.status(400).json({ error: 'Folder path required.' });
     const full = resolveInProject(project, folderPath);
@@ -555,7 +569,7 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
   // =========================================================================
   function readSnippets() {
     if (!fs.existsSync(SNIPPETS_FILE)) {
-      fs.writeFileSync(SNIPPETS_FILE, JSON.stringify(DEFAULT_SNIPPETS, null, 2), 'utf8');
+      atomicWriteFileSync(SNIPPETS_FILE, JSON.stringify(DEFAULT_SNIPPETS, null, 2), 'utf8');
       return [...DEFAULT_SNIPPETS];
     }
     try {
@@ -564,30 +578,32 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
     } catch { return []; }
   }
   function writeSnippets(arr) {
-    fs.writeFileSync(SNIPPETS_FILE, JSON.stringify(arr, null, 2), 'utf8');
+    atomicWriteFileSync(SNIPPETS_FILE, JSON.stringify(arr, null, 2), 'utf8');
   }
 
   app.get('/api/snippets', (req, res) => res.json(readSnippets()));
 
   app.post('/api/snippets', (req, res) => {
-    const title = String(req.body.title || '').trim().slice(0, 60);
-    const category = String(req.body.category || 'Custom').trim().slice(0, 30) || 'Custom';
-    const body = String(req.body.body || '');
-    if (!title || !body.trim()) return res.status(400).json({ error: 'Title and LaTeX snippet body are required.' });
+    const body = req.body || {};
+    const title = String(body.title || '').trim().slice(0, 60);
+    const category = String(body.category || 'Custom').trim().slice(0, 30) || 'Custom';
+    const snipBody = String(body.body || '');
+    if (!title || !snipBody.trim()) return res.status(400).json({ error: 'Title and LaTeX snippet body are required.' });
     const list = readSnippets();
-    const item = { id: 'snip_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), title, category, body };
+    const item = { id: 'snip_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), title, category, body: snipBody };
     list.unshift(item);
     writeSnippets(list);
     res.json(item);
   });
 
   app.put('/api/snippets/:id', (req, res) => {
+    const body = req.body || {};
     const list = readSnippets();
     const item = list.find(s => s.id === req.params.id);
     if (!item) return res.status(404).json({ error: 'Snippet not found.' });
-    if (req.body.title !== undefined) item.title = String(req.body.title).trim().slice(0, 60) || item.title;
-    if (req.body.category !== undefined) item.category = String(req.body.category).trim().slice(0, 30) || 'Custom';
-    if (req.body.body !== undefined) item.body = String(req.body.body);
+    if (body.title !== undefined) item.title = String(body.title).trim().slice(0, 60) || item.title;
+    if (body.category !== undefined) item.category = String(body.category).trim().slice(0, 30) || 'Custom';
+    if (body.body !== undefined) item.body = String(body.body);
     writeSnippets(list);
     res.json(item);
   });
@@ -631,7 +647,8 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
 
   // Analyze a single project as a potential smart template (preview without saving)
   app.post('/api/templates/analyze/:project', (req, res) => {
-    const project = safeName(req.params.project);
+    const project = safeNameStrict(req.params.project);
+    if (!project) return res.status(400).json({ error: 'Invalid project name' });
     const projDir = path.join(PROJECTS_DIR, project);
     if (!fs.existsSync(projDir)) return res.status(404).json({ error: 'Project not found' });
     try {
@@ -688,15 +705,17 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
 
   // Save (or update) a stripped reusable template from a project
   app.post('/api/templates/from-project/:project', (req, res) => {
-    const project = safeName(req.params.project);
+    const project = safeNameStrict(req.params.project);
+    if (!project) return res.status(400).json({ error: 'Invalid project name' });
     const projDir = path.join(PROJECTS_DIR, project);
     if (!fs.existsSync(projDir)) return res.status(404).json({ error: 'Project not found' });
 
     try {
+      const body = req.body || {};
       const analysis = classifyAndAnalyzeProject(projDir, project, listFilesRecursive);
-      const updateId = req.body.updateId ? safeName(req.body.updateId) : null;
-      const name = String(req.body.name || analysis.suggestedName).trim().slice(0, 80) || analysis.suggestedName;
-      const description = String(req.body.description || analysis.description).trim().slice(0, 220);
+      const updateId = body.updateId ? safeNameStrict(body.updateId) : null;
+      const name = String(body.name || analysis.suggestedName).trim().slice(0, 80) || analysis.suggestedName;
+      const description = String(body.description || analysis.description).trim().slice(0, 220);
 
       const id = updateId || ('tpl_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
       const tplDir = path.join(TEMPLATES_DIR, id);
@@ -708,8 +727,7 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
       // Write stripped .tex / .bib skeletons
       for (const [rel, content] of Object.entries(analysis.strippedFiles)) {
         const dest = path.join(filesDir, rel);
-        fs.mkdirSync(path.dirname(dest), { recursive: true });
-        fs.writeFileSync(dest, content, 'utf8');
+        atomicWriteFileSync(dest, content, 'utf8');
       }
       // Copy passthrough assets (.sty, .cls, .bst, logos/images)
       for (const rel of analysis.passthroughFiles) {
@@ -734,7 +752,7 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
         fileCount: Object.keys(analysis.strippedFiles).length + analysis.passthroughFiles.length,
         createdAt: Date.now()
       };
-      fs.writeFileSync(path.join(tplDir, 'template.json'), JSON.stringify(meta, null, 2), 'utf8');
+      atomicWriteFileSync(path.join(tplDir, 'template.json'), JSON.stringify(meta, null, 2), 'utf8');
       res.json({ ok: true, template: meta });
     } catch (err) {
       res.status(500).json({ error: err.message });
@@ -743,7 +761,8 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
 
   // Create a brand-new project from a saved reusable template
   app.post('/api/templates/:id/instantiate', (req, res) => {
-    const id = safeName(req.params.id);
+    const id = safeNameStrict(req.params.id);
+    if (!id) return res.status(400).json({ error: 'Invalid template id.' });
     const tplDir = path.join(TEMPLATES_DIR, id);
     const metaPath = path.join(tplDir, 'template.json');
     const filesDir = path.join(tplDir, 'files');
@@ -751,9 +770,10 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
       return res.status(404).json({ error: 'Template not found.' });
     }
 
+    const body = req.body || {};
     const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
-    const rawBase = String(req.body.name || meta.name || 'New_Project').trim();
-    const clean = safeName(rawBase).replace(/\s+/g, '_').replace(/^_+|_+$/g, '') || 'New_Project';
+    const rawBase = String(body.name || meta.name || 'New_Project').trim();
+    const clean = safeNameStrict(rawBase).replace(/\s+/g, '_').replace(/^_+|_+$/g, '') || 'New_Project';
     let projName = clean, n = 2;
     while (fs.existsSync(path.join(PROJECTS_DIR, projName))) projName = `${clean}_${n++}`;
 
@@ -763,7 +783,8 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
   });
 
   app.delete('/api/templates/:id', (req, res) => {
-    const id = safeName(req.params.id);
+    const id = safeNameStrict(req.params.id);
+    if (!id) return res.status(400).json({ error: 'Invalid template id.' });
     const tplDir = path.join(TEMPLATES_DIR, id);
     if (fs.existsSync(tplDir)) fs.rmSync(tplDir, { recursive: true, force: true });
     res.json({ ok: true });
@@ -819,83 +840,37 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
       res.setHeader('Content-Disposition', `attachment; filename="LaTeX_Studio_Backup_${stamp}.zip"`);
       res.send(buf);
     } catch (err) {
-      res.status(500).json({ error: 'Backup failed: ' + err.message });
+      res.status(500).json({ ok: false, error: 'Backup failed: ' + err.message });
     }
   });
 
-  const backupMulter = multer({ dest: os.tmpdir(), limits: { fileSize: 300 * 1024 * 1024 } });
-  app.post('/api/workspace/restore', backupMulter.single('backup'), (req, res) => {
-    if (!req.file) return res.status(400).json({ error: 'Please choose a backup .zip file.' });
+  const backupMulter = multer({
+    storage: multer.diskStorage({
+      destination: (_req, _file, cb) => cb(null, ensureTmpDir()),
+      filename: (_req, _file, cb) => cb(null, `ls_backup_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.zip`)
+    }),
+    limits: { fileSize: MAX_ZIP_BYTES }
+  });
+  app.post('/api/workspace/restore', wrapMulter(backupMulter.single('backup')), (req, res) => {
+    if (!req.file) return res.status(400).json({ ok: false, error: 'Please choose a backup .zip file.' });
     try {
-      const zip = new AdmZip(req.file.path);
-      const entries = zip.getEntries().filter(e => !e.isDirectory);
-      const restoredProjects = new Map(); // origProj -> finalProjName
-      let templatesRestored = 0;
-      let snippetsMerged = 0;
-
-      const safeJoin = (baseDir, relPath) => {
-        const clean = String(relPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
-        if (!clean || clean.includes('..')) return null;
-        const resolved = path.resolve(baseDir, clean);
-        if (!resolved.startsWith(path.resolve(baseDir) + path.sep)) return null;
-        return resolved;
-      };
-
-      for (const entry of entries) {
-        const norm = entry.entryName.replace(/\\/g, '/');
-        if (norm.startsWith('projects/')) {
-          const rest = norm.slice('projects/'.length);
-          const slash = rest.indexOf('/');
-          if (slash === -1) continue;
-          const origProj = safeName(rest.slice(0, slash));
-          const relFile = rest.slice(slash + 1);
-          if (!origProj || !relFile || relFile.split('/').some(isJunk)) continue;
-
-          if (!restoredProjects.has(origProj)) {
-            let targetProj = origProj;
-            if (fs.existsSync(path.join(PROJECTS_DIR, targetProj))) {
-              let n = 1;
-              while (fs.existsSync(path.join(PROJECTS_DIR, `${origProj}_restored${n > 1 ? n : ''}`))) n++;
-              targetProj = `${origProj}_restored${n > 1 ? n : ''}`;
-            }
-            restoredProjects.set(origProj, targetProj);
-          }
-          const dest = safeJoin(path.join(PROJECTS_DIR, restoredProjects.get(origProj)), relFile);
-          if (dest) {
-            fs.mkdirSync(path.dirname(dest), { recursive: true });
-            fs.writeFileSync(dest, entry.getData());
-          }
-        } else if (norm.startsWith('templates/')) {
-          const rel = norm.slice('templates/'.length);
-          const dest = safeJoin(TEMPLATES_DIR, rel);
-          if (dest) {
-            fs.mkdirSync(path.dirname(dest), { recursive: true });
-            fs.writeFileSync(dest, entry.getData());
-            if (rel.endsWith('/template.json')) templatesRestored++;
-          }
-        } else if (norm === 'custom-snippets.json') {
-          try {
-            const incoming = JSON.parse(entry.getData().toString('utf8'));
-            if (Array.isArray(incoming)) {
-              const cur = readSnippets();
-              const ids = new Set(cur.map(s => s.id));
-              for (const s of incoming) {
-                if (s && s.id && !ids.has(s.id)) { cur.push(s); ids.add(s.id); snippetsMerged++; }
-              }
-              writeSnippets(cur);
-            }
-          } catch {}
-        }
-      }
-
-      res.json({
-        ok: true,
-        projectsRestored: restoredProjects.size,
-        templatesRestored,
-        snippetsMerged
+      const scan = analyzeZipFile(req.file.path, req.file.originalname, PROJECTS_DIR, true);
+      const result = commitZipScan(scan, req.file.path, {
+        selectAll: true,
+        collisionMode: 'rename',
+        includeTemplates: true,
+        includeSnippets: true,
+        includeHistory: true
+      }, {
+        PROJECTS_DIR,
+        TEMPLATES_DIR,
+        HISTORY_DIR,
+        SNIPPETS_FILE,
+        createSafetySnapshot: app.locals.createProjectSnapshot
       });
+      res.json(result);
     } catch (err) {
-      res.status(500).json({ error: 'Restore failed: ' + err.message });
+      res.status(400).json({ ok: false, error: 'Restore failed: ' + err.message });
     } finally {
       fs.unlink(req.file.path, () => {});
     }

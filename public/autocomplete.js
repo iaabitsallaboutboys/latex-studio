@@ -92,7 +92,13 @@
     return '\\begin{' + name + '}\n  $0\n\\end{' + name + '}';
   }
 
+  let docScanCache = { doc: null, gen: null, data: null };
   function scanDoc() {
+    const curDoc = cm.getDoc();
+    const gen = curDoc ? curDoc.changeGeneration() : null;
+    if (docScanCache.doc === curDoc && docScanCache.gen === gen && docScanCache.data) {
+      return docScanCache.data;
+    }
     const text = cm.getValue();
     const labels = new Set(), customEnvs = new Set(), customCmds = new Set();
     let m;
@@ -102,20 +108,23 @@
     while ((m = rEnv.exec(text))) customEnvs.add(m[1]);
     const rCmd = /\\(?:newcommand|DeclareMathOperator)\*?\{\\([a-zA-Z]+)\}/g;
     while ((m = rCmd.exec(text))) customCmds.add(m[1]);
-    return {
+    const data = {
       labels: [...labels],
       customEnvs: [...customEnvs],
       customCmds: [...customCmds]
     };
+    docScanCache = { doc: curDoc, gen, data };
+    return data;
   }
   function getMatches(force) {
     const cur = cm.getCursor();
     const line = cm.getLine(cur.line) || '';
     const before = line.slice(0, cur.ch);
-    const doc = scanDoc();
 
+    // Fast exit before scanning the full document on normal prose typing
     let m = before.match(/\\begin\{([a-zA-Z0-9*]*)$/);
     if (m) {
+      const doc = scanDoc();
       const q = m[1].toLowerCase();
       const all = [...new Set([...doc.customEnvs, ...ENVS])];
       const list = all.filter(e => e.toLowerCase().includes(q))
@@ -127,8 +136,9 @@
       return { list, from: cur.ch - m[0].length, consumeCloseBrace: true };
     }
 
-    m = before.match(/\\(?:eq|page)?ref\{([^}]*)$/);
+    m = before.match(/\\(?:eq|page|auto|c|C)?ref\{([^}]*)$/);
     if (m) {
+      const doc = scanDoc();
       const q = m[1].toLowerCase();
       const list = doc.labels.filter(l => l.toLowerCase().includes(q))
         .slice(0, 14)
@@ -138,6 +148,7 @@
 
     m = before.match(/\\([a-zA-Z*]*)$/);
     if (m && (m[1].length >= 1 || force)) {
+      const doc = scanDoc();
       const q = m[1].toLowerCase();
       const extras = doc.customCmds.map(w => C('\\' + w, '\\' + w + '$0', 'Custom'));
       const all = [...extras, ...CMDS];
@@ -163,6 +174,7 @@
     range = null;
   }
   function apply(idx) {
+    if (cm.isReadOnly?.()) return hide();
     const item = items[idx];
     if (!item || !range) return;
     const cur = cm.getCursor();
@@ -174,14 +186,16 @@
     const pos = text.indexOf('$0');
     const clean = pos === -1 ? text : text.slice(0, pos) + text.slice(pos + 2);
     const fromPos = { line: cur.line, ch: range.from };
-    cm.replaceRange(clean, fromPos, { line: cur.line, ch: endCh });
-    if (pos !== -1) {
-      const before = text.slice(0, pos).split('\n');
-      const ch = before.length === 1
-        ? fromPos.ch + before[0].length
-        : before[before.length - 1].length;
-      cm.setCursor({ line: fromPos.line + before.length - 1, ch });
-    }
+    cm.operation(() => {
+      cm.replaceRange(clean, fromPos, { line: cur.line, ch: endCh }, '+autocomplete');
+      if (pos !== -1) {
+        const before = text.slice(0, pos).split('\n');
+        const ch = before.length === 1
+          ? fromPos.ch + before[0].length
+          : before[before.length - 1].length;
+        cm.setCursor({ line: fromPos.line + before.length - 1, ch });
+      }
+    });
     const chainEnv = item.insert === '\\begin{$0}';
     hide();
     cm.focus();
@@ -205,7 +219,7 @@
   }
 
   function update(force) {
-    if (!currentFile || isBinary(currentFile)) return hide();
+    if (!currentFile || isBinary(currentFile) || cm.isReadOnly?.()) return hide();
     const res = getMatches(force);
     if (!res || !res.list.length) return hide();
     items = res.list;
@@ -237,6 +251,7 @@
     else if (e.key === 'Escape') { e.preventDefault(); hide(); }
   });
 
+  cm.on('swapDoc', () => { docScanCache = { doc: null, gen: null, data: null }; hide(); });
   cm.on('blur', () => setTimeout(hide, 150));
   cm.on('scroll', hide);
 })();

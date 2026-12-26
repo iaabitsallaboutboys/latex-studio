@@ -10,6 +10,8 @@ const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
 const { createLogger } = require('./lib/debug');
+const { ensureTmpDir, atomicWriteFileSync, safeNameStrict, wrapMulter } = require('./lib/fs-safe');
+const { registerZipImporterRoutes, cleanupAllZipSessions, MAX_ZIP_BYTES } = require('./lib/zip-importer');
 const dbg = createLogger('server');
 
 const app = express();
@@ -52,7 +54,7 @@ function readActivity() {
 function writeActivity(data) {
   activityCache = data;
   try {
-    fs.writeFileSync(ACTIVITY_FILE, JSON.stringify(data, null, 2), 'utf8');
+    atomicWriteFileSync(ACTIVITY_FILE, JSON.stringify(data, null, 2), 'utf8');
   } catch (err) {
     dbg('writeActivity failed', err);
   }
@@ -78,6 +80,7 @@ function recordProjectOpen(project, file = null, ts = Date.now()) {
 function renameProjectActivity(oldName, newName) {
   const oldKey = safeName(oldName);
   const newKey = safeName(newName);
+  if (!oldKey || !newKey) return;
   const act = readActivity();
   if (act[oldKey]) {
     act[newKey] = act[oldKey];
@@ -88,6 +91,7 @@ function renameProjectActivity(oldName, newName) {
 
 function deleteProjectActivity(name) {
   const key = safeName(name);
+  if (!key) return;
   const act = readActivity();
   if (act[key]) {
     delete act[key];
@@ -97,20 +101,75 @@ function deleteProjectActivity(name) {
 
 if (!fs.existsSync(PROJECTS_DIR)) fs.mkdirSync(PROJECTS_DIR, { recursive: true });
 
-app.use(express.json({ limit: '25mb' }));
+// Allow pack14's 150MB /export-docx-pages route to use its own body limit
+const defaultJsonParser = express.json({ limit: '25mb' });
+app.use((req, res, next) => {
+  if (req.path && /\/export-docx-pages$/.test(req.path)) return next();
+  return defaultJsonParser(req, res, next);
+});
 app.use(require('./pack21-turbo-compile').createTurboMiddleware());
 app.use(express.static(path.join(__dirname, 'public')));
 
-const safeName = (str) => path.basename(String(str || '')).replace(/[^a-zA-Z0-9._ -]/g, '_');
+const safeName = safeNameStrict;
 
 function resolveInProject(project, relPath) {
-  const projDir = path.resolve(PROJECTS_DIR, safeName(project));
+  const safeProj = safeName(project);
+  if (!safeProj) return null;
+  const projDir = path.resolve(PROJECTS_DIR, safeProj);
   const cleaned = String(relPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
   if (!cleaned) return null;
   const full = path.resolve(projDir, cleaned);
   if (!full.startsWith(projDir + path.sep)) return null;
   return full;
 }
+
+// Fast cached internet reachability check (used by top-bar indicator & offline compile gate)
+const NET_PROBE_URLS = [
+  'https://connectivitycheck.gstatic.com/generate_204',
+  'https://github.com/robots.txt'
+];
+let lastNetResult = null;
+let inFlightNetCheck = null;
+
+async function probeUrlReachable(url, timeoutMs) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch(url, { method: 'HEAD', redirect: 'manual', signal: ctrl.signal });
+    return { ok: true, status: r.status, url };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function checkInternetReachable(forceFresh = false, timeoutMs = 2200) {
+  const now = Date.now();
+  if (!forceFresh && lastNetResult && (now - lastNetResult.checkedAt < 6000)) {
+    return lastNetResult;
+  }
+  if (inFlightNetCheck) return inFlightNetCheck;
+
+  inFlightNetCheck = (async () => {
+    const t0 = Date.now();
+    try {
+      await Promise.any(NET_PROBE_URLS.map(u => probeUrlReachable(u, timeoutMs)));
+      lastNetResult = { online: true, checkedAt: Date.now(), latencyMs: Date.now() - t0 };
+    } catch (err) {
+      lastNetResult = {
+        online: false,
+        checkedAt: Date.now(),
+        latencyMs: Date.now() - t0,
+        reason: 'No internet connection detected'
+      };
+    } finally {
+      inFlightNetCheck = null;
+    }
+    return lastNetResult;
+  })();
+
+  return inFlightNetCheck;
+}
+app.locals.checkInternetReachable = checkInternetReachable;
 
 const HIDDEN_BUILD_RE = /\.(aux|bbl|blg|toc|out|nav|snm|vrb|lof|lot|fls|fdb_latexmk|log|bcf|run\.xml|synctex\.gz|xdv|idx|ilg|ind|glo|gls|acn|acr|alg)$/i;
 const isHiddenBuildFile = (name) => !name || name.startsWith('.') || name.startsWith('_turbo_') || name === '__MACOSX' || HIDDEN_BUILD_RE.test(name);
@@ -139,7 +198,7 @@ function readConfig() {
 }
 
 function writeConfig(cfg) {
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2), 'utf8');
+  atomicWriteFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2), 'utf8');
 }
 
 const TEMPLATES = {
@@ -199,34 +258,60 @@ app.use('/files', (req, res, next) => {
   next();
 }, express.static(PROJECTS_DIR));
 
+// Network connectivity check for Online/Offline top-bar indicator
+app.get('/api/net-status', async (req, res) => {
+  const fresh = req.query.fresh === '1';
+  const status = await checkInternetReachable(fresh);
+  res.json({ ok: true, ...status });
+});
+
 // Projects
 app.get('/api/projects', (req, res) => {
   const dirs = fs.readdirSync(PROJECTS_DIR, { withFileTypes: true })
-    .filter(d => d.isDirectory())
+    .filter(d => d.isDirectory() && !d.name.startsWith('.'))
     .map(d => d.name)
     .sort();
   res.json(dirs);
 });
 
 app.post('/api/projects', (req, res) => {
-  const name = safeName(req.body.name || 'Untitled').replace(/\s+/g, '_');
-  const template = TEMPLATES[req.body.template] || TEMPLATES.article;
+  const body = req.body || {};
+  const name = safeName(body.name || 'Untitled').replace(/\s+/g, '_');
+  if (!name) return res.status(400).json({ error: 'Invalid project name' });
+  const template = TEMPLATES[body.template] || TEMPLATES.article;
   const dir = path.join(PROJECTS_DIR, name);
   if (fs.existsSync(dir)) return res.status(400).json({ error: 'Project already exists' });
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'main.tex'), template);
+  atomicWriteFileSync(path.join(dir, 'main.tex'), template, 'utf8');
   res.json({ name });
 });
 
 app.delete('/api/projects/:project', (req, res) => {
-  const dir = path.join(PROJECTS_DIR, safeName(req.params.project));
+  const project = safeName(req.params.project);
+  if (!project) return res.status(400).json({ error: 'Invalid project name' });
+  const dir = path.join(PROJECTS_DIR, project);
   if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
-  deleteProjectActivity(req.params.project);
+  deleteProjectActivity(project);
+  // Clean up associated history & compile cache cleanly
+  try {
+    const hDir = path.join(__dirname, 'history', project);
+    if (fs.existsSync(hDir)) fs.rmSync(hDir, { recursive: true, force: true });
+    if (typeof app.locals.invalidateHistoryCache === 'function') app.locals.invalidateHistoryCache(project);
+  } catch {}
+  try {
+    const chDir = path.join(__dirname, 'collab-history', project.replace(/[^a-zA-Z0-9._-]/g, '_'));
+    if (fs.existsSync(chDir)) fs.rmSync(chDir, { recursive: true, force: true });
+  } catch {}
+  try {
+    const p21 = require('./pack21-turbo-compile');
+    if (typeof p21.clearProjectCompileCache === 'function') p21.clearProjectCompileCache(project);
+  } catch {}
   res.json({ ok: true });
 });
 
 app.post('/api/projects/:project/touch', (req, res) => {
   const project = safeName(req.params.project);
+  if (!project) return res.status(400).json({ error: 'Invalid project name' });
   const dir = path.join(PROJECTS_DIR, project);
   if (!fs.existsSync(dir)) return res.status(404).json({ error: 'Project not found' });
   const file = (req.body && typeof req.body.file === 'string') ? req.body.file : null;
@@ -236,39 +321,90 @@ app.post('/api/projects/:project/touch', (req, res) => {
 
 // Files (supports subfolders like images/logo.png)
 app.get('/api/projects/:project/files', (req, res) => {
-  const dir = path.join(PROJECTS_DIR, safeName(req.params.project));
+  const project = safeName(req.params.project);
+  if (!project) return res.status(400).json({ error: 'Invalid project name' });
+  const dir = path.join(PROJECTS_DIR, project);
   if (!fs.existsSync(dir)) return res.status(404).json({ error: 'Not found' });
   res.json(listFilesRecursive(dir));
 });
 
 app.get('/api/projects/:project/file', (req, res) => {
   const filePath = resolveInProject(req.params.project, req.query.name);
-  if (!filePath || !fs.existsSync(filePath)) return res.status(404).json({ error: 'File not found' });
+  if (!filePath || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+    return res.status(404).json({ error: 'File not found' });
+  }
   res.json({ content: fs.readFileSync(filePath, 'utf8') });
 });
 
 app.put('/api/projects/:project/file', (req, res) => {
-  const relName = (req.body && req.body.name) || req.query.name;
-  const filePath = resolveInProject(req.params.project, relName);
+  const body = req.body || {};
+  const project = safeName(req.params.project);
+  if (!project) return res.status(400).json({ error: 'Invalid project name' });
+  const projDir = path.join(PROJECTS_DIR, project);
+  if (!fs.existsSync(projDir)) return res.status(404).json({ error: 'Project not found' });
+
+  const relName = String(body.name || req.query.name || '').replace(/\\/g, '/').replace(/^\/+/, '');
+  // Enforce single-file LAN share scope even if caller supplied name in JSON body
+  if (req.activeShare && req.activeShare.scope !== 'project') {
+    const allowed = Array.isArray(req.activeShare.files) && req.activeShare.files.includes(relName);
+    if (!allowed) return res.status(403).json({ error: 'This file is not included in the shared link.' });
+  }
+
+  const filePath = resolveInProject(project, relName);
   if (!filePath) return res.status(400).json({ error: 'Invalid path' });
-  const nextContent = (req.body && req.body.content) ?? '';
+  if (typeof body.content !== 'string') {
+    return res.status(400).json({ error: 'Missing file content payload' });
+  }
+  const nextContent = body.content;
+  const exclusive = req.query.exclusive === '1' || body.exclusive === true;
+  const existed = fs.existsSync(filePath);
+  if (exclusive && existed) {
+    return res.status(409).json({ ok: false, error: `File "${relName}" already exists.` });
+  }
+  if (existed && fs.statSync(filePath).isDirectory()) {
+    return res.status(400).json({ error: 'Target path is a directory' });
+  }
+
+  let prevContent = '';
   try {
-    if (fs.existsSync(filePath) && typeof app.locals.autoSnapshotFileChange === 'function') {
-      const prevContent = fs.readFileSync(filePath, 'utf8');
-      app.locals.autoSnapshotFileChange(req.params.project, relName, prevContent, nextContent);
+    if (existed) {
+      prevContent = fs.readFileSync(filePath, 'utf8');
+      if (typeof app.locals.autoSnapshotPreSave === 'function') {
+        app.locals.autoSnapshotPreSave(project, relName, prevContent, nextContent);
+      }
     }
   } catch (err) {
     dbg('pre-save history check failed', err);
   }
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, nextContent, 'utf8');
+
+  atomicWriteFileSync(filePath, nextContent, 'utf8');
+
+  try {
+    if (typeof app.locals.autoSnapshotPostSave === 'function') {
+      app.locals.autoSnapshotPostSave(project, relName, prevContent, nextContent);
+    }
+  } catch (err) {
+    dbg('post-save history check failed', err);
+  }
+  try {
+    if (typeof app.locals.syncCollabRoomFromDisk === 'function') {
+      app.locals.syncCollabRoomFromDisk(project, relName, nextContent);
+    }
+  } catch (err) {
+    dbg('syncCollabRoomFromDisk failed', err);
+  }
+
   res.json({ ok: true });
 });
 
 app.delete('/api/projects/:project/file', (req, res) => {
-  const filePath = resolveInProject(req.params.project, req.query.name);
-  if (filePath && fs.existsSync(filePath)) fs.unlinkSync(filePath);
-  clearManualRootIfMatches(path.join(PROJECTS_DIR, safeName(req.params.project)), req.query.name);
+  const project = safeName(req.params.project);
+  if (!project) return res.status(400).json({ error: 'Invalid project name' });
+  const filePath = resolveInProject(project, req.query.name);
+  if (filePath && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+    fs.unlinkSync(filePath);
+  }
+  clearManualRootIfMatches(path.join(PROJECTS_DIR, project), req.query.name);
   res.json({ ok: true });
 });
 
@@ -283,19 +419,21 @@ app.get('/api/projects/:project/download', (req, res) => {
 
 // Multi-file upload (supports optional ?folder=sub/dir and ?unique=1)
 function resolveUploadFolder(project, rawFolder) {
+  const safeProj = safeName(project);
+  if (!safeProj) return null;
   const cleaned = String(rawFolder || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
   if (!cleaned) {
-    const dir = path.resolve(PROJECTS_DIR, safeName(project));
+    const dir = path.resolve(PROJECTS_DIR, safeProj);
     return { relFolder: '', destDir: dir };
   }
-  const destDir = resolveInProject(project, cleaned);
+  const destDir = resolveInProject(safeProj, cleaned);
   if (!destDir) return null;
-  const projDir = path.resolve(PROJECTS_DIR, safeName(project));
+  const projDir = path.resolve(PROJECTS_DIR, safeProj);
   return { relFolder: path.relative(projDir, destDir).replace(/\\/g, '/'), destDir };
 }
 
 function makeUniqueFilename(dir, rawName) {
-  const base = safeName(rawName || 'file');
+  const base = safeName(rawName || 'file') || `file_${Date.now()}`;
   if (!fs.existsSync(path.join(dir, base))) return base;
   const ext = path.extname(base);
   const stem = ext ? base.slice(0, -ext.length) : base;
@@ -318,47 +456,65 @@ const storage = multer.diskStorage({
   },
   filename: (req, file, cb) => {
     const target = req._uploadTarget || resolveUploadFolder(req.params.project, req.query.folder);
-    const base = safeName(file.originalname);
+    const base = safeName(file.originalname) || `upload_${Date.now()}`;
     if (req.query.unique === '1' && target && target.destDir) {
       return cb(null, makeUniqueFilename(target.destDir, base));
     }
     cb(null, base);
   }
 });
-const upload = multer({ storage });
+const upload = multer({ storage, limits: { fileSize: 250 * 1024 * 1024 } });
 
-app.post('/api/projects/:project/upload', (req, res) => {
-  upload.array('files')(req, res, (err) => {
-    if (err) return res.status(400).json({ error: err.message || 'Upload failed' });
-    const relFolder = req._uploadTarget ? req._uploadTarget.relFolder : '';
-    const uploaded = (req.files || []).map(f => relFolder ? `${relFolder}/${f.filename}` : f.filename);
-    res.json({ uploaded });
-  });
+app.post('/api/projects/:project/upload', wrapMulter(upload.array('files')), (req, res) => {
+  const relFolder = req._uploadTarget ? req._uploadTarget.relFolder : '';
+  const uploaded = (req.files || []).map(f => relFolder ? `${relFolder}/${f.filename}` : f.filename);
+  res.json({ ok: true, uploaded });
 });
 
 // Import Overleaf / Prism .zip into current project
-const zipUpload = multer({ dest: os.tmpdir() });
-app.post('/api/projects/:project/import-zip', zipUpload.single('zip'), (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'No zip uploaded' });
+const zipUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, ensureTmpDir()),
+    filename: (_req, _file, cb) => cb(null, `ls_projzip_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.zip`)
+  }),
+  limits: { fileSize: MAX_ZIP_BYTES }
+});
+app.post('/api/projects/:project/import-zip', wrapMulter(zipUpload.single('zip')), (req, res) => {
+  const project = safeName(req.params.project);
+  if (!project || !fs.existsSync(path.join(PROJECTS_DIR, project))) {
+    if (req.file?.path) fs.unlink(req.file.path, () => {});
+    return res.status(404).json({ ok: false, error: 'Project not found' });
+  }
+  if (!req.file) return res.status(400).json({ ok: false, error: 'No zip uploaded' });
   try {
     const zip = new AdmZip(req.file.path);
-    const entries = zip.getEntries().filter(e =>
-      !e.isDirectory &&
-      !e.entryName.startsWith('__MACOSX/') &&
-      !path.basename(e.entryName).startsWith('._')
-    );
+    const entries = zip.getEntries().filter(e => {
+      if (e.isDirectory) return false;
+      const norm = String(e.entryName || '').replace(/\\/g, '/').replace(/^\/+/, '');
+      const segs = norm.split('/');
+      if (segs.some(s => !s || s === '.' || s === '..' || s === '__MACOSX' || s === '.git' || s.startsWith('._'))) return false;
+      const base = segs[segs.length - 1];
+      if (base === '.DS_Store' || base === 'Thumbs.db') return false;
+      return true;
+    });
+
+    // Safety snapshot before merging files into existing project
+    if (typeof app.locals.createProjectSnapshot === 'function') {
+      try { app.locals.createProjectSnapshot(project, `Before ZIP import (${req.file.originalname || 'archive.zip'})`, 'safety', true); } catch {}
+    }
 
     // Strip single wrapper folder if all files share one
     let stripPrefix = '';
-    if (entries.length > 0 && entries.every(e => e.entryName.includes('/'))) {
-      const firstSeg = entries[0].entryName.split('/')[0] + '/';
-      if (entries.every(e => e.entryName.startsWith(firstSeg))) stripPrefix = firstSeg;
+    if (entries.length > 0 && entries.every(e => e.entryName.replace(/\\/g, '/').includes('/'))) {
+      const firstSeg = entries[0].entryName.replace(/\\/g, '/').split('/')[0] + '/';
+      if (entries.every(e => e.entryName.replace(/\\/g, '/').startsWith(firstSeg))) stripPrefix = firstSeg;
     }
 
     let count = 0;
     for (const entry of entries) {
-      const rel = stripPrefix ? entry.entryName.slice(stripPrefix.length) : entry.entryName;
-      const dest = resolveInProject(req.params.project, rel);
+      const norm = entry.entryName.replace(/\\/g, '/');
+      const rel = stripPrefix ? norm.slice(stripPrefix.length) : norm;
+      const dest = resolveInProject(project, rel);
       if (!dest) continue;
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       fs.writeFileSync(dest, entry.getData());
@@ -366,7 +522,7 @@ app.post('/api/projects/:project/import-zip', zipUpload.single('zip'), (req, res
     }
     res.json({ ok: true, count });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to extract zip: ' + err.message });
+    res.status(400).json({ ok: false, error: 'Failed to extract zip: ' + err.message });
   } finally {
     fs.unlink(req.file.path, () => {});
   }
@@ -375,10 +531,15 @@ app.post('/api/projects/:project/import-zip', zipUpload.single('zip'), (req, res
 // Export project as .zip
 app.get('/api/projects/:project/export-zip', (req, res) => {
   const project = safeName(req.params.project);
+  if (!project) return res.status(400).json({ error: 'Invalid project name' });
   const projDir = path.join(PROJECTS_DIR, project);
   if (!fs.existsSync(projDir)) return res.status(404).send('Project not found');
   const zip = new AdmZip();
-  zip.addLocalFolder(projDir, '', (f) => !isHiddenBuildFile(path.basename(f)));
+  zip.addLocalFolder(projDir, '', (fullOrRel) => {
+    const rel = path.relative(projDir, path.resolve(projDir, fullOrRel)).replace(/\\/g, '/');
+    const segs = rel.split('/').filter(Boolean);
+    return segs.every(seg => seg === '.latex-studio.json' || !isHiddenBuildFile(seg));
+  });
   const buf = zip.toBuffer();
   res.setHeader('Content-Type', 'application/zip');
   res.setHeader('Content-Disposition', `attachment; filename="${project}.zip"`);
@@ -472,9 +633,14 @@ function runTectonicOnce(projDir, args) {
 
 app.post('/api/projects/:project/compile', async (req, res) => {
   const project = safeName(req.params.project);
-  let mainFile = String(req.body.mainFile || 'main.tex').replace(/\\/g, '/').replace(/^\/+/, '');
-  const wantFast = Boolean(req.body.fast);
+  if (!project) return res.status(400).json({ ok: false, log: 'Invalid project name', diagnostics: [] });
+  const body = req.body || {};
+  let mainFile = String(body.mainFile || 'main.tex').replace(/\\/g, '/').replace(/^\/+/, '');
+  const wantFast = Boolean(body.fast);
   const projDir = path.join(PROJECTS_DIR, project);
+  if (!fs.existsSync(projDir)) {
+    return res.status(404).json({ ok: false, log: 'Project not found', diagnostics: [] });
+  }
   const rootCheck = resolveCompileTarget(projDir, mainFile, listFilesRecursive);
   const autoSwitchedFrom = rootCheck.autoSwitched ? mainFile : null;
   mainFile = rootCheck.targetFile;
@@ -487,7 +653,7 @@ app.post('/api/projects/:project/compile', async (req, res) => {
   const startMs = Date.now();
   const baseArgs = ['--synctex', '--keep-intermediates', mainFile];
   const { err, log } = await runTectonicOnce(projDir, baseArgs);
-  const mode = req.body.compileMode === 'full' ? 'full' : (wantFast ? 'fast' : 'full');
+  const mode = body.compileMode === 'full' ? 'full' : (wantFast ? 'fast' : 'full');
 
   const pdfRel = mainFile.replace(/\.tex$/i, '.pdf');
   const pdfFull = resolveInProject(project, pdfRel);
@@ -512,7 +678,9 @@ app.post('/api/projects/:project/compile', async (req, res) => {
 
 // Clean cached intermediate build files (.aux, .bbl, .toc, etc.)
 app.post('/api/projects/:project/clean', (req, res) => {
-  const projDir = path.join(PROJECTS_DIR, safeName(req.params.project));
+  const project = safeName(req.params.project);
+  if (!project) return res.status(400).json({ error: 'Invalid project name' });
+  const projDir = path.join(PROJECTS_DIR, project);
   if (!fs.existsSync(projDir)) return res.status(404).json({ error: 'Project not found' });
   let removed = 0;
   function walkClean(dir) {
@@ -608,6 +776,7 @@ function removeCacheDir(dirPath) {
 
 app.get('/api/projects/:project/storage-stats', (req, res) => {
   const project = safeName(req.params.project);
+  if (!project) return res.status(400).json({ error: 'Invalid project name' });
   const projDir = path.join(PROJECTS_DIR, project);
   if (!fs.existsSync(projDir)) return res.status(404).json({ error: 'Project not found' });
   const aux = measureAuxFiles(projDir);
@@ -629,6 +798,7 @@ app.get('/api/projects/:project/storage-stats', (req, res) => {
 
 app.post('/api/projects/:project/clear-caches', (req, res) => {
   const project = safeName(req.params.project);
+  if (!project) return res.status(400).json({ error: 'Invalid project name' });
   const projDir = path.join(PROJECTS_DIR, project);
   if (!fs.existsSync(projDir)) return res.status(404).json({ error: 'Project not found' });
   const body = req.body || {};
@@ -645,7 +815,10 @@ app.post('/api/projects/:project/clear-caches', (req, res) => {
   if (clearAux) add(removeAuxFiles(projDir));
   if (clearDraftBg) add(removeCacheDir(path.join(projDir, '.draft_bg_cache')));
   if (clearTikz) add(removeCacheDir(path.join(projDir, '.tikz_sandbox')));
-  if (clearHistory) add(removeCacheDir(path.join(__dirname, 'history', project)));
+  if (clearHistory) {
+    add(removeCacheDir(path.join(__dirname, 'history', project)));
+    if (typeof app.locals.invalidateHistoryCache === 'function') app.locals.invalidateHistoryCache(project);
+  }
   if (clearCollabHistory) add(removeCacheDir(path.join(__dirname, 'collab-history', project)));
 
   if (clearAux || clearDraftBg) {
@@ -755,12 +928,13 @@ app.post('/api/ai/models', async (req, res) => {
 });
 
 app.post('/api/config', (req, res) => {
+  const body = req.body || {};
   const cfg = readConfig();
-  if (typeof req.body.apiKey === 'string' && req.body.apiKey.trim()) {
-    cfg.apiKey = req.body.apiKey.trim();
+  if (typeof body.apiKey === 'string' && body.apiKey.trim()) {
+    cfg.apiKey = body.apiKey.trim();
   }
-  if (typeof req.body.model === 'string' && req.body.model.trim()) {
-    cfg.model = req.body.model.trim();
+  if (typeof body.model === 'string' && body.model.trim()) {
+    cfg.model = body.model.trim();
   }
   writeConfig(cfg);
   res.json({ ok: true, hasKey: Boolean(cfg.apiKey), model: cfg.model || DEFAULT_GEMINI_MODEL });
@@ -796,8 +970,9 @@ app.post('/api/ai', async (req, res) => {
     return res.status(400).json({ error: 'No Gemini API key saved yet. Tap the gear icon (⚙) in the AI panel to add your key.' });
   }
 
-  const { prompt, currentFile, fileContent, compilerLog, includeFile, history } = req.body;
-  const reqModel = typeof req.body.model === 'string' ? req.body.model.trim() : '';
+  const body = req.body || {};
+  const { prompt, currentFile, fileContent, compilerLog, includeFile, history } = body;
+  const reqModel = typeof body.model === 'string' ? body.model.trim() : '';
   const model = reqModel || cfg.model || DEFAULT_GEMINI_MODEL;
   const t0 = Date.now();
 
@@ -840,7 +1015,7 @@ app.post('/api/ai', async (req, res) => {
         contents
       })
     });
-    const data = await apiRes.json();
+    const data = await apiRes.json().catch(() => ({}));
     if (!apiRes.ok) {
       let errMsg = data.error?.message || 'Gemini API request failed.';
       const meta = GEMINI_MODEL_CATALOG.find(m => m.id === model);
@@ -860,7 +1035,7 @@ app.post('/api/ai', async (req, res) => {
 // Project Dashboard Summary (metadata, snippet, accurate open time & PDF preview URL)
 app.get('/api/projects-summary', (req, res) => {
   const dirs = fs.readdirSync(PROJECTS_DIR, { withFileTypes: true })
-    .filter(d => d.isDirectory())
+    .filter(d => d.isDirectory() && !d.name.startsWith('.'))
     .map(d => d.name);
 
   let pack18Home = null;
@@ -951,10 +1126,11 @@ app.get('/api/projects-summary', (req, res) => {
 });
 
 app.post('/api/projects/:project/rename', (req, res, next) => {
-  if (req.body && req.body.oldPath && req.body.newPath) return next();
+  const body = req.body || {};
+  if (body.oldPath && body.newPath) return next();
   const oldName = safeName(req.params.project);
-  const newName = safeName(req.body.newName || '').replace(/\s+/g, '_');
-  if (!newName) return res.status(400).json({ error: 'Invalid project name' });
+  const newName = safeName(body.newName || '').replace(/\s+/g, '_');
+  if (!oldName || !newName) return res.status(400).json({ error: 'Invalid project name' });
   if (newName === oldName) return res.json({ ok: true, name: oldName });
   const oldDir = path.join(PROJECTS_DIR, oldName);
   const newDir = path.join(PROJECTS_DIR, newName);
@@ -962,6 +1138,25 @@ app.post('/api/projects/:project/rename', (req, res, next) => {
   if (fs.existsSync(newDir)) return res.status(400).json({ error: 'A project with that name already exists' });
   fs.renameSync(oldDir, newDir);
   renameProjectActivity(oldName, newName);
+  // Keep history & collab history attached to renamed project
+  try {
+    const oldHist = path.join(__dirname, 'history', oldName);
+    const newHist = path.join(__dirname, 'history', newName);
+    if (fs.existsSync(oldHist) && !fs.existsSync(newHist)) fs.renameSync(oldHist, newHist);
+    if (typeof app.locals.invalidateHistoryCache === 'function') {
+      app.locals.invalidateHistoryCache(oldName);
+      app.locals.invalidateHistoryCache(newName);
+    }
+  } catch {}
+  try {
+    const oldCh = path.join(__dirname, 'collab-history', oldName.replace(/[^a-zA-Z0-9._-]/g, '_'));
+    const newCh = path.join(__dirname, 'collab-history', newName.replace(/[^a-zA-Z0-9._-]/g, '_'));
+    if (fs.existsSync(oldCh) && !fs.existsSync(newCh)) fs.renameSync(oldCh, newCh);
+  } catch {}
+  try {
+    const p21 = require('./pack21-turbo-compile');
+    if (typeof p21.clearProjectCompileCache === 'function') p21.clearProjectCompileCache(oldName);
+  } catch {}
   res.json({ ok: true, name: newName });
 });
 
@@ -997,11 +1192,40 @@ require('./pack28-power-suite').registerPack28Routes(app, { REPO_DIR: __dirname 
 
 require('./pack29-updater').registerPack29Routes(app, { APP_DIR: __dirname });
 
+// Smart ZIP & Backup Scanner / Selective Project Importer
+registerZipImporterRoutes(app, { PROJECTS_DIR, APP_DIR: __dirname });
+
+// Always return JSON for unknown /api/* routes (never Express default HTML 404!)
+app.use('/api', (req, res) => {
+  res.status(404).json({ ok: false, error: `API endpoint not found: ${req.method} ${req.originalUrl}` });
+});
+
+// Global Express error handler — guarantees API errors ALWAYS return JSON, never <!DOCTYPE html>
+app.use((err, req, res, next) => {
+  dbg('express error', err);
+  if (res.headersSent) return next(err);
+  const status = (err && (err.status || err.statusCode)) || (err && err.type === 'entity.too.large' ? 413 : 500);
+  const message = err && err.type === 'entity.too.large'
+    ? 'The uploaded data exceeds the server size limit.'
+    : (err && err.type === 'entity.parse.failed'
+        ? 'Invalid JSON request payload.'
+        : (err && err.message ? err.message : 'Internal server error'));
+  if (req.path && req.path.startsWith('/api')) {
+    return res.status(status).json({ ok: false, error: message });
+  }
+  return res.status(status).type('text/plain').send(message);
+});
+
 const httpServer = app.listen(PORT, '0.0.0.0', () => {
   console.log(`\nLoTusX Studio is running at http://localhost:${PORT}\n`);
 });
 httpServer.requestTimeout = 0;
 attachPack14Ws(httpServer, { PROJECTS_DIR, safeName, resolveInProject });
+app.locals.syncCollabRoomFromDisk = (project, relFile, nextContent) => {
+  if (typeof attachPack14Ws.syncFromDisk === 'function') {
+    attachPack14Ws.syncFromDisk(project, relFile, nextContent);
+  }
+};
 
 process.on('uncaughtException', (err) => {
   console.error('[server] uncaughtException:', err && err.stack ? err.stack : err);
@@ -1016,6 +1240,7 @@ function gracefulShutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`\n[server] Received ${signal}, shutting down...`);
+  try { cleanupAllZipSessions(); } catch {}
   try {
     const p21 = require('./pack21-turbo-compile');
     if (typeof p21.killAllActiveProcesses === 'function') p21.killAllActiveProcesses();

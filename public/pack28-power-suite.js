@@ -813,17 +813,24 @@
 
   function applyPickerColorToEditor() {
     if (!pickerState || typeof cm === 'undefined') return;
+    if (pickerState.doc && cm.getDoc() !== pickerState.doc) {
+      closeColorPicker();
+      return;
+    }
     const rgb = hsvToRgb(pickerState.hsv);
     const hex = rgbToHex(rgb);
     const t = pickerState.target;
 
     // Live-update CodeMirror if target has an editable value range
-    if (t.editable && typeof t.line === 'number') {
-      const nextVal = formatColorForModel(rgb, t.model, t.keepHash);
-      const from = { line: t.line, ch: t.valStart };
-      const to = { line: t.line, ch: t.valEnd };
-      cm.replaceRange(nextVal, from, to, '+p28color');
-      t.valEnd = t.valStart + nextVal.length;
+    if (t.editable && typeof t.line === 'number' && !cm.isReadOnly?.()) {
+      const curLine = cm.getLine(t.line);
+      if (typeof curLine === 'string' && t.valStart >= 0 && t.valEnd <= curLine.length) {
+        const nextVal = formatColorForModel(rgb, t.model, t.keepHash);
+        const from = { line: t.line, ch: t.valStart };
+        const to = { line: t.line, ch: t.valEnd };
+        cm.replaceRange(nextVal, from, to, '+p28color');
+        t.valEnd = t.valStart + nextVal.length;
+      }
     }
 
     // Smoothly update active swatch(es) in DOM without rescanning mid-drag
@@ -845,7 +852,7 @@
 
   function openColorPicker(target, swatchEl) {
     const hsv = rgbToHsv(target.rgb);
-    pickerState = { target: { ...target }, hsv, swatchEl };
+    pickerState = { target: { ...target }, hsv, swatchEl, doc: typeof cm !== 'undefined' ? cm.getDoc() : null };
 
     cpName.textContent = target.defName
       ? target.defName
@@ -1678,10 +1685,12 @@
   const gitBothBtn = document.getElementById('p28GitBothBtn');
   const gitPushBtn = document.getElementById('p28GitPushBtn');
 
-  async function refreshGitStatus() {
+  async function refreshGitStatus(preserveStatus = false) {
     gitFilesList.textContent = 'Checking local Git status...';
-    gitStatusMsg.style.color = 'var(--muted)';
-    gitStatusMsg.textContent = '';
+    if (!preserveStatus) {
+      gitStatusMsg.style.color = 'var(--muted)';
+      gitStatusMsg.textContent = '';
+    }
     try {
       const r = await fetch('/api/git/status');
       const d = await r.json();
@@ -1727,13 +1736,10 @@
       const d = await r.json();
       if (!r.ok || !d.ok) throw new Error(d.error || 'Sync failed');
       gitStatusMsg.style.color = 'var(--success)';
-      gitStatusMsg.textContent = d.summary || 'GitHub sync complete!';
+      gitStatusMsg.textContent = (d.summary || 'GitHub sync complete!') + (d.pulledChanges ? ' (Reload page or restart Termux if server files updated.)' : '');
       gitMsgIn.value = '';
       if (typeof setStatus === 'function') setStatus('GitHub synced', 'ok');
-      await refreshGitStatus();
-      if (d.pulledChanges) {
-        gitStatusMsg.textContent += ' (Reload page or restart Termux if server files updated.)';
-      }
+      await refreshGitStatus(true);
     } catch (err) {
       gitStatusMsg.style.color = 'var(--danger)';
       gitStatusMsg.textContent = err.message;
@@ -1744,7 +1750,7 @@
 
   function openGitSyncModal() {
     gitModal.classList.add('open');
-    refreshGitStatus();
+    refreshGitStatus(false);
   }
   window.openGitSyncModal = openGitSyncModal;
 
@@ -1788,12 +1794,19 @@
   // =========================================================================
   function wireHooks() {
     mountGitSyncEntryPoints();
+    pdfSearchBtn.title = 'Search text inside PDF preview (Ctrl+Alt+F)';
 
     if (typeof cm !== 'undefined' && cm) {
       cm.on('changes', (_inst, changes) => {
         // Ignore our own live drag edits until pointerup triggers rescan
         if (isDraggingColor && changes.every(c => c.origin === '+p28color')) return;
-        scheduleColorScan(150);
+        scheduleColorScan(250);
+      });
+      cm.on('swapDoc', () => {
+        closeColorPicker();
+        activeColorMarks = [];
+        activeSwatchElsByDefName.clear();
+        scheduleColorScan(120);
       });
       scheduleColorScan(220);
     }
@@ -1803,7 +1816,7 @@
       const wrappedOpen = async function(name) {
         const res = await origOpenFile28.apply(this, arguments);
         if (res !== false) {
-          scheduleColorScan(70);
+          scheduleColorScan(90);
         }
         return res;
       };
@@ -1826,9 +1839,11 @@
     }
   }
 
-  // Global keyboard shortcuts (Ctrl+Shift+F -> PDF Search, Escape closes overlays)
+  // Global keyboard shortcuts (Ctrl+Alt+F -> PDF Search, or Ctrl+Shift+F when PDF pane focused; Escape closes overlays)
   window.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+    const k = e.key.toLowerCase();
+    const inPdf = document.activeElement && pdfPane?.contains(document.activeElement);
+    if ((e.ctrlKey || e.metaKey) && ((e.altKey && !e.shiftKey && k === 'f') || (e.shiftKey && !e.altKey && k === 'f' && inPdf))) {
       if (typeof currentPdfDoc !== 'undefined' && currentPdfDoc) {
         e.preventDefault();
         togglePdfSearch(true);

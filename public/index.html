@@ -430,6 +430,40 @@
     border: 1px solid var(--border-strong);
     box-shadow: 0 12px 40px rgba(0,0,0,0.5);
   }
+  .binary-preview-card {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 26px 30px;
+    max-width: 360px;
+    text-align: center;
+    border-radius: 16px;
+    background: var(--panel);
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 16px 40px rgba(0,0,0,0.35);
+    color: var(--text);
+  }
+  .binary-preview-card .bp-ext {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-hover);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .binary-preview-card .bp-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    word-break: break-all;
+  }
+  .binary-preview-card .bp-sub {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
 
   /* Resizer */
   .resizer {
@@ -1227,7 +1261,15 @@
 
   <div class="editor-pane" id="editorPane">
     <textarea id="codeEditor"></textarea>
-    <div id="imagePreview" class="image-preview"><img id="previewImg" /></div>
+    <div id="imagePreview" class="image-preview">
+      <img id="previewImg" />
+      <div id="binaryPreviewCard" class="binary-preview-card">
+        <span id="bpExt" class="bp-ext">FILE</span>
+        <div id="bpName" class="bp-name"></div>
+        <div class="bp-sub">Binary file cannot be edited as plain text. Download it to open in an external app.</div>
+        <a id="bpDownloadLink" class="primary" style="display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:8px;text-decoration:none;font-size:12px;font-weight:600;" download>Download File</a>
+      </div>
+    </div>
   </div>
 
   <div class="resizer" id="resizer"></div>
@@ -1378,6 +1420,39 @@
 <script>
   pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.js';
 
+  // Safe JSON fetch helper: never throws raw `Unexpected token '<', "<!DOCTYPE "...`
+  window.lsFetchJson = async function lsFetchJson(url, opts) {
+    let res;
+    try {
+      res = await fetch(url, opts);
+    } catch (err) {
+      return {
+        res: null,
+        ok: false,
+        data: { ok: false, error: (err && err.message) ? `Network error: ${err.message}` : 'Network request failed.' }
+      };
+    }
+    const raw = await res.text().catch(() => '');
+    if (!raw) {
+      return {
+        res,
+        ok: res.ok,
+        data: res.ok ? { ok: true } : { ok: false, error: `Server returned HTTP ${res.status} (${res.statusText || 'Error'})` }
+      };
+    }
+    try {
+      const data = JSON.parse(raw);
+      return { res, ok: res.ok && !(data && data.error), data };
+    } catch {
+      const isHtml = /^\s*</.test(raw);
+      const stripped = raw.replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180);
+      const msg = isHtml
+        ? `Server returned an unexpected error page (HTTP ${res.status}).${stripped ? ' ' + stripped : ' Please retry or check server logs.'}`
+        : (stripped || `Server returned non-JSON response (HTTP ${res.status}).`);
+      return { res, ok: false, data: { ok: false, error: msg } };
+    }
+  };
+
   let currentProject = null;
   let currentFile = null;
   let currentPdfUrl = null;
@@ -1388,18 +1463,76 @@
   let aiHistory = [];
   let aiCodeSnippets = [];
 
+  const LS_DRAFT_KEY = 'ls_draft_recovery_v1';
+  const LS_DRAFT_MAX_ENTRIES = 8;
+  const LS_DRAFT_MAX_CHARS = 400000;
+  let draftSaveTimer = null;
+
+  function readLocalDrafts() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(LS_DRAFT_KEY) || '{}');
+      return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch { return {}; }
+  }
+  function writeLocalDrafts(map) {
+    try { localStorage.setItem(LS_DRAFT_KEY, JSON.stringify(map)); } catch {}
+  }
+  function saveLocalDraft(project, file, content) {
+    if (!project || !file || isBinary(file)) return;
+    if (typeof content !== 'string' || content.length > LS_DRAFT_MAX_CHARS) return;
+    const map = readLocalDrafts();
+    const key = `${project}::${file}`;
+    map[key] = { content, ts: Date.now() };
+    const entries = Object.entries(map).sort((a, b) => (b[1]?.ts || 0) - (a[1]?.ts || 0));
+    const pruned = {};
+    for (const [k, v] of entries.slice(0, LS_DRAFT_MAX_ENTRIES)) pruned[k] = v;
+    writeLocalDrafts(pruned);
+  }
+  function getLocalDraft(project, file) {
+    if (!project || !file) return null;
+    const map = readLocalDrafts();
+    return map[`${project}::${file}`] || null;
+  }
+  function clearLocalDraft(project, file) {
+    if (!project) return;
+    const map = readLocalDrafts();
+    let changed = false;
+    const prefix = project + '::';
+    for (const k of Object.keys(map)) {
+      if (file ? k === (prefix + file) : k.startsWith(prefix)) {
+        delete map[k];
+        changed = true;
+      }
+    }
+    if (changed) writeLocalDrafts(map);
+  }
+  window.__lsClearLocalDraft = clearLocalDraft;
+
   const cm = CodeMirror.fromTextArea(document.getElementById('codeEditor'), {
     mode: 'stex',
     lineNumbers: true,
     lineWrapping: true,
     indentUnit: 2,
     tabSize: 2,
+    spellcheck: false,
+    autocorrect: false,
+    autocapitalize: false,
     extraKeys: {
-      'Ctrl-S': () => saveAndCompile(),
-      'Cmd-S': () => saveAndCompile()
+      'Ctrl-S': () => (window.lsHandleSaveShortcut ? window.lsHandleSaveShortcut() : saveCurrentFile()),
+      'Cmd-S': () => (window.lsHandleSaveShortcut ? window.lsHandleSaveShortcut() : saveCurrentFile())
     }
   });
+  const LS_DOC_CACHE_MAX = 25;
   window.__lsDocCache = new Map();
+  function touchDocCache(key, doc) {
+    window.__lsDocCache.delete(key);
+    window.__lsDocCache.set(key, doc);
+    while (window.__lsDocCache.size > LS_DOC_CACHE_MAX) {
+      const oldestKey = window.__lsDocCache.keys().next().value;
+      if (oldestKey === key) break;
+      window.__lsDocCache.delete(oldestKey);
+    }
+  }
   window.__lsClearDocCache = (project, file) => {
     if (!project) { window.__lsDocCache.clear(); return; }
     const prefix = project + '::';
@@ -1410,9 +1543,18 @@
   cm.on('change', (_inst, chg) => {
     if (chg && chg.origin === 'setValue') return;
     isDirty = true;
+    clearTimeout(draftSaveTimer);
+    const snapProj = currentProject;
+    const snapFile = currentFile;
+    draftSaveTimer = setTimeout(() => {
+      if (isDirty && snapProj && snapFile && snapProj === currentProject && snapFile === currentFile && !isBinary(snapFile)) {
+        saveLocalDraft(snapProj, snapFile, cm.getValue());
+      }
+    }, 600);
   });
   window.addEventListener('beforeunload', (e) => {
     if (isDirty && currentFile && !isBinary(currentFile)) {
+      if (currentProject) saveLocalDraft(currentProject, currentFile, cm.getValue());
       e.preventDefault();
       e.returnValue = '';
     }
@@ -1424,8 +1566,8 @@
     $('statusPill').className = 'status-pill' + (cls ? ' ' + cls : '');
   };
   const encodePath = (p) => p.split('/').map(encodeURIComponent).join('/');
-  const isImage = (name) => /\.(png|jpe?g|gif|webp|svg)$/i.test(name);
-  const isBinary = (name) => /\.(pdf|png|jpe?g|gif|webp|zip|ttf|otf)$/i.test(name);
+  const isImage = (name) => /\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i.test(String(name || ''));
+  const isBinary = (name) => /\.(pdf|png|jpe?g|gif|webp|svg|bmp|ico|zip|ttf|otf|woff2?|docx?|xlsx?|pptx?|eps|ps|mp3|mp4|wav|gz|tar|7z|rar|bin|exe|so|dll)$/i.test(String(name || ''));
 
   function fileIconSvg(name) {
     if (/\.tex$/i.test(name)) {
@@ -1699,21 +1841,46 @@
   }
   cm.on('cursorActivity', updateAiContextPills);
 
+  let loadFilesSeq = 0;
+  let openFileSeq = 0;
+  let saveQueuePromise = Promise.resolve(true);
+
   async function loadProjects(selectName = null) {
-    const res = await fetch('/api/projects');
-    const projects = await res.json();
+    const { ok, data } = await window.lsFetchJson('/api/projects');
+    const projects = (ok && Array.isArray(data)) ? data : [];
     const sel = $('projectSelect');
-    sel.innerHTML = projects.map(p => `<option value="${p}">${p}</option>`).join('');
+    sel.innerHTML = projects.map(p => `<option value="${escHtml(p)}">${escHtml(p)}</option>`).join('');
     if (projects.length) {
+      const prevProj = currentProject;
       currentProject = selectName && projects.includes(selectName) ? selectName : projects[0];
+      if (prevProj && prevProj !== currentProject) {
+        currentFile = null;
+        isDirty = false;
+        window.setDirtyIndicator?.(false);
+      }
       sel.value = currentProject;
+      if (sel._lsSyncBtn) sel._lsSyncBtn();
       await loadFiles();
+    } else {
+      currentProject = null;
+      currentFile = null;
+      isDirty = false;
+      window.setDirtyIndicator?.(false);
+      $('fileList').innerHTML = '';
+      $('fileCountBadge').textContent = '0';
+      $('mainFileSelect').innerHTML = '';
+      cm.setValue('');
+      updateAiContextPills();
     }
   }
 
   async function loadFiles() {
-    const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/files`);
-    const files = await res.json();
+    const targetProj = currentProject;
+    if (!targetProj) return;
+    const mySeq = ++loadFilesSeq;
+    const { ok, data } = await window.lsFetchJson(`/api/projects/${encodeURIComponent(targetProj)}/files`);
+    if (mySeq !== loadFilesSeq || currentProject !== targetProj) return;
+    const files = (ok && Array.isArray(data)) ? data : [];
     const list = $('fileList');
     list.innerHTML = '';
     $('fileCountBadge').textContent = files.length;
@@ -1721,9 +1888,10 @@
     const texFiles = files.filter(f => f.endsWith('.tex'));
     const mainSel = $('mainFileSelect');
     const prevMain = mainSel.value;
-    mainSel.innerHTML = texFiles.map(f => `<option value="${f}">${f}</option>`).join('');
+    mainSel.innerHTML = texFiles.map(f => `<option value="${escHtml(f)}">${escHtml(f)}</option>`).join('');
     if (texFiles.includes(prevMain)) mainSel.value = prevMain;
     else if (texFiles.includes('main.tex')) mainSel.value = 'main.tex';
+    if (mainSel._lsSyncBtn) mainSel._lsSyncBtn();
 
     files.forEach(name => {
       const item = document.createElement('div');
@@ -1751,13 +1919,41 @@
       };
       del.onclick = async (e) => {
         e.stopPropagation();
+        const delProj = currentProject;
+        if (!delProj) return;
         if (!(await (window.lsConfirm ? window.lsConfirm(`Delete file "${name}"?`) : confirm(`Delete ${name}?`)))) return;
-        await fetch(`/api/projects/${encodeURIComponent(currentProject)}/file?name=${encodeURIComponent(name)}`, { method: 'DELETE' });
-        if (currentFile === name) { currentFile = null; isDirty = false; }
+        const { ok: delOk, data: delData } = await window.lsFetchJson(
+          `/api/projects/${encodeURIComponent(delProj)}/file?name=${encodeURIComponent(name)}`,
+          { method: 'DELETE' }
+        );
+        if (!delOk) {
+          const msg = delData?.error || 'Could not delete file';
+          setStatus(msg, 'err');
+          if (window.lsAlert) await window.lsAlert(msg, { title: 'Delete Failed' });
+          return;
+        }
+        window.__lsClearDocCache(delProj, name);
+        clearLocalDraft(delProj, name);
+        if (currentProject === delProj && currentFile === name) {
+          currentFile = null;
+          isDirty = false;
+          window.setDirtyIndicator?.(false);
+        }
         await loadFiles();
       };
       list.appendChild(item);
     });
+
+    if (!files.length) {
+      currentFile = null;
+      isDirty = false;
+      window.setDirtyIndicator?.(false);
+      $('imagePreview').style.display = 'none';
+      cm.getWrapperElement().style.display = 'block';
+      cm.setValue('');
+      updateAiContextPills();
+      return;
+    }
 
     if (!currentFile || !files.includes(currentFile)) {
       const first = texFiles[0] || files[0];
@@ -1765,14 +1961,52 @@
     }
   }
 
+  async function performSaveOnce() {
+    const targetProj = currentProject;
+    const targetFile = currentFile;
+    if (!targetProj || !targetFile || isBinary(targetFile)) return true;
+
+    for (let pass = 0; pass < 3; pass++) {
+      if (currentProject !== targetProj || currentFile !== targetFile) return true;
+      const doc = cm.getDoc();
+      const genBefore = doc.changeGeneration();
+      const content = doc.getValue();
+
+      const { ok, data } = await window.lsFetchJson(
+        `/api/projects/${encodeURIComponent(targetProj)}/file`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: targetFile, content })
+        }
+      );
+
+      if (!ok) {
+        saveLocalDraft(targetProj, targetFile, content);
+        isDirty = true;
+        window.setDirtyIndicator?.(true);
+        setStatus(`Save failed: ${data?.error || 'Check connection'}`, 'err');
+        return false;
+      }
+
+      const stillSame = currentProject === targetProj && currentFile === targetFile && cm.getDoc() === doc;
+      if (!stillSame || doc.isClean(genBefore)) {
+        clearLocalDraft(targetProj, targetFile);
+        if (stillSame) {
+          isDirty = false;
+          window.setDirtyIndicator?.(false);
+        }
+        return true;
+      }
+      // User typed while save was in-flight: loop once more to flush the latest keystrokes
+    }
+    return true;
+  }
+
   async function saveCurrentFile() {
-    if (!currentProject || !currentFile || isBinary(currentFile)) return;
-    await fetch(`/api/projects/${encodeURIComponent(currentProject)}/file`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: currentFile, content: cm.getValue() })
-    });
-    isDirty = false;
+    const next = saveQueuePromise.then(() => performSaveOnce(), () => performSaveOnce());
+    saveQueuePromise = next.catch(() => false);
+    return next;
   }
 
   async function confirmUnsavedChanges(actionLabel = 'continuing') {
@@ -1792,22 +2026,44 @@
     }
     if (choice === 'cancel') return false;
     if (choice === 'ok') {
-      await saveCurrentFile();
+      const saved = await saveCurrentFile();
+      if (saved === false) {
+        if (window.lsAlert) await window.lsAlert('Could not save your changes to disk. Staying on the current file so your edits stay safe.', { title: 'Save Failed' });
+        return false;
+      }
       window.setDirtyIndicator?.(false);
       setStatus('Saved', 'ok');
       return true;
     }
+    clearLocalDraft(currentProject, currentFile);
     isDirty = false;
     window.setDirtyIndicator?.(false);
     return true;
   }
   window.confirmUnsavedChanges = confirmUnsavedChanges;
 
-  async function openFile(name) {
-    if (!name || !currentProject) return false;
+  function restoreTextEditorReadOnly() {
+    if (cm._lsBinaryReadOnly) {
+      cm._lsBinaryReadOnly = false;
+      const isGuestViewer = Boolean(document.getElementById('guestScopePill')) && !window.__lsGuestCanEdit;
+      if (!isGuestViewer) cm.setOption('readOnly', false);
+    }
+  }
 
-    if (currentProject && currentFile && !isBinary(currentFile)) {
-      const curDoc = window.__lsDocCache.get(`${currentProject}::${currentFile}`);
+  async function openFile(name) {
+    const targetProj = currentProject;
+    if (!name || !targetProj) return false;
+
+    // Clicking a .pdf previews it in the PDF pane without discarding the active .tex editor buffer
+    if (/\.pdf$/i.test(name)) {
+      currentPdfUrl = `/files/${encodeURIComponent(targetProj)}/${encodePath(name)}?t=${Date.now()}`;
+      setStatus(`Previewing ${name.split('/').pop()}`, 'ok');
+      renderPdf(currentPdfUrl);
+      return true;
+    }
+
+    if (targetProj && currentFile && !isBinary(currentFile)) {
+      const curDoc = window.__lsDocCache.get(`${targetProj}::${currentFile}`);
       if (curDoc) {
         const sc = cm.getScrollInfo();
         curDoc._lsScroll = { left: sc.left, top: sc.top };
@@ -1818,39 +2074,62 @@
       if (!ok) return false;
     }
 
+    const mySeq = ++openFileSeq;
+
     if (isImage(name)) {
+      if (currentProject !== targetProj) return false;
       currentFile = name;
+      isDirty = false;
+      window.setDirtyIndicator?.(false);
       document.querySelectorAll('.file-item').forEach(el => {
         el.classList.toggle('active', el.dataset.name === name);
       });
+      if (!cm.getOption('readOnly')) {
+        cm.setOption('readOnly', true);
+        cm._lsBinaryReadOnly = true;
+      }
       cm.getWrapperElement().style.display = 'none';
       $('imagePreview').style.display = 'flex';
-      $('previewImg').src = `/files/${encodeURIComponent(currentProject)}/${encodePath(name)}?t=${Date.now()}`;
+      $('previewImg').style.display = 'block';
+      $('binaryPreviewCard').style.display = 'none';
+      $('previewImg').src = `/files/${encodeURIComponent(targetProj)}/${encodePath(name)}?t=${Date.now()}`;
+      updateAiContextPills();
       return true;
     }
 
-    if (name.endsWith('.pdf')) {
+    if (isBinary(name)) {
+      if (currentProject !== targetProj) return false;
       currentFile = name;
+      isDirty = false;
+      window.setDirtyIndicator?.(false);
       document.querySelectorAll('.file-item').forEach(el => {
         el.classList.toggle('active', el.dataset.name === name);
       });
-      $('imagePreview').style.display = 'none';
-      cm.getWrapperElement().style.display = 'block';
-      currentPdfUrl = `/files/${encodeURIComponent(currentProject)}/${encodePath(name)}?t=${Date.now()}`;
-      renderPdf(currentPdfUrl);
+      if (!cm.getOption('readOnly')) {
+        cm.setOption('readOnly', true);
+        cm._lsBinaryReadOnly = true;
+      }
+      cm.getWrapperElement().style.display = 'none';
+      $('imagePreview').style.display = 'flex';
+      $('previewImg').style.display = 'none';
+      $('binaryPreviewCard').style.display = 'flex';
+      const base = name.split('/').pop();
+      const ext = (base.includes('.') ? base.split('.').pop() : 'FILE').toUpperCase();
+      $('bpExt').textContent = ext;
+      $('bpName').textContent = name;
+      const dl = $('bpDownloadLink');
+      dl.href = `/files/${encodeURIComponent(targetProj)}/${encodePath(name)}`;
+      dl.download = base;
+      updateAiContextPills();
       return true;
     }
 
-    let res, data;
-    try {
-      res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/file?name=${encodeURIComponent(name)}`);
-      if (!res.ok) {
-        setStatus(`File not found: ${name.split('/').pop()}`, 'err');
-        return false;
-      }
-      data = await res.json();
-    } catch {
-      setStatus(`Failed to open: ${name.split('/').pop()}`, 'err');
+    const { ok, data } = await window.lsFetchJson(
+      `/api/projects/${encodeURIComponent(targetProj)}/file?name=${encodeURIComponent(name)}`
+    );
+    if (mySeq !== openFileSeq || currentProject !== targetProj) return false;
+    if (!ok) {
+      setStatus(data?.error || `File not found: ${name.split('/').pop()}`, 'err');
       return false;
     }
 
@@ -1859,45 +2138,87 @@
       el.classList.toggle('active', el.dataset.name === name);
     });
     $('imagePreview').style.display = 'none';
+    $('binaryPreviewCard').style.display = 'none';
     cm.getWrapperElement().style.display = 'block';
-    const docKey = `${currentProject}::${name}`;
-    const diskText = data.content || '';
+    restoreTextEditorReadOnly();
+
+    const docKey = `${targetProj}::${name}`;
+    const diskText = typeof data.content === 'string' ? data.content : '';
     let doc = window.__lsDocCache.get(docKey);
     if (!doc || doc.getValue() !== diskText) {
       doc = CodeMirror.Doc(diskText, 'stex');
-      window.__lsDocCache.set(docKey, doc);
     }
+    touchDocCache(docKey, doc);
+
     const prevScroll = doc._lsScroll || { left: 0, top: 0 };
     cm.swapDoc(doc);
     if (doc.historySize().undo === 0) cm.clearHistory();
     cm.scrollTo(prevScroll.left, prevScroll.top);
     isDirty = false;
     window.setDirtyIndicator?.(false);
+    updateAiContextPills();
+    window.LSBus?.emit('doc-swapped', { project: targetProj, file: name, doc });
     cm.refresh();
+
+    // Offer local unsaved draft recovery if a newer local backup differs from disk
+    const draft = getLocalDraft(targetProj, name);
+    if (draft && typeof draft.content === 'string' && draft.content !== diskText) {
+      const when = draft.ts ? new Date(draft.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'earlier';
+      let restore = false;
+      if (typeof window.lsConfirm === 'function') {
+        restore = await window.lsConfirm(
+          `Found an unsaved local draft of "${name}" from ${when} that differs from the saved file. Restore the unsaved draft?`,
+          { title: 'Recover Unsaved Draft', okText: 'Restore Draft', cancelText: 'Discard Draft' }
+        );
+      } else {
+        restore = confirm(`Found an unsaved local draft of "${name}" from ${when}. Restore it?`);
+      }
+      if (mySeq !== openFileSeq || currentProject !== targetProj || currentFile !== name) return true;
+      if (restore) {
+        const lastLn = cm.lastLine();
+        const lastCh = (cm.getLine(lastLn) || '').length;
+        cm.operation(() => {
+          cm.replaceRange(draft.content, { line: 0, ch: 0 }, { line: lastLn, ch: lastCh }, '+draft-recover');
+        });
+        isDirty = true;
+        window.setDirtyIndicator?.(true);
+        setStatus('Recovered unsaved draft — press Ctrl+S to save', 'ok');
+      } else {
+        clearLocalDraft(targetProj, name);
+      }
+    }
+
     return true;
   }
 
   async function saveAndCompile() {
     if (!currentProject) return;
+    const compileProj = currentProject;
     const btn = $('compileBtn');
     btn.disabled = true;
     setStatus('Compiling...', 'busy');
     try {
-      await saveCurrentFile();
+      const saved = await saveCurrentFile();
+      if (saved === false) {
+        setStatus('Save failed — compile aborted', 'err');
+        return;
+      }
       const mainFile = $('mainFileSelect').value || 'main.tex';
-      const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/compile`, {
+      const { data } = await window.lsFetchJson(`/api/projects/${encodeURIComponent(compileProj)}/compile`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mainFile })
       });
-      const data = await res.json();
-      lastCompilerLog = data.log || '';
+      if (currentProject !== compileProj) return;
+      lastCompilerLog = data.log || data.error || '';
       $('logBody').textContent = lastCompilerLog;
       if (data.ok && data.pdfUrl) {
         currentPdfUrl = data.pdfUrl;
         setStatus('Compiled', 'ok');
         await renderPdf(data.pdfUrl);
         await loadFiles();
+      } else if (data.needsOnline) {
+        setStatus('Internet needed for packs', 'err');
       } else {
         setStatus('Compile Error', 'err');
         $('logDrawer').classList.add('open');
@@ -1945,7 +2266,7 @@
     }
   }
 
-  const escHtml = (s) => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const escHtml = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   function renderMarkdownProse(prose) {
     if (!prose || !prose.trim()) return '';
@@ -2045,8 +2366,17 @@
   };
   window.replaceWithSnippet = async (idx) => {
     if (!currentFile || isBinary(currentFile)) return (window.lsAlert ? window.lsAlert('Open a .tex file first.') : alert('Open a .tex file first.'));
+    if (cm.isReadOnly?.()) return (window.lsAlert ? window.lsAlert('This file is read-only.') : alert('This file is read-only.'));
     if (!(await (window.lsConfirm ? window.lsConfirm(`Replace all of "${currentFile}" with this snippet?`, { title: 'Replace File Content?', okText: 'Replace' }) : confirm(`Replace all of ${currentFile} with this snippet?`)))) return;
-    cm.setValue(aiCodeSnippets[idx]);
+    if (typeof window.createLaTeXSnapshot === 'function') {
+      try { await window.createLaTeXSnapshot(`Before AI Replace (${currentFile})`, 'ai', true); } catch {}
+    }
+    const nextCode = String(aiCodeSnippets[idx] ?? '');
+    const lastLn = cm.lastLine();
+    const lastCh = (cm.getLine(lastLn) || '').length;
+    cm.operation(() => {
+      cm.replaceRange(nextCode, { line: 0, ch: 0 }, { line: lastLn, ch: lastCh }, '+ai-replace');
+    });
     await saveAndCompile();
   };
 
@@ -2274,12 +2604,14 @@
         return;
       }
     }
+    const prevProj = currentProject;
     currentProject = nextProj;
     currentFile = null;
     currentPdfUrl = null;
     currentPdfDoc = null;
     $('pdfContainer').innerHTML = '<div class="empty-state">Press <b>Compile</b> to preview your PDF.</div>';
     $('pageCount').textContent = 'No PDF';
+    await window.LSBus?.emit('project-switched', { project: nextProj, prevProject: prevProj });
     await loadFiles();
   };
 
@@ -2288,13 +2620,15 @@
   $('createProjBtn').onclick = async () => {
     const name = $('projNameInput').value.trim();
     if (!name) return;
-    const res = await fetch('/api/projects', {
+    const { ok, data } = await window.lsFetchJson('/api/projects', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, template: $('projTemplateSelect').value })
     });
-    const data = await res.json();
-    if (data.error) return alert(data.error);
+    if (!ok) {
+      const msg = data?.error || 'Could not create project';
+      return (window.lsAlert ? window.lsAlert(msg, { title: 'Create Project Failed' }) : alert(msg));
+    }
     $('newProjModal').classList.remove('open');
     currentFile = null;
     await loadProjects(data.name);
@@ -2302,40 +2636,90 @@
 
   // Files & Zip Import/Export
   $('newFileBtn').onclick = async () => {
-    const name = await (window.lsPrompt ? window.lsPrompt('New file name (supports folders, e.g. sections/intro.tex or refs.bib):') : prompt('New file name (supports folders, e.g. sections/intro.tex or refs.bib):'));
+    if (!currentProject) return;
+    const raw = await (window.lsPrompt ? window.lsPrompt('New file name (supports folders, e.g. sections/intro.tex or refs.bib):') : prompt('New file name (supports folders, e.g. sections/intro.tex or refs.bib):'));
+    const name = String(raw || '').trim();
     if (!name) return;
-    await fetch(`/api/projects/${encodeURIComponent(currentProject)}/file`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, content: '' })
-    });
+    const { res, ok, data } = await window.lsFetchJson(
+      `/api/projects/${encodeURIComponent(currentProject)}/file?exclusive=1`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, content: '' })
+      }
+    );
+    if (res && res.status === 409) {
+      const openExisting = window.lsConfirm
+        ? await window.lsConfirm(`"${name}" already exists in this project. Open the existing file instead?`, { title: 'File Already Exists', okText: 'Open Existing' })
+        : confirm(`"${name}" already exists. Open the existing file instead?`);
+      if (openExisting) await openFile(name);
+      return;
+    }
+    if (!ok) {
+      const msg = data?.error || 'Could not create file';
+      setStatus(msg, 'err');
+      return (window.lsAlert ? window.lsAlert(msg, { title: 'Create File Failed' }) : alert(msg));
+    }
     await loadFiles();
     await openFile(name);
   };
 
   $('uploadBtn').onclick = () => $('uploadInput').click();
   $('uploadInput').onchange = async (e) => {
-    if (!e.target.files.length) return;
-    const fd = new FormData();
-    for (const f of e.target.files) fd.append('files', f);
-    setStatus('Uploading...', 'busy');
-    await fetch(`/api/projects/${encodeURIComponent(currentProject)}/upload`, { method: 'POST', body: fd });
+    if (!e.target.files.length || !currentProject) return;
+    const files = [...e.target.files];
     e.target.value = '';
-    setStatus('Uploaded', 'ok');
+    // If a single .zip is dropped into Upload, offer the friendly Smart ZIP Scanner
+    if (files.length === 1 && /\.zip$/i.test(files[0].name) && typeof window.lsOpenSmartZipImport === 'function') {
+      const useScanner = window.lsConfirm
+        ? await window.lsConfirm(
+            `"${files[0].name}" is a .zip archive. Open the Smart ZIP Importer to inspect and import its project(s), or cancel to upload the raw .zip file as-is?`,
+            { title: 'ZIP Archive Detected', okText: 'Open Smart Importer', cancelText: 'Upload Raw .zip' }
+          )
+        : false;
+      if (useScanner) {
+        window.lsOpenSmartZipImport(files[0], { intoProject: currentProject });
+        return;
+      }
+    }
+    const fd = new FormData();
+    for (const f of files) fd.append('files', f);
+    setStatus('Uploading...', 'busy');
+    const { ok, data } = await window.lsFetchJson(
+      `/api/projects/${encodeURIComponent(currentProject)}/upload`,
+      { method: 'POST', body: fd }
+    );
+    if (!ok) {
+      const msg = data?.error || 'Upload failed';
+      setStatus('Upload failed', 'err');
+      return (window.lsAlert ? window.lsAlert(msg, { title: 'Upload Failed' }) : alert(msg));
+    }
+    setStatus(`Uploaded ${files.length} file${files.length === 1 ? '' : 's'}`, 'ok');
     await loadFiles();
   };
 
   $('importZipBtn').onclick = () => $('zipInput').click();
   $('zipInput').onchange = async (e) => {
     const file = e.target.files[0];
+    e.target.value = '';
     if (!file) return;
+    if (typeof window.lsOpenSmartZipImport === 'function') {
+      window.lsOpenSmartZipImport(file, { intoProject: currentProject });
+      return;
+    }
+    if (!currentProject) return;
     const fd = new FormData();
     fd.append('zip', file);
     setStatus('Extracting...', 'busy');
-    const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/import-zip`, { method: 'POST', body: fd });
-    const data = await res.json();
-    e.target.value = '';
-    if (data.error) return alert(data.error);
+    const { ok, data } = await window.lsFetchJson(
+      `/api/projects/${encodeURIComponent(currentProject)}/import-zip`,
+      { method: 'POST', body: fd }
+    );
+    if (!ok) {
+      const msg = data?.error || 'Could not import .zip archive';
+      setStatus('ZIP import failed', 'err');
+      return (window.lsAlert ? window.lsAlert(msg, { title: 'ZIP Import Failed' }) : alert(msg));
+    }
     setStatus(`Imported ${data.count} files`, 'ok');
     await loadFiles();
   };
@@ -2422,6 +2806,7 @@
 <script src="/pack28-power-suite.js"></script>
   <script src="/pack29-updater.js"></script>
   <script src="/pack30-help-guides.js"></script>
+  <script src="/pack31-net-offline.js"></script>
   <script>if (window.LSBus && typeof window.LSBus.signalReady === 'function') window.LSBus.signalReady();</script>
 </body>
 </html>

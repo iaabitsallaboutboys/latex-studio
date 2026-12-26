@@ -1981,7 +1981,10 @@ function loadSharesFromDisk() {
   } catch {}
 }
 function saveSharesToDisk() {
-  try { fs.writeFileSync(SHARES_FILE, JSON.stringify([...shares.values()], null, 2), 'utf8'); } catch {}
+  try {
+    const { atomicWriteFileSync } = require('./lib/fs-safe');
+    atomicWriteFileSync(SHARES_FILE, JSON.stringify([...shares.values()], null, 2), 'utf8');
+  } catch {}
 }
 loadSharesFromDisk();
 
@@ -2123,7 +2126,10 @@ function createLanMiddleware() {
     }
     req.activeShare = share;
 
-    if (/^\/api\/(?:shares|network|workspace|templates|gemini\/settings|config|ai)(?:\/|$)/.test(req.path)) {
+    if (/^\/api\/(?:shares|network|workspace|templates|gemini\/settings|config|ai|import|bulk-import|studio|git|book-merger|bib\/doi|home\/enrich|net-status)(?:\/|$)/.test(req.path)) {
+      return res.status(403).json({ error: 'Host-only endpoint.' });
+    }
+    if (req.path.startsWith('/api/snippets') && req.method !== 'GET') {
       return res.status(403).json({ error: 'Host-only endpoint.' });
     }
     if (req.path === '/api/share/me' || req.path === '/api/docx/status' || (req.path === '/api/snippets' && req.method === 'GET')) {
@@ -2165,10 +2171,13 @@ function createLanMiddleware() {
       if (share.scope !== 'project') {
         if (subPath === '/files' && req.method === 'GET') return res.json([...share.files]);
         if (subPath === '/tree' && req.method === 'GET') return res.json({ files: [...share.files], dirs: [] });
-        if ((subPath === '/file' || subPath === '/file-meta' || subPath === '/collab-history' || subPath === '/download') && !isFileAllowedByShare(share, req.query.name || req.query.file)) {
+        if ((subPath === '/file' || subPath === '/file-meta' || subPath === '/collab-history' || subPath === '/download') && req.method === 'GET' && !isFileAllowedByShare(share, req.query.name || req.query.file)) {
           return res.status(403).json({ error: 'This file is not included in the shared link.' });
         }
-        if (/^\/(?:mkdir|rename|rmdir|duplicate-file|upload|zip|export-zip|history|duplicate|clean|root-tex|compile\/cancel)/.test(subPath)) {
+        if ((subPath === '/file' || subPath === '/file-meta') && req.method !== 'GET' && (req.query.name || req.query.file) && !isFileAllowedByShare(share, req.query.name || req.query.file)) {
+          return res.status(403).json({ error: 'This file is not included in the shared link.' });
+        }
+        if (/^\/(?:mkdir|rename|rmdir|duplicate-file|upload|zip|import-zip|export-zip|history|duplicate|clean|root-tex|compile\/cancel)/.test(subPath)) {
           return res.status(403).json({ error: 'Action restricted in single-file share mode.' });
         }
       }
@@ -2211,9 +2220,10 @@ function loadCollabStore(project, relFile) {
 
 function saveCollabStore(store) {
   try {
+    const { atomicWriteFileSync } = require('./lib/fs-safe');
     if (store.revisions.length > 120) store.revisions = [store.revisions[0], ...store.revisions.slice(-119)];
     if (store.chat.length > 120) store.chat = store.chat.slice(-120);
-    fs.writeFileSync(histFilePath(store.project, store.file), JSON.stringify(store), 'utf8');
+    atomicWriteFileSync(histFilePath(store.project, store.file), JSON.stringify(store), 'utf8');
   } catch {}
 }
 
@@ -2289,8 +2299,8 @@ function attachPack14Ws(httpServer, { PROJECTS_DIR, safeName, resolveInProject }
     if (!room || !room.fullPath) return;
     clearTimeout(room.saveTimer); room.saveTimer = null;
     try {
-      fs.mkdirSync(path.dirname(room.fullPath), { recursive: true });
-      fs.writeFileSync(room.fullPath, room.text, 'utf8');
+      const { atomicWriteFileSync } = require('./lib/fs-safe');
+      atomicWriteFileSync(room.fullPath, room.text, 'utf8');
       room.lastDiskMtime = fs.statSync(room.fullPath).mtimeMs;
     } catch {}
   }
@@ -2307,6 +2317,27 @@ function attachPack14Ws(httpServer, { PROJECTS_DIR, safeName, resolveInProject }
     const payload = JSON.stringify({ type: 'presence', peers });
     for (const sock of room.clients.keys()) if (sock.readyState === 1) sock.send(payload);
   }
+
+  // Called by server.js / pack4-history whenever a file is saved or restored via REST
+  // Prevents stale in-memory collab room text from overwriting newer disk saves on disconnect!
+  attachPack14Ws.syncFromDisk = (project, relFile, newText) => {
+    const cleanRel = String(relFile || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    const key = `${project}::${cleanRel}`;
+    const room = collabRooms.get(key);
+    if (!room || typeof newText !== 'string') return;
+    clearTimeout(room.saveTimer);
+    room.saveTimer = null;
+    if (room.text === newText) {
+      try { room.lastDiskMtime = fs.statSync(room.fullPath).mtimeMs; } catch {}
+      return;
+    }
+    flushPendingRevision(room);
+    room.text = newText;
+    room.rev++;
+    try { room.lastDiskMtime = fs.statSync(room.fullPath).mtimeMs; } catch {}
+    const syncPayload = JSON.stringify({ type: 'sync', rev: room.rev, text: room.text });
+    for (const sock of room.clients.keys()) if (sock.readyState === 1) sock.send(syncPayload);
+  };
 
   function leaveCurrentRoom(ws) {
     const room = ws._room;

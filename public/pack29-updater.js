@@ -385,8 +385,16 @@
     let tapScroll = null;
     let moved = false;
     let startX = 0, startY = 0;
+    let tapResetTimer = null;
+
+    const cancelTapGuard = () => {
+      moved = true;
+      tapScroll = null;
+      clearTimeout(tapResetTimer);
+    };
 
     scroller.addEventListener('pointerdown', (e) => {
+      clearTimeout(tapResetTimer);
       moved = false;
       startX = e.clientX;
       startY = e.clientY;
@@ -395,21 +403,24 @@
 
     scroller.addEventListener('pointermove', (e) => {
       if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
-        moved = true;
-        tapScroll = null;
+        cancelTapGuard();
       }
     }, { passive: true });
+
+    scroller.addEventListener('pointercancel', cancelTapGuard, { passive: true });
+    scroller.addEventListener('wheel', cancelTapGuard, { passive: true });
 
     const restoreIfJumped = () => {
       if (moved || !tapScroll) return;
       const target = tapScroll;
       requestAnimationFrame(() => {
-        if (Math.abs(scroller.scrollTop - target.top) > 18) {
+        if (!moved && Math.abs(scroller.scrollTop - target.top) > 18) {
           scroller.scrollTop = target.top;
           scroller.scrollLeft = target.left;
         }
       });
-      setTimeout(() => { tapScroll = null; }, 160);
+      clearTimeout(tapResetTimer);
+      tapResetTimer = setTimeout(() => { tapScroll = null; }, 160);
     };
 
     scroller.addEventListener('pointerup', restoreIfJumped, { passive: true });
@@ -896,9 +907,10 @@
     try {
       const fd = new FormData();
       fd.append('bundle', file);
-      const r = await fetch('/api/studio/apply-update-zip', { method: 'POST', body: fd });
-      const d = await r.json();
-      if (!r.ok || !d.ok) throw new Error(d.error || 'Update failed');
+      const { ok, data: d } = typeof window.lsFetchJson === 'function'
+        ? await window.lsFetchJson('/api/studio/apply-update-zip', { method: 'POST', body: fd })
+        : await fetch('/api/studio/apply-update-zip', { method: 'POST', body: fd }).then(async r => ({ ok: r.ok, data: await r.json() }));
+      if (!ok || !d?.ok) throw new Error(d?.error || 'Update failed');
       finishRestartFlow(`Update applied (${d.updatedCount} files)! Restarting...`);
     } catch (err) {
       resultBox.innerHTML = `<span style="color:var(--danger);">${esc(err.message)}</span>`;

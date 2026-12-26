@@ -20,7 +20,7 @@
   const setProjectTabs = (proj, list) => {
     if (!proj) return;
     const map = loadAllTabs();
-    map[proj] = list.slice(0, 10);
+    map[proj] = list.length > 10 ? list.slice(-10) : list;
     saveAllTabs(map);
   };
 
@@ -381,8 +381,9 @@
             const ok = await window.confirmUnsavedChanges('closing this tab');
             if (!ok) return;
           }
-          const idx = tabs.indexOf(name);
-          const nextTabs = tabs.filter(t => t !== name);
+          const curTabs = getProjectTabs(currentProject);
+          const idx = curTabs.indexOf(name);
+          const nextTabs = curTabs.filter(t => t !== name);
           setProjectTabs(currentProject, nextTabs);
           if (name === currentFile && nextTabs.length) {
             const fallback = nextTabs[Math.max(0, idx - 1)] || nextTabs[0];
@@ -527,13 +528,10 @@
   if (window.LSBus) {
     window.LSBus.on('file-opened', ({ file }) => registerOpenTab(file), 30);
     window.LSBus.on('files-loaded', () => renderTabs(), 30);
+    window.LSBus.on('file-saved', () => updateActiveTabDirty(), 30);
   }
 
   cm.on('change', updateActiveTabDirty);
-  const saveBtn = document.getElementById('edSaveBtn');
-  if (saveBtn) saveBtn.addEventListener('click', () => setTimeout(updateActiveTabDirty, 220));
-  const compileBtn = document.getElementById('compileBtn');
-  if (compileBtn) compileBtn.addEventListener('click', () => setTimeout(updateActiveTabDirty, 450));
 
   // Add Toggles to General Settings (Appearance -> Open File Tabs, Editor -> Scroll Past End)
   const appPane = document.querySelector('#genSettingsModal .gset-pane[data-pane="appearance"]');

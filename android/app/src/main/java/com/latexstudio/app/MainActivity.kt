@@ -204,7 +204,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
-        serverManager.scheduleIdleShutdown()
+        // Keep the local Node engine alive while the user is browsing the Android file picker
+        if (filePathCallback == null) {
+            serverManager.scheduleIdleShutdown()
+        }
     }
 
     override fun onDestroy() {
@@ -405,27 +408,35 @@ class MainActivity : AppCompatActivity() {
 
     private fun downloadUrlToPublicDownloads(urlStr: String, contentDisposition: String?, mimeType: String?) {
         Thread {
+            var conn: HttpURLConnection? = null
             try {
-                val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 15_000
-                    readTimeout = 60_000
+                    readTimeout = 180_000
+                }
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    throw IllegalStateException("HTTP $code")
                 }
                 val cd = conn.getHeaderField("Content-Disposition") ?: contentDisposition
                 val mime = conn.contentType?.substringBefore(';') ?: mimeType ?: "application/octet-stream"
                 val fileName = URLUtil.guessFileName(urlStr, cd, mime)
-                val bytes = conn.inputStream.use { it.readBytes() }
-                conn.disconnect()
-                saveBytesToDownloads(fileName, mime, bytes)
+                conn.inputStream.use { inp ->
+                    saveStreamToDownloads(fileName, mime, inp)
+                }
             } catch (e: Exception) {
                 runOnUiThread {
                     Toast.makeText(this, "Download failed: ${e.message}", Toast.LENGTH_LONG).show()
                 }
+            } finally {
+                try { conn?.disconnect() } catch (_: Exception) {}
             }
         }.start()
     }
 
-    private fun saveBytesToDownloads(fileName: String, mimeType: String, bytes: ByteArray) {
+    private fun saveStreamToDownloads(fileName: String, mimeType: String, input: java.io.InputStream) {
         val cleanName = fileName.replace(Regex("[\\\\/:*?\"<>|]+"), "_").ifBlank { "latex_export.pdf" }
+        val buf = ByteArray(32 * 1024)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, cleanName)
@@ -434,16 +445,38 @@ class MainActivity : AppCompatActivity() {
             }
             val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 ?: throw IllegalStateException("Could not create file in Downloads")
-            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+            try {
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    var n: Int
+                    while (input.read(buf).also { n = it } != -1) {
+                        out.write(buf, 0, n)
+                    }
+                    out.flush()
+                } ?: throw IllegalStateException("Could not open Downloads stream")
+            } catch (e: Exception) {
+                try { contentResolver.delete(uri, null, null) } catch (_: Exception) {}
+                throw e
+            }
         } else {
             @Suppress("DEPRECATION")
             val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
             dir.mkdirs()
-            FileOutputStream(File(dir, cleanName)).use { it.write(bytes) }
+            val outFile = File(dir, cleanName)
+            FileOutputStream(outFile).use { out ->
+                var n: Int
+                while (input.read(buf).also { n = it } != -1) {
+                    out.write(buf, 0, n)
+                }
+                out.flush()
+            }
         }
         runOnUiThread {
             Toast.makeText(this, "Saved to Downloads: $cleanName", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun saveBytesToDownloads(fileName: String, mimeType: String, bytes: ByteArray) {
+        saveStreamToDownloads(fileName, mimeType, bytes.inputStream())
     }
 
     inner class AndroidDownloadBridge {

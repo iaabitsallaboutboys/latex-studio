@@ -388,8 +388,13 @@
   let markedHandles = [];
 
   function clearDiagMarks() {
+    const curDoc = cm.getDoc();
     cm.operation(() => {
-      markedHandles.forEach(({ h, cls }) => cm.removeLineClass(h, 'background', cls));
+      markedHandles.forEach(({ doc, h, cls }) => {
+        if (!doc || doc === curDoc) {
+          try { cm.removeLineClass(h, 'background', cls); } catch {}
+        }
+      });
       markedHandles = [];
     });
     diagToast.classList.remove('show');
@@ -413,6 +418,7 @@
 
     if (!currentFile || isBinary(currentFile)) return;
     const normCur = currentFile.replace(/^\.\//, '');
+    const curDoc = cm.getDoc();
     cm.operation(() => {
       for (const d of currentDiagnostics) {
         if (d.file !== normCur && !normCur.endsWith('/' + d.file)) continue;
@@ -421,11 +427,22 @@
         if (h) {
           const cls = d.severity === 'error' ? 'cm-diag-err-line' : 'cm-diag-warn-line';
           cm.addLineClass(h, 'background', cls);
-          markedHandles.push({ h, cls });
+          markedHandles.push({ doc: curDoc, h, cls });
         }
       }
     });
   }
+
+  cm.on('swapDoc', () => {
+    markedHandles = [];
+    if (currentDiagnostics.length) applyDiagnosticsToEditor();
+  });
+  window.LSBus?.on('project-switched', () => {
+    currentDiagnostics = [];
+    diagCycleIdx = 0;
+    clearDiagMarks();
+    diagBadge.className = 'diag-badge';
+  }, 15);
 
   const pathIsTurbo = (f) => /(?:^|\/)_turbo_/i.test(String(f || ''));
 
@@ -878,6 +895,7 @@
       if (isAuto) queuedAuto = true;
       return;
     }
+    const compileProj = currentProject;
     compilingNow = true;
     compileBtn.disabled = true;
     cancelCompileBtn.disabled = false;
@@ -888,14 +906,20 @@
     const baseLabel = isAuto ? 'Auto-compiling' : 'Compiling';
     const updateElapsed = () => {
       const secs = Math.max(0, Math.floor((Date.now() - compileStartMs) / 1000));
-      const phase = window.__lsCompilePhase || `${baseLabel}…`; setStatus(secs > 0 ? `${phase} · ${secs}s` : phase, 'busy');
+      const phase = window.__lsCompilePhase || `${baseLabel}…`;
+      setStatus(secs > 0 ? `${phase} · ${secs}s` : phase, 'busy');
     };
     updateElapsed();
     clearInterval(compileTickTimer);
     compileTickTimer = setInterval(updateElapsed, 1000);
 
     try {
-      await saveCurrentFile();
+      const saved = await saveCurrentFile();
+      if (saved === false) {
+        setStatus('Save failed — compile aborted', 'err');
+        return;
+      }
+      if (currentProject !== compileProj) return;
       const mainFile = document.getElementById('mainFileSelect').value || 'main.tex';
       const fetchOpts = {
         method: 'POST',
@@ -904,9 +928,19 @@
       };
       if (activeCompileAbort) fetchOpts.signal = activeCompileAbort.signal;
 
-      const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/compile`, fetchOpts);
-      const data = await res.json();
-      lastCompilerLog = data.log || '';
+      const res = await fetch(`/api/projects/${encodeURIComponent(compileProj)}/compile`, fetchOpts);
+      const rawText = await res.text().catch(() => '');
+      let data = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        const cleaned = rawText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220);
+        data = { ok: false, log: cleaned || `Server returned HTTP ${res.status}`, error: cleaned || `Server returned HTTP ${res.status}` };
+      }
+
+      if (currentProject !== compileProj) return;
+
+      lastCompilerLog = data.log || data.error || '';
       currentDiagnostics = Array.isArray(data.diagnostics) ? data.diagnostics : [];
       diagCycleIdx = 0;
 
@@ -923,11 +957,14 @@
         const errCnt = currentDiagnostics.filter(d => d.severity === 'error').length;
         setStatus(errCnt ? `Compiled (${errCnt} err)` : (isAuto ? 'Auto-compiled' : 'Compiled'), errCnt ? 'err' : 'ok');
         await renderPdf(data.pdfUrl);
-        if (!isAuto) {
+        if (!isAuto && currentProject === compileProj) {
           const pdfBase = data.pdfName || '';
           const hasPdfNode = pdfBase && [...document.querySelectorAll('#fileList .file-item')].some(el => (el.dataset.name || '').endsWith(pdfBase));
           if (!hasPdfNode) await loadFiles();
         }
+      } else if (data.needsOnline) {
+        setStatus('Internet needed for packs', 'err');
+        // Pack 31 displays the dedicated Online Needed modal (with a "View Log" button)
       } else {
         setStatus('Compile Error', 'err');
         if (!isAuto) document.getElementById('logDrawer').classList.add('open');

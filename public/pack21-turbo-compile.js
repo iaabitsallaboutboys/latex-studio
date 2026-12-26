@@ -308,6 +308,7 @@
     window.LSBus.on('after-compile', ({ data }) => {
       if (data && data.turbo) {
         lastTurbo = data.turbo;
+        if (!data.ok || data.cancelled || data.needsOnline) return;
         const extra = data.turbo.downloadedPkgs > 0
           ? `+${data.turbo.downloadedPkgs} pkgs`
           : (data.turbo.passes ? `${data.turbo.passes}p` : data.turbo.modeLabel);
@@ -316,7 +317,11 @@
           : `⚡ ${fmtTime(data.turbo.durationMs)} · ${data.turbo.modeLabel}`;
         setTimeout(() => {
           const stTxt = document.getElementById('statusText');
-          if (stTxt && !/error|fail/i.test(stTxt.textContent || '')) { stTxt.textContent = badge; const sp = document.getElementById('statusPill'); if (sp) sp.title = `${badge} (${extra}) — tap for Turbo stats`; }
+          if (stTxt && !/error|fail|offline|internet|cancel/i.test(stTxt.textContent || '')) {
+            stTxt.textContent = badge;
+            const sp = document.getElementById('statusPill');
+            if (sp) sp.title = `${badge} (${extra}) — tap for Turbo stats`;
+          }
         }, 90);
       }
     }, 30);

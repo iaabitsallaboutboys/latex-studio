@@ -41,9 +41,13 @@ function parseBibEntries(content, fileName) {
 }
 
 module.exports = function registerPack3Routes(app, { PROJECTS_DIR, safeName, resolveInProject, listFilesRecursive }) {
+  const { atomicWriteFileSync } = require('./lib/fs-safe');
+
   // Parse all .bib files in project
   app.get('/api/projects/:project/bib', (req, res) => {
-    const dir = path.join(PROJECTS_DIR, safeName(req.params.project));
+    const project = safeName(req.params.project);
+    if (!project) return res.status(400).json({ error: 'Invalid project name' });
+    const dir = path.join(PROJECTS_DIR, project);
     if (!fs.existsSync(dir)) return res.status(404).json({ error: 'Project not found' });
     const files = listFilesRecursive(dir).filter(f => f.toLowerCase().endsWith('.bib'));
     const entries = [];
@@ -59,22 +63,24 @@ module.exports = function registerPack3Routes(app, { PROJECTS_DIR, safeName, res
   // Append a BibTeX entry to a .bib file (creates references.bib if needed)
   app.post('/api/projects/:project/bib/append', (req, res) => {
     const project = safeName(req.params.project);
-    const targetFile = String(req.body.file || 'references.bib').replace(/\\/g, '/').replace(/^\/+/, '');
-    const entry = String(req.body.entry || '').trim();
+    if (!project) return res.status(400).json({ error: 'Invalid project name' });
+    const body = req.body || {};
+    const targetFile = String(body.file || 'references.bib').replace(/\\/g, '/').replace(/^\/+/, '');
+    const entry = String(body.entry || '').trim();
     if (!entry) return res.status(400).json({ error: 'BibTeX entry is empty.' });
     const full = resolveInProject(project, targetFile);
     if (!full) return res.status(400).json({ error: 'Invalid .bib file path.' });
 
-    fs.mkdirSync(path.dirname(full), { recursive: true });
     const existing = fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : '';
     const sep = existing.trim().length ? '\n\n' : '';
-    fs.writeFileSync(full, existing.trimEnd() + sep + entry + '\n', 'utf8');
+    atomicWriteFileSync(full, existing.trimEnd() + sep + entry + '\n', 'utf8');
     res.json({ ok: true, file: targetFile });
   });
 
   // Fetch official BibTeX from a DOI (requires internet)
   app.post('/api/bib/doi', async (req, res) => {
-    const raw = String(req.body.doi || '').trim()
+    const body = req.body || {};
+    const raw = String(body.doi || '').trim()
       .replace(/^https?:\/\/(dx\.)?doi\.org\//i, '')
       .replace(/^doi:\s*/i, '');
     if (!raw || !raw.includes('/')) return res.status(400).json({ error: 'Enter a valid DOI (e.g. 10.1007/s00208-012-0816-2).' });
@@ -93,7 +99,9 @@ module.exports = function registerPack3Routes(app, { PROJECTS_DIR, safeName, res
 
   // Multi-file search across all text files in the project
   app.get('/api/projects/:project/search', (req, res) => {
-    const dir = path.join(PROJECTS_DIR, safeName(req.params.project));
+    const project = safeName(req.params.project);
+    if (!project) return res.status(400).json({ error: 'Invalid project name' });
+    const dir = path.join(PROJECTS_DIR, project);
     if (!fs.existsSync(dir)) return res.status(404).json({ error: 'Project not found' });
     const rawQ = String(req.query.q || '');
     const cs = req.query.cs === '1';

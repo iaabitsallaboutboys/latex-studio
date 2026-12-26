@@ -534,12 +534,44 @@
       renderDetectedList();
     }
 
+    const isAndroidApk = Boolean(window.AndroidBridge);
+    if (isAndroidApk) {
+      const note = document.createElement('div');
+      note.style.cssText = 'font-size:11.5px;color:var(--muted);padding:7px 10px;border-radius:9px;background:var(--accent-soft);border:1px solid rgba(99,102,241,0.28);';
+      note.innerHTML = '<b>Tip on Android:</b> Importing a <code>.zip</code> archive via the <b>Import .zip / Backup</b> tab is the fastest &amp; most reliable way to import multiple projects on tablets.';
+      pane.insertBefore(note, pane.firstChild);
+    }
+
+    const safeJson = async (url, opts) => {
+      if (typeof window.lsFetchJson === 'function') return window.lsFetchJson(url, opts);
+      const res = await fetch(url, opts);
+      const raw = await res.text();
+      let data = {};
+      try { data = raw ? JSON.parse(raw) : {}; } catch {
+        return { res, ok: false, data: { ok: false, error: `Server returned HTTP ${res.status}` } };
+      }
+      return { res, ok: res.ok && !data.error, data };
+    };
+
+    if (window.LSBus) {
+      window.LSBus.on('create-studio-opened', () => {
+        if (isImporting) return;
+        rawBrowserItems = [];
+        detectedProjects = [];
+        skippedJunkCount = 0;
+        progBox.classList.remove('show');
+        progFill.style.width = '0%';
+        renderDetectedList();
+      });
+    }
+
     // Tab switching coordination
     tabBtn.onclick = () => {
       allTabs().forEach(t => t.classList.toggle('active', t === tabBtn));
       allPanes().forEach(p => p.classList.toggle('active', p === pane));
       const msg = document.getElementById('csStatusMsg');
       if (msg) msg.textContent = '';
+      submitBtn.disabled = false;
       updateSubmitLabel();
     };
     modal.querySelectorAll('.cstudio-tab:not(#bulkFolderTabBtn)').forEach(t => {
@@ -588,9 +620,8 @@
         const chipsBox = document.getElementById('biQuickFolders');
         chipsBox.innerHTML = '<span style="font-size:11px;color:var(--muted);">Checking tablet Downloads...</span>';
         try {
-          const r = await fetch('/api/bulk-import/local-roots');
-          const d = r.ok ? await r.json() : { quickFolders: [] };
-          if (d.quickFolders && d.quickFolders.length) {
+          const { ok, data: d } = await safeJson('/api/bulk-import/local-roots');
+          if (ok && d.quickFolders && d.quickFolders.length) {
             chipsBox.innerHTML = '';
             d.quickFolders.forEach(f => {
               const c = document.createElement('button');
@@ -620,12 +651,11 @@
       msg.style.color = 'var(--muted)';
       msg.textContent = 'Scanning folder on tablet storage...';
       try {
-        const res = await fetch('/api/bulk-import/scan-local', {
+        const { ok, data } = await safeJson('/api/bulk-import/scan-local', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ folderPath, skipJunk: skipJunkChk.checked })
         });
-        const data = await res.json();
-        if (!res.ok || data.error) throw new Error(data.error || 'Scan failed');
+        if (!ok) throw new Error(data.error || 'Scan failed');
         importMode = 'local';
         skippedJunkCount = 0;
         detectedProjects = (data.projects || []).map((p, idx) => ({ ...p, id: 'lp_' + idx, mode: 'local', checked: true }));
@@ -671,7 +701,7 @@
         if (importMode === 'local') {
           progTxt.textContent = `Copying ${selected.length} project(s) directly on tablet storage...`;
           progFill.style.width = '45%';
-          const res = await fetch('/api/bulk-import/copy-local', {
+          const { ok, data } = await safeJson('/api/bulk-import/copy-local', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               projects: selected.map(p => ({ name: p.name, sourceDir: p.sourceDir })),
@@ -679,21 +709,22 @@
               skipJunk: skipJunkChk.checked
             })
           });
-          const data = await res.json();
-          if (!res.ok || data.error) throw new Error(data.error || 'Local copy failed');
+          if (!ok) throw new Error(data.error || 'Local copy failed');
           importedNames = data.imported || [];
           skippedCount = (data.skipped || []).length;
           progFill.style.width = '100%';
           progTxt.textContent = `Done! Copied ${importedNames.length} project(s) (${data.totalFiles} files).`;
         } else {
-          // 1. Prepare target names once per project
+          // 1. Prepare target names once per project using unique IDs so duplicate folder names never collide
           progTxt.textContent = `Preparing ${selected.length} project(s)...`;
-          const prepRes = await fetch('/api/bulk-import/prepare', {
+          const { ok: prepOk, data: prepData } = await safeJson('/api/bulk-import/prepare', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ projectNames: selected.map(p => p.name), collisionMode })
+            body: JSON.stringify({
+              items: selected.map(p => ({ id: p.id, name: p.name })),
+              collisionMode
+            })
           });
-          const prepData = await prepRes.json();
-          if (!prepRes.ok || prepData.error) throw new Error(prepData.error || 'Could not prepare import');
+          if (!prepOk) throw new Error(prepData.error || 'Could not prepare import');
 
           const totalFilesAll = Math.max(1, selected.reduce((a, p) => a + p.files.length, 0));
           let doneFiles = 0;
@@ -703,7 +734,7 @@
           for (let pIdx = 0; pIdx < selected.length; pIdx++) {
             if (cancelRequested) break;
             const proj = selected[pIdx];
-            const entry = prepData.plan?.[proj.name];
+            const entry = prepData.plan?.[proj.id] || prepData.plan?.[proj.name];
             if (!entry || entry.action === 'skip') {
               skippedCount++;
               doneFiles += proj.files.length;
@@ -736,9 +767,8 @@
               fd.append('relPaths', JSON.stringify(batch.map(x => x.rel)));
               batch.forEach(x => fd.append('files', x.file, x.file.name));
 
-              const upRes = await fetch('/api/bulk-import/upload-chunk', { method: 'POST', body: fd });
-              const upData = await upRes.json().catch(() => ({}));
-              if (!upRes.ok || upData.error) throw new Error(upData.error || `Failed uploading ${proj.name}`);
+              const { ok: upOk, data: upData } = await safeJson('/api/bulk-import/upload-chunk', { method: 'POST', body: fd });
+              if (!upOk) throw new Error(upData.error || `Failed uploading ${proj.name}`);
 
               doneFiles += batch.length;
               progFill.style.width = Math.min(100, Math.round((doneFiles / totalFilesAll) * 100)) + '%';

@@ -453,24 +453,34 @@
     }
 
     document.getElementById('slAutoFixBtn').onclick = async () => {
-      if (typeof cm === 'undefined' || !currentFile || (typeof isBinary === 'function' && isBinary(currentFile))) return;
+      if (typeof cm === 'undefined' || !currentFile || (typeof isBinary === 'function' && isBinary(currentFile)) || cm.isReadOnly?.()) return;
       const ok = typeof window.lsConfirm === 'function'
         ? await window.lsConfirm('Convert $$...$$ display math to \\[...\\] and insert ~ before \\ref{} in the current file?', { title: 'Clean LaTeX Style', okText: 'Apply Style Clean' })
         : true;
       if (!ok) return;
-      let val = cm.getValue();
+      const orig = cm.getValue();
+      let val = orig;
       // Convert $$...$$ pairs to \[...\]
       let open = true;
       val = val.replace(/\$\$/g, () => { const rep = open ? '\\[' : '\\]'; open = !open; return rep; });
       // Add non-breaking space before \ref when preceded by a single space
       val = val.replace(/([^\s~]) \\((?:eq|auto|page|c|C)?ref\{)/g, '$1~\\$2');
+      if (val === orig) {
+        pop.classList.remove('open');
+        if (typeof setStatus === 'function') setStatus('Style already clean', 'ok');
+        return;
+      }
       const cur = cm.getCursor(), sc = cm.getScrollInfo();
-      cm.setValue(val);
-      cm.setCursor(cur);
-      cm.scrollTo(sc.left, sc.top);
+      const lastLn = cm.lastLine();
+      const lastCh = (cm.getLine(lastLn) || '').length;
+      cm.operation(() => {
+        cm.replaceRange(val, { line: 0, ch: 0 }, { line: lastLn, ch: lastCh }, '+smartlint');
+        cm.setCursor(cur);
+        cm.scrollTo(sc.left, sc.top);
+      });
       pop.classList.remove('open');
       runSmartLint();
-      if (typeof setStatus === 'function') setStatus('Cleaned style in file', 'ok');
+      if (typeof setStatus === 'function') setStatus('Cleaned style in file (Ctrl+Z to undo)', 'ok');
     };
 
     pop.querySelectorAll('.sl-item').forEach(row => {

@@ -19,8 +19,9 @@ class ServerManager(private val context: Context) {
         const val BASE_URL = "http://127.0.0.1:$PORT"
         private const val IDLE_SHUTDOWN_MS = 60_000L
         private val PRESERVE_TOP_NAMES = setOf(
-            "projects", "history", "collab-history",
-            "config.json", "shares.json", "custom-snippets.json", "project-activity.json",
+            "projects", "history", "collab-history", "templates",
+            "config.json", "shares.json", "custom-snippets.json",
+            "project-activity.json", "studio-kits-ready.json",
             ".apk_bundle_id", ".bundle_id"
         )
     }
@@ -73,6 +74,16 @@ class ServerManager(private val context: Context) {
         nodeProcess = null
         if (p != null) {
             try { p.destroy() } catch (_: Exception) {}
+            // Give server.js up to 1.5s to flush atomic writes and clean temp dirs before SIGKILL
+            val deadline = System.currentTimeMillis() + 1_500L
+            while (System.currentTimeMillis() < deadline) {
+                try {
+                    p.exitValue()
+                    return
+                } catch (_: IllegalThreadStateException) {
+                    try { Thread.sleep(60) } catch (_: InterruptedException) { break }
+                }
+            }
             try { p.destroyForcibly() } catch (_: Exception) {}
         }
     }
@@ -140,8 +151,10 @@ class ServerManager(private val context: Context) {
                 val cacheStamp = File(context.filesDir, ".tectonic_cache_seed_id")
                 if (!cacheStamp.exists() || cacheStamp.readText().trim() != currentBundleId) {
                     mainHandler.post { onStatus("Installing offline LaTeX & Beamer packages...") }
-                    extractTectonicCacheSeed(baseEnv)
-                    cacheStamp.writeText(currentBundleId)
+                    val seedOk = extractTectonicCacheSeed(baseEnv)
+                    if (seedOk) {
+                        cacheStamp.writeText(currentBundleId)
+                    }
                 }
 
                 if (!isRunning()) {
@@ -239,9 +252,9 @@ class ServerManager(private val context: Context) {
         return File(xdg, "Tectonic")
     }
 
-    private fun extractTectonicCacheSeed(baseEnv: Map<String, String>) {
+    private fun extractTectonicCacheSeed(baseEnv: Map<String, String>): Boolean {
         val cacheDir = resolveTectonicCacheDir(baseEnv).apply { mkdirs() }
-        try {
+        return try {
             context.assets.open("tectonic_cache.zip").use { raw ->
                 ZipInputStream(BufferedInputStream(raw)).use { zis ->
                     val buf = ByteArray(32 * 1024)
@@ -270,8 +283,12 @@ class ServerManager(private val context: Context) {
                     }
                 }
             }
-        } catch (_: Exception) {
+            true
+        } catch (_: java.io.FileNotFoundException) {
             // Optional asset when building locally without prewarm
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 

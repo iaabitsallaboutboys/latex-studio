@@ -184,14 +184,15 @@ function getAccessibleStorageRoots() {
 }
 
 module.exports = function registerPack22Routes(app, { PROJECTS_DIR, safeName, resolveInProject }) {
+  const { ensureTmpDir, wrapMulter } = require('./lib/fs-safe');
   const uploadMulter = multer({
     storage: multer.diskStorage({
-      destination: (req, file, cb) => cb(null, os.tmpdir()),
+      destination: (req, file, cb) => cb(null, ensureTmpDir()),
       filename: (req, file, cb) => cb(null, `ls_bi_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`)
     }),
     limits: {
       files: 80,
-      fileSize: 150 * 1024 * 1024,
+      fileSize: 250 * 1024 * 1024,
       fieldSize: 10 * 1024 * 1024
     }
   });
@@ -199,14 +200,18 @@ module.exports = function registerPack22Routes(app, { PROJECTS_DIR, safeName, re
   // 1. Prepare target project folders (resolves Rename / Skip / Overwrite ONCE per project)
   app.post('/api/bulk-import/prepare', (req, res) => {
     if (!isLocalhostReq(req)) return res.status(403).json({ error: 'Host only' });
-    const names = Array.isArray(req.body.projectNames) ? req.body.projectNames : [];
-    const mode = ['rename', 'skip', 'overwrite'].includes(req.body.collisionMode) ? req.body.collisionMode : 'rename';
+    const body = req.body || {};
+    const itemsInput = Array.isArray(body.items) && body.items.length
+      ? body.items.map((it, idx) => ({ key: String(it?.id ?? idx), orig: String(it?.name || '').trim() }))
+      : (Array.isArray(body.projectNames) ? body.projectNames.map((n) => ({ key: String(n || '').trim(), orig: String(n || '').trim() })) : []);
+    const mode = ['rename', 'skip', 'overwrite'].includes(body.collisionMode) ? body.collisionMode : 'rename';
 
     const plan = {};
+    const planList = [];
     const reserved = new Set();
 
-    for (const raw of names) {
-      const orig = String(raw || '').trim();
+    for (const entry of itemsInput) {
+      const { key, orig } = entry;
       if (!orig) continue;
       const base = cleanProjectName(orig, safeName);
       let target = base;
@@ -214,12 +219,19 @@ module.exports = function registerPack22Routes(app, { PROJECTS_DIR, safeName, re
 
       if (existsOnDisk || reserved.has(target)) {
         if (mode === 'skip' && existsOnDisk && !reserved.has(target)) {
-          plan[orig] = { action: 'skip', targetName: target };
+          const rec = { key, orig, action: 'skip', targetName: target };
+          plan[key] = rec;
+          planList.push(rec);
           continue;
         }
         if (mode === 'overwrite' && !reserved.has(target)) {
           const full = path.join(PROJECTS_DIR, target);
-          if (fs.existsSync(full)) fs.rmSync(full, { recursive: true, force: true });
+          if (fs.existsSync(full)) {
+            if (typeof app.locals.createProjectSnapshot === 'function') {
+              try { app.locals.createProjectSnapshot(target, 'Before bulk import overwrite', 'safety', true); } catch {}
+            }
+            fs.rmSync(full, { recursive: true, force: true });
+          }
         } else {
           let n = 2;
           while (fs.existsSync(path.join(PROJECTS_DIR, `${base}_${n}`)) || reserved.has(`${base}_${n}`)) n++;
@@ -229,14 +241,16 @@ module.exports = function registerPack22Routes(app, { PROJECTS_DIR, safeName, re
 
       reserved.add(target);
       fs.mkdirSync(path.join(PROJECTS_DIR, target), { recursive: true });
-      plan[orig] = { action: 'create', targetName: target };
+      const rec = { key, orig, action: 'create', targetName: target };
+      plan[key] = rec;
+      planList.push(rec);
     }
 
-    res.json({ ok: true, plan });
+    res.json({ ok: true, plan, planList });
   });
 
   // 2. Receive one streamed chunk of files for a prepared project
-  app.post('/api/bulk-import/upload-chunk', uploadMulter.array('files', 80), (req, res) => {
+  app.post('/api/bulk-import/upload-chunk', wrapMulter(uploadMulter.array('files', 80)), (req, res) => {
     if (!isLocalhostReq(req)) {
       for (const f of req.files || []) fs.unlink(f.path, () => {});
       return res.status(403).json({ error: 'Host only' });
@@ -244,12 +258,13 @@ module.exports = function registerPack22Routes(app, { PROJECTS_DIR, safeName, re
 
     const uploaded = req.files || [];
     try {
-      const targetName = cleanProjectName(req.body.projectName, safeName);
+      const body = req.body || {};
+      const targetName = cleanProjectName(body.projectName, safeName);
       const projDir = path.join(PROJECTS_DIR, targetName);
       if (!fs.existsSync(projDir)) fs.mkdirSync(projDir, { recursive: true });
 
       let relPaths = [];
-      try { relPaths = JSON.parse(req.body.relPaths || '[]'); } catch {}
+      try { relPaths = JSON.parse(body.relPaths || '[]'); } catch {}
 
       let written = 0;
       for (let i = 0; i < uploaded.length; i++) {
@@ -269,7 +284,7 @@ module.exports = function registerPack22Routes(app, { PROJECTS_DIR, safeName, re
 
       res.json({ ok: true, targetName, written });
     } catch (err) {
-      res.status(500).json({ error: 'Chunk import failed: ' + err.message });
+      res.status(500).json({ ok: false, error: 'Chunk import failed: ' + err.message });
     } finally {
       for (const f of uploaded) {
         if (!f._moved) fs.unlink(f.path, () => {});
@@ -296,57 +311,67 @@ module.exports = function registerPack22Routes(app, { PROJECTS_DIR, safeName, re
 
   app.post('/api/bulk-import/scan-local', (req, res) => {
     if (!isLocalhostReq(req)) return res.status(403).json({ error: 'Host only' });
-    let dirPath = String(req.body.folderPath || '').trim();
+    const body = req.body || {};
+    let dirPath = String(body.folderPath || '').trim();
     if (!dirPath) return res.status(400).json({ error: 'Enter a folder path to scan.' });
     if (dirPath.startsWith('~/')) dirPath = path.join(os.homedir(), dirPath.slice(2));
     if (!fs.existsSync(dirPath) || !fs.statSync(dirPath).isDirectory()) {
       return res.status(404).json({ error: `Folder not found: ${dirPath}` });
     }
-    const skipJunk = req.body.skipJunk !== false;
+    const skipJunk = body.skipJunk !== false;
     const projects = detectLocalProjects(dirPath, skipJunk);
     res.json({ ok: true, folderPath: dirPath, projects });
   });
 
   app.post('/api/bulk-import/copy-local', (req, res) => {
     if (!isLocalhostReq(req)) return res.status(403).json({ error: 'Host only' });
-    const items = Array.isArray(req.body.projects) ? req.body.projects : [];
-    const mode = ['rename', 'skip', 'overwrite'].includes(req.body.collisionMode) ? req.body.collisionMode : 'rename';
-    const skipJunk = req.body.skipJunk !== false;
+    const body = req.body || {};
+    const items = Array.isArray(body.projects) ? body.projects : [];
+    const mode = ['rename', 'skip', 'overwrite'].includes(body.collisionMode) ? body.collisionMode : 'rename';
+    const skipJunk = body.skipJunk !== false;
     if (!items.length) return res.status(400).json({ error: 'Select at least one project to import.' });
 
-    const imported = [];
-    const skipped = [];
-    let totalFiles = 0;
+    try {
+      const imported = [];
+      const skipped = [];
+      let totalFiles = 0;
 
-    for (const it of items) {
-      const srcDir = String(it.sourceDir || '').trim();
-      if (!srcDir || !fs.existsSync(srcDir) || !fs.statSync(srcDir).isDirectory()) continue;
+      for (const it of items) {
+        const srcDir = String(it?.sourceDir || '').trim();
+        if (!srcDir || !fs.existsSync(srcDir) || !fs.statSync(srcDir).isDirectory()) continue;
 
-      const base = cleanProjectName(it.name || path.basename(srcDir), safeName);
-      let target = base;
-      const exists = fs.existsSync(path.join(PROJECTS_DIR, target));
-      if (exists) {
-        if (mode === 'skip') { skipped.push(target); continue; }
-        if (mode === 'overwrite') fs.rmSync(path.join(PROJECTS_DIR, target), { recursive: true, force: true });
-        else {
-          let n = 2;
-          while (fs.existsSync(path.join(PROJECTS_DIR, `${base}_${n}`))) n++;
-          target = `${base}_${n}`;
+        const base = cleanProjectName(it.name || path.basename(srcDir), safeName);
+        let target = base;
+        const exists = fs.existsSync(path.join(PROJECTS_DIR, target));
+        if (exists) {
+          if (mode === 'skip') { skipped.push(target); continue; }
+          if (mode === 'overwrite') {
+            if (typeof app.locals.createProjectSnapshot === 'function') {
+              try { app.locals.createProjectSnapshot(target, 'Before local import overwrite', 'safety', true); } catch {}
+            }
+            fs.rmSync(path.join(PROJECTS_DIR, target), { recursive: true, force: true });
+          } else {
+            let n = 2;
+            while (fs.existsSync(path.join(PROJECTS_DIR, `${base}_${n}`))) n++;
+            target = `${base}_${n}`;
+          }
         }
+
+        const files = collectFilesInDir(srcDir, skipJunk);
+        fs.mkdirSync(path.join(PROJECTS_DIR, target), { recursive: true });
+        for (const f of files) {
+          const dest = resolveInProject(target, f.rel);
+          if (!dest) continue;
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
+          fs.copyFileSync(f.full, dest);
+          totalFiles++;
+        }
+        imported.push(target);
       }
 
-      const files = collectFilesInDir(srcDir, skipJunk);
-      fs.mkdirSync(path.join(PROJECTS_DIR, target), { recursive: true });
-      for (const f of files) {
-        const dest = resolveInProject(target, f.rel);
-        if (!dest) continue;
-        fs.mkdirSync(path.dirname(dest), { recursive: true });
-        fs.copyFileSync(f.full, dest);
-        totalFiles++;
-      }
-      imported.push(target);
+      res.json({ ok: true, imported, skipped, totalFiles });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: 'Local import failed: ' + err.message });
     }
-
-    res.json({ ok: true, imported, skipped, totalFiles });
   });
 };

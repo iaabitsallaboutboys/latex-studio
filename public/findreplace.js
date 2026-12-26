@@ -204,6 +204,7 @@
   }
 
   function replaceCurrent(replacement) {
+    if (cm.isReadOnly?.()) return;
     if (!matches.length || currentIdx < 0) return;
     const m = matches[currentIdx];
     cm.replaceRange(replacement, m.from, m.to, '+replace');
@@ -211,6 +212,7 @@
   }
 
   function replaceAll() {
+    if (cm.isReadOnly?.()) return;
     if (!matches.length) return;
     const rep = repIn.value;
     cm.operation(() => {
@@ -250,17 +252,33 @@
     else if (e.key === 'Escape') { e.preventDefault(); closeBar(); }
   });
 
+  let frRescanTimer = null;
   cm.on('change', (_, chg) => {
     if (bar.classList.contains('open') && chg.origin !== '+replace') {
-      scanMatches(true);
+      clearTimeout(frRescanTimer);
+      frRescanTimer = setTimeout(() => {
+        if (bar.classList.contains('open')) scanMatches(true);
+      }, 120);
+    }
+  });
+
+  cm.on('swapDoc', () => {
+    clearTimeout(frRescanTimer);
+    marks = [];
+    activeMark = null;
+    matches = [];
+    currentIdx = -1;
+    if (bar.classList.contains('open')) {
+      if (currentFile && !isBinary(currentFile)) scanMatches(false);
+      else bar.classList.remove('open');
     }
   });
 
   window.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
       e.preventDefault();
       openBar(false);
-    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'h') {
+    } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'h') {
       e.preventDefault();
       openBar(true);
     } else if (e.key === 'Escape' && bar.classList.contains('open')) {
