@@ -410,12 +410,10 @@
     bibCache = { project: null, files: [], entries: [] };
     setTimeout(() => refreshBibCache(true), 250);
   });
-  const origSaveCurrent = window.saveCurrentFile;
-  if (typeof origSaveCurrent === 'function') {
-    window.saveCurrentFile = async function() {
-      await origSaveCurrent();
+  if (window.LSBus) {
+    window.LSBus.on('file-saved', () => {
       if (currentFile && currentFile.toLowerCase().endsWith('.bib')) refreshBibCache(true);
-    };
+    }, 20);
   }
   setTimeout(() => refreshBibCache(true), 600);
 

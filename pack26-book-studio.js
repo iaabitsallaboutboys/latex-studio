@@ -3,29 +3,25 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { PDFDocument } = require('pdf-lib');
+const { splitLineComment } = require('./lib/tex-utils');
+const { createLogger } = require('./lib/debug');
+const dbg = createLogger('book');
 
 let resolveProjectAsset = null;
 try {
   ({ resolveProjectAsset } = require('./pack23-compat'));
-} catch {}
+} catch (err) {
+  dbg('pack23-compat unavailable', err);
+}
 
 const BG_CACHE_DIR = '.draft_bg_cache';
+const MIN_BG_PDF_BYTES = 1.5 * 1024 * 1024;
 const pageCountCache = new Map(); // fullPath -> { mtimeMs, size, pages }
 const mergedTokens = new Map();   // token -> { filePath, downloadName, createdAt, isTemp }
 
 function isLocalhostReq(req) {
   const ip = String(req.ip || req.socket?.remoteAddress || '');
   return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
-}
-
-function splitLineComment(line) {
-  let esc = false;
-  for (let i = 0; i < line.length; i++) {
-    if (line[i] === '\\') { esc = !esc; continue; }
-    if (line[i] === '%' && !esc) return [line.slice(0, i), line.slice(i)];
-    esc = false;
-  }
-  return [line, ''];
 }
 
 // =========================================================================
@@ -74,12 +70,16 @@ function findBeamerFrames(lines) {
   if (beginIdx === -1) return null;
 
   const frames = [];
+  const sectionIndices = [];
   let curStart = -1;
   let lastSecLine = '';
+  let lastSecIdx = -1;
   for (let i = beginIdx + 1; i < endIdx; i++) {
     const [code] = splitLineComment(lines[i]);
     if (/\\(?:sub)?section\*?(?:\[[^\]]*\])?\{/.test(code) && curStart === -1) {
       lastSecLine = lines[i];
+      lastSecIdx = i;
+      sectionIndices.push(i);
     }
     if (curStart === -1 && /\\begin\s*\{frame\}/.test(code)) {
       curStart = i;
@@ -91,12 +91,13 @@ function findBeamerFrames(lines) {
         startLine: curStart + 1,
         endLine: i + 1,
         secLine: lastSecLine,
+        secLineIdx: lastSecIdx,
         slideNum: frames.length + 1
       });
       curStart = -1;
     }
   }
-  return { beginIdx, endIdx, frames };
+  return { beginIdx, endIdx, frames, sectionIndices };
 }
 
 function detectDraftCursorSlot(projDir, targetFile, cursorLine) {
@@ -146,19 +147,20 @@ function isolateDraftAtCursor(rawTex, cursorLine) {
     };
   }
 
-  // Case B: Beamer multi-slide deck (isolates the exact frame containing the cursor)
+  // Case B: Beamer multi-slide deck (comments out non-active frames/sections to preserve exact 1:1 line numbers)
   const bf = findBeamerFrames(lines);
   if (bf && bf.frames.length >= 2) {
     const hit = bf.frames.find(f => cursorLine >= f.startLine && cursorLine <= f.endLine);
     if (hit) {
-      const out = [
-        ...lines.slice(0, bf.beginIdx + 1),
-        hit.secLine || '',
-        ...lines.slice(hit.startIdx, hit.endIdx + 1),
-        ...lines.slice(bf.endIdx)
-      ];
+      const inactiveSections = new Set(bf.sectionIndices.filter(idx => idx !== hit.secLineIdx));
+      const nextLines = lines.map((ln, idx) => {
+        if (inactiveSections.has(idx)) return `% [Draft-Isolated] ${ln}`;
+        const inOtherFrame = bf.frames.some(f => f !== hit && idx >= f.startIdx && idx <= f.endIdx);
+        if (inOtherFrame) return `% [Draft-Isolated] ${ln}`;
+        return ln;
+      });
       return {
-        content: out.join('\n'),
+        content: nextLines.join('\n'),
         label: `Slide ${hit.slideNum}`,
         note: `Cursor slide isolated (Slide ${hit.slideNum} of ${bf.frames.length})`,
         kind: 'beamer'
@@ -170,9 +172,9 @@ function isolateDraftAtCursor(rawTex, cursorLine) {
 }
 
 // =========================================================================
-// 2. AUTO-SPLIT SINGLE-PAGE PDF BACKGROUND CACHE (Strictly for Quick Draft)
+// 2. AUTO-SPLIT SINGLE-PAGE PDF BACKGROUND CACHE (Draft, Smart & Full Builds)
 // =========================================================================
-async function getOrExtractSinglePdfPage(projDir, pdfFullPath, pageNumber1Based) {
+async function getOrExtractSinglePdfPage(projDir, pdfFullPath, pageNumber1Based, loadedDocs = null) {
   const st = fs.statSync(pdfFullPath);
   const hash = crypto
     .createHash('sha1')
@@ -188,9 +190,14 @@ async function getOrExtractSinglePdfPage(projDir, pdfFullPath, pageNumber1Based)
     return { cachedFile, fromCache: true };
   }
 
-  const srcBytes = fs.readFileSync(pdfFullPath);
-  const srcDoc = await PDFDocument.load(srcBytes, { ignoreEncryption: true });
-  const totalPages = srcDoc.getPageCount();
+  let docEntry = loadedDocs ? loadedDocs.get(pdfFullPath) : null;
+  if (!docEntry) {
+    const srcBytes = fs.readFileSync(pdfFullPath);
+    const srcDoc = await PDFDocument.load(srcBytes, { ignoreEncryption: true });
+    docEntry = { srcDoc, totalPages: srcDoc.getPageCount() };
+    if (loadedDocs) loadedDocs.set(pdfFullPath, docEntry);
+  }
+  const { srcDoc, totalPages } = docEntry;
   if (totalPages <= 1 || pageNumber1Based < 1 || pageNumber1Based > totalPages) {
     return null;
   }
@@ -203,73 +210,187 @@ async function getOrExtractSinglePdfPage(projDir, pdfFullPath, pageNumber1Based)
   return { cachedFile, fromCache: false };
 }
 
-async function optimizeDraftPdfBackgrounds(ctx, listFilesRecursive) {
-  if (!ctx || ctx.compileMode !== 'draft' || !ctx.shadowWrap || !ctx.shadowWrap.wrapperFull) return;
-  const { projDir, targetFile, shadowWrap } = ctx;
-  if (!fs.existsSync(shadowWrap.wrapperFull)) return;
+function linkOrCopyBg(srcCached, destStage) {
+  try { if (fs.existsSync(destStage)) fs.unlinkSync(destStage); } catch {}
+  try { fs.linkSync(srcCached, destStage); }
+  catch { fs.copyFileSync(srcCached, destStage); }
+}
 
-  let tex = '';
-  try { tex = fs.readFileSync(shadowWrap.wrapperFull, 'utf8'); } catch { return; }
-
-  const lines = tex.split(/\r?\n/);
-  const projFiles = listFilesRecursive ? listFilesRecursive(projDir) : [];
-  let bgCounter = 0;
-  let changed = false;
-
-  for (let i = 0; i < lines.length; i++) {
-    const [code, comment] = splitLineComment(lines[i]);
-    if (!code.includes('\\includepdf')) continue;
-
-    const m = code.match(/(\\includepdf\s*\[)([^\]]*)(\]\s*\{)([^}]+)(\})/);
-    if (!m) continue;
-
-    const opts = m[2];
-    const pdfArg = m[4].trim();
-    const pm = opts.match(/\bpages\s*=\s*\{?\s*(\d+)\s*\}?/);
-    // Only split when a single integer page is requested (e.g. pages={5} or pages=5)
-    if (!pm || /pages\s*=\s*\{[^}]*[-,]/.test(opts)) continue;
-
-    const pageNum = parseInt(pm[1], 10);
-    if (!pageNum || pageNum < 1) continue;
-
-    // Locate the actual background PDF on disk
-    let pdfFull = path.join(shadowWrap.wrapperDir, pdfArg);
-    if (!fs.existsSync(pdfFull)) pdfFull = path.join(projDir, pdfArg);
-    if (!fs.existsSync(pdfFull) && resolveProjectAsset) {
-      const hit = resolveProjectAsset(pdfArg, targetFile, projFiles, ['.pdf']);
-      if (hit) pdfFull = path.join(projDir, hit.rel);
+function applyCachedPdfBackgroundsSync(ctx) {
+  if (!ctx || !ctx.bgStageCache || !ctx.shadowWrap || !ctx.shadowWrap.wrapperDir) return false;
+  const { wrapperDir } = ctx.shadowWrap;
+  const { files, links } = ctx.bgStageCache;
+  let applied = false;
+  try {
+    for (const item of links || []) {
+      if (!item || !item.cachedFile || !fs.existsSync(item.cachedFile)) continue;
+      const stageDest = path.join(wrapperDir, item.stageName);
+      linkOrCopyBg(item.cachedFile, stageDest);
+      ctx.shadowWrap.stagedFiles = ctx.shadowWrap.stagedFiles || {};
+      ctx.shadowWrap.stagedFiles[item.stageName] = item.origRel;
+      applied = true;
     }
-    if (!fs.existsSync(pdfFull)) continue;
+    for (const [targetPath, content] of Object.entries(files || {})) {
+      fs.writeFileSync(targetPath, content, 'utf8');
+      applied = true;
+    }
+  } catch (err) {
+    dbg('applyCachedPdfBackgroundsSync failed', err);
+  }
+  return applied;
+}
 
-    // Skip tiny PDFs (< 1.5 MB) since they are already instant
-    const stat = fs.statSync(pdfFull);
-    if (stat.size < 1.5 * 1024 * 1024) continue;
+async function optimizePdfBackgrounds(ctx, listFilesRecursive, materializeShadowWrap = null) {
+  if (!ctx || ctx.disableBgSplit || !ctx.projDir || !ctx.targetFile) return false;
+  const { projDir, targetFile } = ctx;
+  const minBytes = typeof ctx.minBgPdfBytes === 'number' ? ctx.minBgPdfBytes : MIN_BG_PDF_BYTES;
+  const rootDirPosix = path.posix.dirname(targetFile);
+  const baseShadowDir = ctx.shadowWrap?.wrapperDir
+    || (rootDirPosix === '.' ? projDir : path.join(projDir, rootDirPosix));
 
-    try {
-      const extracted = await getOrExtractSinglePdfPage(projDir, pdfFull, pageNum);
-      if (!extracted) continue;
+  // Collect shadow root + any already-staged _turbo_inc_*.tex files (never touch user .tex files!)
+  const scanTargets = [];
+  const rootText = ctx.shadowWrap?.wrapperFull && fs.existsSync(ctx.shadowWrap.wrapperFull)
+    ? fs.readFileSync(ctx.shadowWrap.wrapperFull, 'utf8')
+    : (typeof ctx.finalSource === 'string'
+        ? ctx.finalSource
+        : (fs.existsSync(path.join(projDir, targetFile))
+            ? fs.readFileSync(path.join(projDir, targetFile), 'utf8')
+            : null));
+  if (rootText === null) return false;
+  scanTargets.push({ key: 'root', texPath: ctx.shadowWrap?.wrapperFull || null, text: rootText });
 
-      const stageName = `_turbo_bg_${++bgCounter}.pdf`;
-      const stageDest = path.join(shadowWrap.wrapperDir, stageName);
-      try { if (fs.existsSync(stageDest)) fs.unlinkSync(stageDest); } catch {}
-      try { fs.linkSync(extracted.cachedFile, stageDest); }
-      catch { fs.copyFileSync(extracted.cachedFile, stageDest); }
+  if (ctx.shadowWrap?.stagedFiles && ctx.shadowWrap?.wrapperDir) {
+    for (const stagedName of Object.keys(ctx.shadowWrap.stagedFiles)) {
+      if (!/^_turbo_inc_.*\.tex$/i.test(stagedName)) continue;
+      const fullStaged = path.join(ctx.shadowWrap.wrapperDir, stagedName);
+      if (fs.existsSync(fullStaged)) {
+        try {
+          scanTargets.push({ key: stagedName, texPath: fullStaged, text: fs.readFileSync(fullStaged, 'utf8') });
+        } catch (err) {
+          dbg(`read staged include failed: ${stagedName}`, err);
+        }
+      }
+    }
+  }
+
+  // Fast pre-check before listing project files
+  if (!scanTargets.some(t => t.text.includes('\\includepdf'))) return false;
+
+  const projFiles = listFilesRecursive ? listFilesRecursive(projDir) : [];
+  const loadedDocs = new Map();
+  const stagedKeyMap = new Map(); // `${pdfFull}::${pageNum}` -> { stageName, cachedFile, origRel }
+  let bgCounter = 0;
+  let cacheHits = 0;
+  let extractedCount = 0;
+  const pendingWrites = []; // { key, texPath, content }
+
+  for (const target of scanTargets) {
+    const lines = target.text.split(/\r?\n/);
+    let fileChanged = false;
+
+    for (let i = 0; i < lines.length; i++) {
+      const [code, comment] = splitLineComment(lines[i]);
+      if (!code.includes('\\includepdf')) continue;
+
+      const m = code.match(/(\\includepdf\s*\[)([^\]]*)(\]\s*\{)([^}]+)(\})/);
+      if (!m) continue;
+
+      const opts = m[2];
+      const pdfArg = m[4].trim();
+      const pm = opts.match(/\bpages\s*=\s*\{?\s*(\d+)\s*\}?/);
+      // Only split when a single integer page is requested (e.g. pages={5} or pages=5)
+      if (!pm || /pages\s*=\s*\{[^}]*[-,]/.test(opts)) continue;
+
+      const pageNum = parseInt(pm[1], 10);
+      if (!pageNum || pageNum < 1) continue;
+
+      let pdfFull = path.join(baseShadowDir, pdfArg);
+      if (!fs.existsSync(pdfFull)) pdfFull = path.join(projDir, pdfArg);
+      if (!fs.existsSync(pdfFull) && resolveProjectAsset) {
+        const hit = resolveProjectAsset(pdfArg, targetFile, projFiles, ['.pdf']);
+        if (hit) pdfFull = path.join(projDir, hit.rel);
+      }
+      if (!fs.existsSync(pdfFull)) continue;
+
+      let stat;
+      try { stat = fs.statSync(pdfFull); } catch { continue; }
+      if (stat.size < minBytes) continue;
+
+      const dedupeKey = `${pdfFull}::${pageNum}`;
+      let stageInfo = stagedKeyMap.get(dedupeKey);
+      if (!stageInfo) {
+        try {
+          const extracted = await getOrExtractSinglePdfPage(projDir, pdfFull, pageNum, loadedDocs);
+          if (!extracted) continue;
+          if (extracted.fromCache) cacheHits++;
+          else extractedCount++;
+
+          const stageName = `_turbo_bg_${++bgCounter}.pdf`;
+          const origRel = path.relative(projDir, pdfFull).replace(/\\/g, '/');
+          stageInfo = { stageName, cachedFile: extracted.cachedFile, origRel };
+          stagedKeyMap.set(dedupeKey, stageInfo);
+        } catch (err) {
+          dbg(`extract single pdf page failed: ${pdfArg} p.${pageNum}`, err);
+          continue;
+        }
+      }
 
       const newOpts = opts.replace(/\bpages\s*=\s*\{?\s*\d+\s*\}?/, 'pages={1}');
-      const replacedCode = code.replace(m[0], `${m[1]}${newOpts}${m[3]}${stageName}${m[5]}`);
+      const replacedCode = code.replace(m[0], `${m[1]}${newOpts}${m[3]}${stageInfo.stageName}${m[5]}`);
       lines[i] = replacedCode + comment;
-      changed = true;
+      fileChanged = true;
+    }
 
-      const note = extracted.fromCache
-        ? `1-page bg cache hit (p.${pageNum})`
-        : `1-page bg extracted & cached (p.${pageNum})`;
-      ctx.draftNotes = [...(ctx.draftNotes || []), note];
-    } catch {}
+    if (fileChanged) {
+      pendingWrites.push({ key: target.key, texPath: target.texPath, content: lines.join('\n') });
+    }
   }
 
-  if (changed) {
-    fs.writeFileSync(shadowWrap.wrapperFull, lines.join('\n'), 'utf8');
+  if (!pendingWrites.length) return false;
+
+  // Materialize shadow wrapper on demand for Smart/Full builds that didn't already need one!
+  if (!ctx.shadowWrap) {
+    const rootWrite = pendingWrites.find(w => w.key === 'root');
+    const overrideSrc = rootWrite ? rootWrite.content : ctx.finalSource;
+    if (typeof materializeShadowWrap === 'function') {
+      materializeShadowWrap(ctx, overrideSrc);
+    }
+    if (!ctx.shadowWrap) return false;
   }
+
+  const { wrapperDir, wrapperFull } = ctx.shadowWrap;
+  ctx.shadowWrap.stagedFiles = ctx.shadowWrap.stagedFiles || {};
+
+  const links = [...stagedKeyMap.values()];
+  for (const item of links) {
+    const stageDest = path.join(wrapperDir, item.stageName);
+    try {
+      linkOrCopyBg(item.cachedFile, stageDest);
+      ctx.shadowWrap.stagedFiles[item.stageName] = item.origRel;
+    } catch (err) {
+      dbg(`link bg pdf failed: ${item.stageName}`, err);
+    }
+  }
+
+  const rewrittenFilesMap = {};
+  for (const w of pendingWrites) {
+    const destPath = w.key === 'root' ? wrapperFull : w.texPath;
+    if (!destPath) continue;
+    fs.writeFileSync(destPath, w.content, 'utf8');
+    rewrittenFilesMap[destPath] = w.content;
+    if (w.key === 'root') ctx.finalSource = w.content;
+  }
+
+  ctx.bgStageCache = { files: rewrittenFilesMap, links };
+
+  const parts = [];
+  if (cacheHits) parts.push(`${cacheHits} hit`);
+  if (extractedCount) parts.push(`${extractedCount} extracted`);
+  if (parts.length) {
+    ctx.draftNotes = [...(ctx.draftNotes || []), `1-page bg cache (${parts.join(', ')})`];
+  }
+  return true;
 }
 
 // =========================================================================
@@ -465,6 +586,8 @@ function registerPack26Routes(app, { PROJECTS_DIR, safeName, resolveInProject, l
 module.exports = {
   detectDraftCursorSlot,
   isolateDraftAtCursor,
-  optimizeDraftPdfBackgrounds,
+  optimizePdfBackgrounds,
+  optimizeDraftPdfBackgrounds: optimizePdfBackgrounds,
+  applyCachedPdfBackgroundsSync,
   registerPack26Routes
 };

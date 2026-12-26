@@ -9,21 +9,14 @@
   // =========================================================================
   // 1. INJECT CURSOR LINE INTO EVERY /compile REQUEST (for Quick Draft Isolation)
   // =========================================================================
-  const prevFetch26 = window.fetch.bind(window);
-  window.fetch = async function bookStudioFetch(input, init) {
-    const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-    const isCompile = /\/api\/projects\/[^/]+\/compile(?:\?|$)/.test(url) && init && String(init.method || 'GET').toUpperCase() === 'POST';
-    if (isCompile && typeof init.body === 'string') {
-      try {
-        const parsed = JSON.parse(init.body);
-        if (typeof cm !== 'undefined' && cm && typeof cm.getCursor === 'function') {
-          parsed.cursorLine = (cm.getCursor().line || 0) + 1;
-        }
-        init = { ...init, body: JSON.stringify(parsed) };
-      } catch {}
-    }
-    return prevFetch26(input, init);
-  };
+  if (window.LSBus) {
+    window.LSBus.intercept('before-compile', (parsed) => {
+      if (typeof cm !== 'undefined' && cm && typeof cm.getCursor === 'function') {
+        parsed.cursorLine = (cm.getCursor().line || 0) + 1;
+      }
+      return parsed;
+    }, 30);
+  }
 
   // Update Quick Draft tooltip text inside Pack 21's popover whenever it opens
   const turboPop = document.getElementById('turboPop');

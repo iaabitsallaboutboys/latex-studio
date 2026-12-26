@@ -4,11 +4,13 @@ const multer = require('multer');
 const AdmZip = require('adm-zip');
 const fs = require('fs');
 const { createLanMiddleware, registerPack14Routes, attachPack14Ws } = require('./pack14-share-docx');
-const { resolveCompileTarget, registerPack9Routes } = require('./pack9-root-detect');
+const { resolveCompileTarget, registerPack9Routes, clearManualRootIfMatches } = require('./pack9-root-detect');
 const zlib = require('zlib');
 const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
+const { createLogger } = require('./lib/debug');
+const dbg = createLogger('server');
 
 const app = express();
 app.use(createLanMiddleware());
@@ -53,7 +55,9 @@ function listFilesRecursive(baseDir, currentDir = baseDir) {
 function readConfig() {
   try {
     if (fs.existsSync(CONFIG_FILE)) return JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
-  } catch {}
+  } catch (err) {
+    dbg('readConfig failed', err);
+  }
   return { apiKey: '', model: 'gemini-3.5-flash-lite' };
 }
 
@@ -157,17 +161,27 @@ app.get('/api/projects/:project/file', (req, res) => {
 });
 
 app.put('/api/projects/:project/file', (req, res) => {
-  const filePath = resolveInProject(req.params.project, req.body.name);
+  const filePath = resolveInProject(req.params.project, (req.body && req.body.name) || req.query.name);
   if (!filePath) return res.status(400).json({ error: 'Invalid path' });
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, req.body.content ?? '', 'utf8');
+  fs.writeFileSync(filePath, (req.body && req.body.content) ?? '', 'utf8');
   res.json({ ok: true });
 });
 
 app.delete('/api/projects/:project/file', (req, res) => {
   const filePath = resolveInProject(req.params.project, req.query.name);
   if (filePath && fs.existsSync(filePath)) fs.unlinkSync(filePath);
+  clearManualRootIfMatches(path.join(PROJECTS_DIR, safeName(req.params.project)), req.query.name);
   res.json({ ok: true });
+});
+
+app.get('/api/projects/:project/download', (req, res) => {
+  const filePath = resolveInProject(req.params.project, req.query.name);
+  if (!filePath || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+    return res.status(404).send('File not found');
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  res.download(filePath, path.basename(filePath));
 });
 
 // Multi-file upload
@@ -235,14 +249,39 @@ app.get('/api/projects/:project/export-zip', (req, res) => {
 });
 
 // Compile with Tectonic
-function parseTectonicDiagnostics(log, defaultFile) {
+function parseTectonicDiagnostics(log, defaultFile, projectFiles = null) {
   const lines = String(log || '').split(/\r?\n/);
   const diags = [];
   const seen = new Set();
+
+  const files = Array.isArray(projectFiles) ? projectFiles.map(f => String(f).replace(/\\/g, '/')) : [];
+  const exactSet = new Set(files);
+  const lowerMap = new Map(files.map(f => [f.toLowerCase(), f]));
+
+  const resolveDiagFile = (rawFile) => {
+    const clean = String(rawFile || defaultFile || 'main.tex').trim().replace(/\\/g, '/').replace(/^\.\//, '');
+    const base = path.posix.basename(clean);
+    if (/^_turbo_build\./i.test(base)) return defaultFile || 'main.tex';
+    if (/^_turbo_/i.test(base)) return null;
+    if (!files.length) return clean;
+    if (exactSet.has(clean)) return clean;
+    const low = clean.toLowerCase();
+    if (lowerMap.has(low)) return lowerMap.get(low);
+    let best = null;
+    for (const f of files) {
+      const fLow = f.toLowerCase();
+      if (low.endsWith('/' + fLow) || fLow.endsWith('/' + low)) {
+        if (!best || f.length > best.length) best = f;
+      }
+    }
+    return best || clean;
+  };
+
   const push = (severity, file, line, message) => {
     const ln = parseInt(line, 10);
     if (!ln || ln < 1) return;
-    const cleanFile = String(file || defaultFile || 'main.tex').replace(/^\.\//, '').replace(/\\/g, '/');
+    const cleanFile = resolveDiagFile(file);
+    if (!cleanFile) return;
     const msg = String(message || '').trim() || (severity === 'error' ? 'LaTeX error' : 'Warning');
     const key = severity + ':' + cleanFile + ':' + ln + ':' + msg.slice(0, 40);
     if (seen.has(key)) return;
@@ -288,7 +327,7 @@ function parseTectonicDiagnostics(log, defaultFile) {
 // Compile with Tectonic (--synctex)
 function runTectonicOnce(projDir, args) {
   return new Promise((resolve) => {
-    execFile('tectonic', args, { cwd: projDir, timeout: 120000, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile('tectonic', args, { cwd: projDir, timeout: 360000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
       resolve({ err, log: [stdout, stderr].filter(Boolean).join('\n') });
     });
   });
@@ -318,7 +357,7 @@ app.post('/api/projects/:project/compile', async (req, res) => {
   const pdfExists = Boolean(pdfFull && fs.existsSync(pdfFull));
   const synctexFull = resolveInProject(project, mainFile.replace(/\.tex$/i, '.synctex.gz'));
   const encodedPdf = pdfRel.split('/').map(encodeURIComponent).join('/');
-  const diagnostics = parseTectonicDiagnostics(log, mainFile);
+  const diagnostics = parseTectonicDiagnostics(log, mainFile, listFilesRecursive(projDir));
 
   res.json({
     ok: !err && pdfExists,
@@ -344,7 +383,7 @@ app.post('/api/projects/:project/clean', (req, res) => {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) walkClean(full);
       else if (HIDDEN_BUILD_RE.test(entry.name) || entry.name.startsWith('_turbo_')) {
-        try { fs.unlinkSync(full); removed++; } catch {}
+        try { fs.unlinkSync(full); removed++; } catch (err) { dbg(`walkClean unlink failed: ${full}`, err); }
       }
     }
   }
@@ -445,7 +484,9 @@ app.get('/api/projects-summary', (req, res) => {
       try {
         const st = fs.statSync(path.join(dir, f));
         if (st.mtimeMs > updatedAt) updatedAt = st.mtimeMs;
-      } catch {}
+      } catch (err) {
+        dbg(`projects-summary stat failed: ${name}/${f}`, err);
+      }
     }
     const texFiles = files.filter(f => f.endsWith('.tex'));
     const mainTex = texFiles.includes('main.tex') ? 'main.tex' : (texFiles[0] || null);
@@ -458,7 +499,9 @@ app.get('/api/projects-summary', (req, res) => {
         const tm = raw.match(/\\title(?:\[[^\]]*\])?\{([^}\n]+)\}/);
         if (tm) title = tm[1].replace(/\\[a-zA-Z]+\{([^}]*)\}/g, '$1').trim();
         snippet = raw.split(/\r?\n/).filter(l => l.trim()).slice(0, 11).join('\n');
-      } catch {}
+      } catch (err) {
+        dbg(`projects-summary read failed: ${name}/${mainTex}`, err);
+      }
     }
     const preferredPdf = mainTex ? mainTex.replace(/\.tex$/i, '.pdf') : null;
     const pdfRel = (preferredPdf && files.includes(preferredPdf))
@@ -519,4 +562,5 @@ require('./pack26-book-studio').registerPack26Routes(app, { PROJECTS_DIR, safeNa
 const httpServer = app.listen(PORT, '0.0.0.0', () => {
   console.log(`\nLaTeX Studio is running at http://localhost:${PORT}\n`);
 });
+httpServer.requestTimeout = 0;
 attachPack14Ws(httpServer, { PROJECTS_DIR, safeName, resolveInProject });

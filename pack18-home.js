@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { stripComments, readBalanced } = require('./lib/tex-utils');
 
 let analyzeTexRoots = null;
 try {
@@ -8,32 +9,6 @@ try {
 
 const STOP_TITLE_WORDS = new Set(['of', 'the', 'and', 'in', 'on', 'for', 'to', 'a', 'an', 'by', 'with', 'at', 'from', 'as', 'into', 'via']);
 const IGNORE_TITLE_LINE_RE = /^(?:republic of the philippines|mindanao state university|college of |faculty of |department of |an undergraduate thesis|a thesis |in partial fulfillment|of the requirements|bachelor of science|master of science|approval sheet|table of contents|abstract|acknowledgment|list of |general santos|presented to|submitted by|-oo0oo-|\d{4}|(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{4})$/i;
-
-function stripComments(src) {
-  return String(src || '').split(/\r?\n/).map(line => {
-    let esc = false;
-    for (let i = 0; i < line.length; i++) {
-      if (line[i] === '\\') { esc = !esc; continue; }
-      if (line[i] === '%' && !esc) return line.slice(0, i);
-      esc = false;
-    }
-    return line;
-  }).join('\n');
-}
-
-function readBalanced(str, startIdx, openCh = '{', closeCh = '}') {
-  if (str[startIdx] !== openCh) return null;
-  let depth = 0;
-  for (let i = startIdx; i < str.length; i++) {
-    if (str[i] === '\\') { i++; continue; }
-    if (str[i] === openCh) depth++;
-    else if (str[i] === closeCh) {
-      depth--;
-      if (depth === 0) return { content: str.slice(startIdx + 1, i), end: i + 1 };
-    }
-  }
-  return null;
-}
 
 function toSmartTitleCase(str) {
   const clean = String(str || '').replace(/\s+/g, ' ').trim();

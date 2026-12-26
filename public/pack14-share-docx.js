@@ -1223,13 +1223,11 @@
     sendWs({ type: 'cursor', typing: false, cursor: { anchor: { line: a.line, ch: a.ch }, head: { line: h.line, ch: h.ch } } });
   });
 
-  const origOpen14v3 = window.openFile;
-  if (typeof origOpen14v3 === 'function') {
-    window.openFile = async function(name) {
-      await origOpen14v3(name);
+  if (window.LSBus) {
+    window.LSBus.on('file-opened', () => {
       if (ws && ws.readyState === 1) joinActiveFileRoom();
       else if (!sessionMe.isHost || (sharesData.shares && sharesData.shares.length > 0)) ensureCollabConnected();
-    };
+    }, 40);
   }
 
   // =========================================================================

@@ -4,6 +4,8 @@ projects_backup_*/
 history/
 collab-history/
 .bak*/
+*.bak
+*.bak_*
 config.json
 shares.json
 server.log

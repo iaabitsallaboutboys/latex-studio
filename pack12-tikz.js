@@ -1,11 +1,16 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const { stripLineComment, readBalanced } = require('./lib/tex-utils');
+const { createLogger } = require('./lib/debug');
+const dbg = createLogger('tikz');
 
 let resolveCompileTarget = null;
 try {
   ({ resolveCompileTarget } = require('./pack9-root-detect'));
-} catch {}
+} catch (err) {
+  dbg('pack9-root-detect unavailable', err);
+}
 
 const SKIP_PKGS = new Set([
   'geometry', 'fancyhdr', 'titlesec', 'setspace', 'tocloft', 'hyperref', 'cleveref',
@@ -19,44 +24,22 @@ const SKIP_PKGS = new Set([
 
 const UNSAFE_MACRO_RE = /\\(?:begin|end|chapter|section|subsection|vspace|hspace|baselineskip|fontsize|textwidth|linewidth|includegraphics|centering|newpage|clearpage|pagestyle|thispagestyle|addcontentsline|setcounter|newtheorem|leavevmode|title|author|date|maketitle|tableofcontents)\b/;
 
-function stripLineComment(line) {
-  let esc = false;
-  for (let i = 0; i < line.length; i++) {
-    if (line[i] === '\\') { esc = !esc; continue; }
-    if (line[i] === '%' && !esc) return line.slice(0, i);
-    esc = false;
-  }
-  return line;
-}
-
-function readBalanced(str, startIdx, openCh = '{', closeCh = '}') {
-  if (str[startIdx] !== openCh) return null;
-  let depth = 0;
-  for (let i = startIdx; i < str.length; i++) {
-    if (str[i] === '\\') { i++; continue; }
-    if (str[i] === openCh) depth++;
-    else if (str[i] === closeCh) {
-      depth--;
-      if (depth === 0) return { content: str.slice(startIdx + 1, i), end: i + 1 };
-    }
-  }
-  return null;
-}
-
 function extractSafePreamble(projDir, mainFile, listFilesRecursive) {
   let rootFile = mainFile || 'main.tex';
   if (resolveCompileTarget) {
     try {
       const r = resolveCompileTarget(projDir, rootFile, listFilesRecursive);
       if (r && r.targetFile) rootFile = r.targetFile;
-    } catch {}
+    } catch (err) {
+      dbg('resolveCompileTarget failed', err);
+    }
   }
 
   const fullPath = path.join(projDir, rootFile);
   if (!fs.existsSync(fullPath)) return { pkgs: [], libs: [], defs: [] };
 
   let raw = '';
-  try { raw = fs.readFileSync(fullPath, 'utf8'); } catch { return { pkgs: [], libs: [], defs: [] }; }
+  try { raw = fs.readFileSync(fullPath, 'utf8'); } catch (err) { dbg(`read preamble failed: ${fullPath}`, err); return { pkgs: [], libs: [], defs: [] }; }
   const docIdx = raw.indexOf('\\begin{document}');
   const preRaw = docIdx !== -1 ? raw.slice(0, docIdx) : raw.slice(0, 12000);
   const pre = preRaw.split(/\r?\n/).map(stripLineComment).join('\n');

@@ -125,19 +125,8 @@ const PROTECTED_CMDS = new Set([
   'addcontentsline', 'addtocontents', 'texorpdfstring', 'color', 'textcolor', 'vspace', 'hspace'
 ]);
 
-function readBalanced(str, startIdx, openCh = '{', closeCh = '}') {
-  if (str[startIdx] !== openCh) return null;
-  let depth = 0;
-  for (let i = startIdx; i < str.length; i++) {
-    if (str[i] === '\\') { i++; continue; }
-    if (str[i] === openCh) depth++;
-    else if (str[i] === closeCh) {
-      depth--;
-      if (depth === 0) return { content: str.slice(startIdx + 1, i), end: i + 1 };
-    }
-  }
-  return null;
-}
+const { readBalanced, stripTexComments: _stripTexComments } = require('./lib/tex-utils');
+const stripTexComments = (src) => _stripTexComments(src, { stripCommentEnv: true });
 
 function readMathArg(str, pos) {
   while (pos < str.length && /\s/.test(str[pos])) pos++;
@@ -151,21 +140,6 @@ function readMathArg(str, pos) {
     if (m) return { content: m[0], next: pos + m[0].length };
   }
   return { content: str[pos], next: pos + 1 };
-}
-
-function stripTexComments(src) {
-  const noLineComments = String(src || '').split(/\r?\n/).map(line => {
-    let esc = false;
-    for (let i = 0; i < line.length; i++) {
-      if (line[i] === '\\') { esc = !esc; continue; }
-      if (line[i] === '%' && !esc) return line.slice(0, i);
-      esc = false;
-    }
-    return line;
-  }).join('\n');
-  return noLineComments
-    .replace(/\\begin\{comment\}[\s\S]*?\\end\{comment\}/g, '')
-    .replace(/\\iffalse\b[\s\S]*?\\fi\b/g, '');
 }
 
 function stripCommandWithArgs(src, cmdName, argCount = 1) {
@@ -2118,7 +2092,7 @@ function createLanMiddleware() {
   return function scopedShareGate(req, res, next) {
     if (isLocalhostReq(req)) return next();
 
-    if (req.method === 'GET' && /^\/(?:vendor\/|pack\d|app\.js|style\.css|favicon|manifest)/.test(req.path)) {
+    if (req.method === 'GET' && /^\/(?:vendor\/|pack\d|ls-bus\.js|app\.js|style\.css|favicon|manifest)/.test(req.path)) {
       return next();
     }
 
@@ -2149,7 +2123,7 @@ function createLanMiddleware() {
     }
     req.activeShare = share;
 
-    if (/^\/api\/(?:shares|network|workspace|templates|gemini\/settings)/.test(req.path)) {
+    if (/^\/api\/(?:shares|network|workspace|templates|gemini\/settings|config|ai)(?:\/|$)/.test(req.path)) {
       return res.status(403).json({ error: 'Host-only endpoint.' });
     }
     if (req.path === '/api/share/me' || req.path === '/api/docx/status' || (req.path === '/api/snippets' && req.method === 'GET')) {
@@ -2188,10 +2162,10 @@ function createLanMiddleware() {
       if (share.scope !== 'project') {
         if (subPath === '/files' && req.method === 'GET') return res.json([...share.files]);
         if (subPath === '/tree' && req.method === 'GET') return res.json({ files: [...share.files], dirs: [] });
-        if ((subPath === '/file' || subPath === '/file-meta' || subPath === '/collab-history') && !isFileAllowedByShare(share, req.query.name || req.query.file)) {
+        if ((subPath === '/file' || subPath === '/file-meta' || subPath === '/collab-history' || subPath === '/download') && !isFileAllowedByShare(share, req.query.name || req.query.file)) {
           return res.status(403).json({ error: 'This file is not included in the shared link.' });
         }
-        if (/^\/(?:mkdir|rename|rmdir|duplicate-file|upload|zip|export-zip|history|duplicate|clean)/.test(subPath)) {
+        if (/^\/(?:mkdir|rename|rmdir|duplicate-file|upload|zip|export-zip|history|duplicate|clean|root-tex)/.test(subPath)) {
           return res.status(403).json({ error: 'Action restricted in single-file share mode.' });
         }
       }

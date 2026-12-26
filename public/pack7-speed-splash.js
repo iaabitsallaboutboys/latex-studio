@@ -277,42 +277,33 @@
     }
   }, true);
 
-  // Coordinate Ctrl+Shift+Enter / Full Build with Pack 21 Turbo Compile (no flag/status races!)
-  const origFetch = window.fetch.bind(window);
-  window.fetch = async function(input, init) {
-    const url = typeof input === 'string' ? input : (input && input.url) || '';
-    if (url.includes('/api/projects/') && url.endsWith('/compile') && init && typeof init.body === 'string') {
-      try {
-        const payload = JSON.parse(init.body);
-        if (forceFullNext) {
-          payload.forceFull = true;
-          payload.compileMode = 'full';
-          payload.fast = false;
-          forceFullNext = false;
-        } else if (!payload.compileMode) {
-          payload.fast = fastMode;
-        }
-        init = { ...init, body: JSON.stringify(payload) };
-      } catch {}
+  // Coordinate Ctrl+Shift+Enter / Full Build with Pack 21 Turbo Compile via LSBus (no flag/status races!)
+  if (window.LSBus) {
+    window.LSBus.intercept('before-compile', (payload) => {
+      if (forceFullNext) {
+        payload.forceFull = true;
+        payload.compileMode = 'full';
+        payload.fast = false;
+        forceFullNext = false;
+      } else if (!payload.compileMode) {
+        payload.fast = fastMode;
+      }
+      return payload;
+    }, 20);
 
-      const res = await origFetch(input, init);
-      try {
-        const data = await res.clone().json();
-        // Let Pack 21 format the status badge whenever turbo metadata is present
-        if (data && data.ok && !data.turbo && typeof data.durationMs === 'number') {
-          const secs = (data.durationMs / 1000).toFixed(1);
-          const tag = data.mode === 'fast' ? 'Fast' : 'Full';
-          const errCnt = Array.isArray(data.diagnostics) ? data.diagnostics.filter(d => d.severity === 'error').length : 0;
-          if (!errCnt) {
-            setTimeout(() => {
-              const st = document.getElementById('statusText');
-              if (st && /compiled/i.test(st.textContent)) st.textContent = `${tag} · ${secs}s`;
-            }, 60);
-          }
+    window.LSBus.on('after-compile', ({ data }) => {
+      // Let Pack 21 format the status badge whenever turbo metadata is present
+      if (data && data.ok && !data.turbo && typeof data.durationMs === 'number') {
+        const secs = (data.durationMs / 1000).toFixed(1);
+        const tag = data.mode === 'fast' ? 'Fast' : 'Full';
+        const errCnt = Array.isArray(data.diagnostics) ? data.diagnostics.filter(d => d.severity === 'error').length : 0;
+        if (!errCnt) {
+          setTimeout(() => {
+            const st = document.getElementById('statusText');
+            if (st && /compiled/i.test(st.textContent)) st.textContent = `${tag} · ${secs}s`;
+          }, 60);
         }
-      } catch {}
-      return res;
-    }
-    return origFetch(input, init);
-  };
+      }
+    }, 20);
+  }
 })();

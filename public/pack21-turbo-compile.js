@@ -291,16 +291,9 @@
     updateModePill();
   }
 
-  // Intercept /compile fetch to inject unified compileMode + enginePref + live speed badge
-  const origFetch = window.fetch.bind(window);
-  window.fetch = async function turboFetch(input, init) {
-    const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-    const isCompile = /\/api\/projects\/[^/]+\/compile(?:\?|$)/.test(url) && init && String(init.method || 'GET').toUpperCase() === 'POST';
-    if (!isCompile) return origFetch(input, init);
-
-    let nextInit = init;
-    try {
-      const parsed = typeof init.body === 'string' ? JSON.parse(init.body) : {};
+  // Inject unified compileMode + enginePref + live speed badge via LSBus
+  if (window.LSBus) {
+    window.LSBus.intercept('before-compile', (parsed) => {
       parsed.activeFile = typeof currentFile !== 'undefined' ? currentFile : '';
       parsed.compileMode = nextForceFull ? 'full' : compileMode;
       parsed.enginePref = enginePref;
@@ -309,32 +302,25 @@
       parsed.fast = (parsed.compileMode !== 'full');
       if (nextForceFull) parsed.forceFull = true;
       nextForceFull = false;
-      nextInit = { ...init, body: JSON.stringify(parsed) };
-    } catch {}
+      return parsed;
+    }, 10);
 
-    const res = await origFetch(input, nextInit);
-
-    try {
-      const clone = res.clone();
-      clone.json().then((data) => {
-        if (data && data.turbo) {
-          lastTurbo = data.turbo;
-          const extra = data.turbo.downloadedPkgs > 0
-            ? `+${data.turbo.downloadedPkgs} pkgs`
-            : (data.turbo.passes ? `${data.turbo.passes}p` : data.turbo.modeLabel);
-          const badge = data.turbo.cacheHit
-            ? `⚡ ${fmtTime(data.turbo.durationMs)} · Cached`
-            : `⚡ ${fmtTime(data.turbo.durationMs)} · ${data.turbo.modeLabel} (${extra})`;
-          setTimeout(() => {
-            const stTxt = document.getElementById('statusText');
-            if (stTxt && !/error|fail/i.test(stTxt.textContent || '')) stTxt.textContent = badge;
-          }, 90);
-        }
-      }).catch(() => {});
-    } catch {}
-
-    return res;
-  };
+    window.LSBus.on('after-compile', ({ data }) => {
+      if (data && data.turbo) {
+        lastTurbo = data.turbo;
+        const extra = data.turbo.downloadedPkgs > 0
+          ? `+${data.turbo.downloadedPkgs} pkgs`
+          : (data.turbo.passes ? `${data.turbo.passes}p` : data.turbo.modeLabel);
+        const badge = data.turbo.cacheHit
+          ? `⚡ ${fmtTime(data.turbo.durationMs)} · Cached`
+          : `⚡ ${fmtTime(data.turbo.durationMs)} · ${data.turbo.modeLabel} (${extra})`;
+        setTimeout(() => {
+          const stTxt = document.getElementById('statusText');
+          if (stTxt && !/error|fail/i.test(stTxt.textContent || '')) stTxt.textContent = badge;
+        }, 90);
+      }
+    }, 30);
+  }
 
   // Auto-upgrade to Final Full before exporting PDF or Word if user was in Quick Draft
   document.addEventListener('click', (e) => {
@@ -357,7 +343,7 @@
     let info = null;
     if (typeof currentProject !== 'undefined' && currentProject) {
       try {
-        const r = await origFetch(`/api/projects/${encodeURIComponent(currentProject)}/turbo-stats`);
+        const r = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/turbo-stats`);
         if (r.ok) info = await r.json();
       } catch {}
     }
@@ -464,7 +450,7 @@
       pop.classList.remove('open');
       nextForceFull = true;
       if (typeof currentProject !== 'undefined' && currentProject) {
-        await origFetch(`/api/projects/${encodeURIComponent(currentProject)}/turbo-clear-cache`, { method: 'POST' }).catch(() => {});
+        await fetch(`/api/projects/${encodeURIComponent(currentProject)}/turbo-clear-cache`, { method: 'POST' }).catch(() => {});
       }
       if (typeof window.saveAndCompile === 'function') window.saveAndCompile(false);
     };

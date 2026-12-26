@@ -98,30 +98,7 @@ const KEY_OPERATORS = {
   '\\triangleleft': 'Ideal / normal subgroup'
 };
 
-function stripComment(line) {
-  let esc = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (ch === '\\') { esc = !esc; continue; }
-    if (ch === '%' && !esc) return line.slice(0, i);
-    esc = false;
-  }
-  return line;
-}
-
-function readBalanced(str, startIdx, openCh = '{', closeCh = '}') {
-  if (str[startIdx] !== openCh) return null;
-  let depth = 0;
-  for (let i = startIdx; i < str.length; i++) {
-    if (str[i] === '\\') { i++; continue; }
-    if (str[i] === openCh) depth++;
-    else if (str[i] === closeCh) {
-      depth--;
-      if (depth === 0) return { content: str.slice(startIdx + 1, i), end: i + 1 };
-    }
-  }
-  return null;
-}
+const { stripLineComment: stripComment, readBalanced } = require('./lib/tex-utils');
 
 function classifyCanonicalType(displayType) {
   const s = String(displayType || '').toLowerCase();

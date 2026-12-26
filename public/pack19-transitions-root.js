@@ -280,59 +280,43 @@
     }
   }
 
-  // Intercept openFile() cleanly during a project open so the root file opens directly (no flash of abstract.tex!)
-  function hookOpenFileAndLoadProjects() {
-    if (typeof window.openFile === 'function' && !window.openFile._p19Wrapped) {
-      const origOpenFile = window.openFile;
-      const wrappedOpen = async function(requestedName) {
-        if (
-          activeRootRedirect &&
-          !isGuestMode() &&
-          Date.now() < activeRootRedirect.expires &&
-          typeof currentProject !== 'undefined' &&
-          currentProject === activeRootRedirect.project &&
-          activeRootRedirect.rootFile
-        ) {
-          const targetRoot = activeRootRedirect.rootFile;
-          activeRootRedirect = null;
-          syncMainFileDropdown(targetRoot);
-          try {
-            return await origOpenFile.call(this, targetRoot);
-          } catch {
-            return await origOpenFile.call(this, requestedName);
-          }
-        }
-        return await origOpenFile.apply(this, arguments);
-      };
-      wrappedOpen._p19Wrapped = true;
-      window.openFile = wrappedOpen;
-    }
+  // Route project opens directly to root file via LSBus (no flash of abstract.tex!)
+  if (window.LSBus) {
+    window.LSBus.intercept('before-open-file', (ctx) => {
+      if (
+        activeRootRedirect &&
+        !isGuestMode() &&
+        Date.now() < activeRootRedirect.expires &&
+        typeof currentProject !== 'undefined' &&
+        currentProject === activeRootRedirect.project &&
+        activeRootRedirect.rootFile
+      ) {
+        const targetRoot = activeRootRedirect.rootFile;
+        activeRootRedirect = null;
+        syncMainFileDropdown(targetRoot);
+        ctx.fallbackName = ctx.name;
+        ctx.name = targetRoot;
+      }
+    }, 10);
 
-    if (typeof window.loadProjects === 'function' && !window.loadProjects._p19Wrapped) {
-      const origLoadProjects = window.loadProjects;
-      const wrappedLP = async function(preferredProject) {
-        const prevProj = typeof currentProject !== 'undefined' ? currentProject : '';
-        if (preferredProject && !isGuestMode() && preferredProject !== prevProj) {
-          const rf = rootMapCache[preferredProject];
-          if (rf && !activeRootRedirect) {
-            activeRootRedirect = { project: preferredProject, rootFile: rf, expires: Date.now() + 3000 };
-          }
+    window.LSBus.on('before-projects-load', ({ preferredProject, prevProject }) => {
+      if (preferredProject && !isGuestMode() && preferredProject !== prevProject) {
+        const rf = rootMapCache[preferredProject];
+        if (rf && !activeRootRedirect) {
+          activeRootRedirect = { project: preferredProject, rootFile: rf, expires: Date.now() + 3000 };
         }
-        const out = await origLoadProjects.apply(this, arguments);
+      }
+    }, 10);
 
-        // Safety net: ensure root file is open if project changed and rootFile wasn't cached beforehand
-        if (!isGuestMode() && typeof currentProject !== 'undefined' && currentProject && currentProject !== prevProj) {
-          const rf = await resolveRootFileForProject(currentProject);
-          if (rf && typeof currentFile !== 'undefined' && currentFile !== rf) {
-            syncMainFileDropdown(rf);
-            try { await window.openFile(rf); } catch {}
-          }
+    window.LSBus.on('projects-loaded', async ({ project, prevProject }) => {
+      if (!isGuestMode() && project && project !== prevProject) {
+        const rf = await resolveRootFileForProject(project);
+        if (rf && typeof currentFile !== 'undefined' && currentFile !== rf) {
+          syncMainFileDropdown(rf);
+          try { await window.openFile(rf); } catch {}
         }
-        return out;
-      };
-      wrappedLP._p19Wrapped = true;
-      window.loadProjects = wrappedLP;
-    }
+      }
+    }, 10);
   }
 
   // =========================================================================
@@ -492,9 +476,14 @@
     }, true);
   }
 
+  window.addEventListener('ls:root-changed', (e) => {
+    if (e.detail && e.detail.project && e.detail.rootFile) {
+      rootMapCache[e.detail.project] = e.detail.rootFile;
+    }
+  });
+
   // Initialize cleanly after all earlier packs mount
   setTimeout(() => {
-    hookOpenFileAndLoadProjects();
     refreshRootMap();
   }, 220);
 })();

@@ -1,6 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { createLogger } = require('./lib/debug');
+const dbg = createLogger('synctex');
 
 module.exports = function registerPack6Sync(app, { PROJECTS_DIR, safeName, listFilesRecursive }) {
   const synctexCache = new Map();
@@ -11,7 +13,7 @@ module.exports = function registerPack6Sync(app, { PROJECTS_DIR, safeName, listF
     const lowerMap = new Map();
     for (const f of all) lowerMap.set(f.toLowerCase(), f);
     let realProj = projDir;
-    try { realProj = fs.realpathSync(projDir); } catch {}
+    try { realProj = fs.realpathSync(projDir); } catch (err) { dbg('realpathSync failed', err); }
     return { all, tex, lowerMap, realProj };
   }
 
@@ -74,6 +76,19 @@ module.exports = function registerPack6Sync(app, { PROJECTS_DIR, safeName, listF
     const text = zlib.gunzipSync(fs.readFileSync(gzPath)).toString('utf8');
     const lines = text.split(/\r?\n/);
 
+    let stagedFiles = {};
+    try {
+      const stFile = path.join(projDir, '.turbo_state.json');
+      if (fs.existsSync(stFile)) {
+        const parsed = JSON.parse(fs.readFileSync(stFile, 'utf8'));
+        if (parsed && parsed.lastStagedFiles && typeof parsed.lastStagedFiles === 'object') {
+          stagedFiles = parsed.lastStagedFiles;
+        }
+      }
+    } catch (err) {
+      dbg('failed reading .turbo_state.json', err);
+    }
+
     const inputs = new Map();
     let unit = 1, mag = 1000, xOff = 0, yOff = 0;
     let currentPage = 0, lastH = 0, lastV = 0;
@@ -88,7 +103,12 @@ module.exports = function registerPack6Sync(app, { PROJECTS_DIR, safeName, listF
         const m = ln.match(/^Input:(\d+):(.+)$/);
         if (m) {
           const rawIn = m[2].replace(/\\/g, '/');
-          const matched = /(?:^|\/)_turbo_build\.tex$/i.test(rawIn) ? mainFile : resolveInputPath(rawIn, projDir, idx);
+          const base = path.posix.basename(rawIn);
+          const matched = /(?:^|\/)_turbo_build\.tex$/i.test(rawIn)
+            ? mainFile
+            : (stagedFiles[base]
+                ? (resolveInputPath(stagedFiles[base], projDir, idx) || stagedFiles[base])
+                : resolveInputPath(rawIn, projDir, idx));
           if (matched) inputs.set(m[1], matched);
         }
         continue;

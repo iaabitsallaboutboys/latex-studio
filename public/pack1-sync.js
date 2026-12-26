@@ -264,11 +264,44 @@
     });
   }
 
+  const pathIsTurbo = (f) => /(?:^|\/)_turbo_/i.test(String(f || ''));
+
+  function resolveProjectFile(file) {
+    const cleanFile = String(file || '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
+    if (!cleanFile) return '';
+    const projFiles = [...document.querySelectorAll('#fileList .file-item')]
+      .map(el => el.dataset.name)
+      .filter(Boolean);
+    if (!projFiles.length) return pathIsTurbo(cleanFile) ? null : cleanFile;
+    if (projFiles.includes(cleanFile)) return cleanFile;
+    const low = cleanFile.toLowerCase();
+    const ci = projFiles.find(f => f.toLowerCase() === low);
+    if (ci) return ci;
+    const suffixHits = projFiles.filter(f => {
+      const fl = f.toLowerCase();
+      return low.endsWith('/' + fl) || fl.endsWith('/' + low);
+    });
+    if (suffixHits.length === 1) return suffixHits[0];
+    if (pathIsTurbo(cleanFile)) return null;
+    return cleanFile;
+  }
+
   async function jumpToSource(file, line, pulse = true) {
-    const cleanFile = String(file || '').replace(/^\.\//, '');
-    if (cleanFile && cleanFile !== currentFile) {
-      try { await openFile(cleanFile); } catch {}
+    const target = resolveProjectFile(file);
+    if (!target) {
+      setStatus('Source file unavailable', '');
+      return false;
     }
+    if (target !== currentFile) {
+      try {
+        const ok = await openFile(target);
+        if (ok === false) return false;
+      } catch {
+        return false;
+      }
+    }
+    const row = [...document.querySelectorAll('#fileList .file-item')].find(el => el.dataset.name === target);
+    if (row) row.scrollIntoView({ block: 'nearest' });
     const ln = Math.min(cm.lineCount() - 1, Math.max(0, (parseInt(line, 10) || 1) - 1));
     cm.setCursor({ line: ln, ch: 0 });
     cm.scrollIntoView({ line: ln, ch: 0 }, 120);
@@ -280,6 +313,7 @@
         setTimeout(() => cm.removeLineClass(h, 'background', 'cm-synctex-jump'), 1100);
       }
     }
+    return true;
   }
 
   diagBadge.onclick = async () => {
@@ -290,10 +324,32 @@
     ];
     const d = ordered[diagCycleIdx % ordered.length];
     diagCycleIdx = (diagCycleIdx + 1) % ordered.length;
-    await jumpToSource(d.file, d.line, false);
-    document.getElementById('diagToastMsg').textContent = `${d.file}:${d.line} — ${d.message}`;
+    const jumped = await jumpToSource(d.file, d.line, true);
+    document.getElementById('diagToastMsg').textContent = `${d.file}:${d.line} — ${d.message}${jumped ? '' : ' (file not in project)'}`;
     diagToast.className = 'diag-toast show' + (d.severity === 'warning' ? ' warn' : '');
   };
+
+  let lastDiagProject = null;
+  function clearStaleDiagnosticsIfProjectChanged() {
+    if (lastDiagProject !== currentProject) {
+      lastDiagProject = currentProject;
+      currentDiagnostics = [];
+      diagCycleIdx = 0;
+      applyDiagnosticsToEditor();
+    }
+  }
+  const projSel1 = document.getElementById('projectSelect');
+  if (projSel1) {
+    projSel1.addEventListener('change', () => {
+      lastDiagProject = projSel1.value || currentProject;
+      currentDiagnostics = [];
+      diagCycleIdx = 0;
+      applyDiagnosticsToEditor();
+    });
+  }
+  if (window.LSBus) {
+    window.LSBus.on('before-files-load', () => clearStaleDiagnosticsIfProjectChanged(), 10);
+  }
 
   // Show toast when cursor enters an error/warning line
   cm.on('cursorActivity', () => {
@@ -339,11 +395,9 @@
   }
 
   // Re-apply highlights when switching files
-  const origOpenFile = window.openFile;
-  window.openFile = async function(name) {
-    await origOpenFile(name);
-    applyDiagnosticsToEditor();
-  };
+  if (window.LSBus) {
+    window.LSBus.on('file-opened', () => applyDiagnosticsToEditor(), 10);
+  }
 
   // =========================================================================
   // 3. SCROLL-POSITION MEMORY + ATOMIC PDF RENDERING + INVERSE SYNCTEX

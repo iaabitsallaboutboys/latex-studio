@@ -1,6 +1,9 @@
 const fs = require('fs');
 const path = require('path');
 const cp = require('child_process');
+const { splitLineComment, readBalanced } = require('./lib/tex-utils');
+const { createLogger } = require('./lib/debug');
+const dbg = createLogger('compat');
 
 const RTL_LANG_RE = /\b(?:arabic|hebrew|persian|farsi|urdu|syriac|kurdish|pashto|yiddish)\b/i;
 const IMAGE_EXTS = ['.png', '.jpg', '.jpeg', '.pdf', '.eps', '.svg'];
@@ -59,7 +62,9 @@ function getInstalledFonts() {
         if (clean) set.add(clean);
       }
     }
-  } catch {}
+  } catch (err) {
+    dbg('fc-list font probe failed', err);
+  }
   installedFontsCache = set;
   return set;
 }
@@ -78,30 +83,6 @@ function defaultFallbackForSlot(slot) {
   return 'Latin Modern Roman';
 }
 
-function splitLineComment(line) {
-  let esc = false;
-  for (let i = 0; i < line.length; i++) {
-    if (line[i] === '\\') { esc = !esc; continue; }
-    if (line[i] === '%' && !esc) return [line.slice(0, i), line.slice(i)];
-    esc = false;
-  }
-  return [line, ''];
-}
-
-function readBalanced(str, startIdx, openCh = '{', closeCh = '}') {
-  if (str[startIdx] !== openCh) return null;
-  let depth = 0;
-  for (let i = startIdx; i < str.length; i++) {
-    if (str[i] === '\\') { i++; continue; }
-    if (str[i] === openCh) depth++;
-    else if (str[i] === closeCh) {
-      depth--;
-      if (depth === 0) return { content: str.slice(startIdx + 1, i), end: i + 1 };
-    }
-  }
-  return null;
-}
-
 // Detect mismatched image header (e.g. JPEG saved with .png extension)
 function detectRealImageExt(fullPath) {
   try {
@@ -114,7 +95,9 @@ function detectRealImageExt(fullPath) {
     if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return '.jpg';
     if (buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46) return '.pdf';
     if (buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 && buf.slice(8, 12).toString('ascii') === 'WEBP') return '.webp';
-  } catch {}
+  } catch (err) {
+    dbg(`detectRealImageExt failed: ${fullPath}`, err);
+  }
   return null;
 }
 
@@ -253,7 +236,7 @@ function applyCompatShims(rawTex, failedFontsSet = new Set(), envOpts = {}) {
     projectFiles = null,
     shadowPrefix = '_turbo_',
     isRoot = true,
-    _state = { incIdx: 0, imgIdx: 0, stagedMap: new Map(), visited: new Set() }
+    _state = { incIdx: 0, imgIdx: 0, stagedMap: new Map(), stagedToReal: new Map(), visited: new Set() }
   } = envOpts || {};
 
   const rootDirPosix = rootRel ? path.posix.dirname(rootRel) : '.';
@@ -420,7 +403,10 @@ function applyCompatShims(rawTex, failedFontsSet = new Set(), envOpts = {}) {
                 fs.copyFileSync(fullAssetPath, path.join(shadowDir, stagedName));
                 finalRef = stagedName;
                 _state.stagedMap.set(cacheKey, stagedName);
-              } catch {}
+                _state.stagedToReal.set(stagedName, hit.rel);
+              } catch (err) {
+                dbg(`stage image copy failed: ${hit.rel}`, err);
+              }
             }
           }
           recordFix(`image: ${rawPath} → ${hit.rel}${extMismatch ? ` (${realExt.slice(1)} header)` : ''}`);
@@ -458,10 +444,12 @@ function applyCompatShims(rawTex, failedFontsSet = new Set(), envOpts = {}) {
 
         const fullChild = projDir ? path.join(projDir, hit.rel) : '';
         const hasSpecialChars = /[&#%~\s]/.test(hit.rel);
+        const cacheKey = `tex:${hit.rel}`;
+        const alreadyStaged = _state.stagedMap.get(cacheKey);
         let childContent = null;
-        let childShimmed = false;
+        let childShimmed = Boolean(alreadyStaged);
 
-        if (fullChild && fs.existsSync(fullChild) && !_state.visited.has(hit.rel)) {
+        if (!alreadyStaged && fullChild && fs.existsSync(fullChild) && !_state.visited.has(hit.rel)) {
           _state.visited.add(hit.rel);
           try {
             const rawChild = fs.readFileSync(fullChild, 'utf8');
@@ -479,16 +467,17 @@ function applyCompatShims(rawTex, failedFontsSet = new Set(), envOpts = {}) {
               childContent = subRes.content;
               childShimmed = true;
             }
-          } catch {}
+          } catch (err) {
+            dbg(`recursive shim failed: ${hit.rel}`, err);
+          }
         }
 
         if (!hit.needsRewrite && !hasSpecialChars && !childShimmed) return match;
 
         let targetRef = makeRelFromShadowDir(projDir, shadowDir, hit.rel);
         if ((hasSpecialChars || childShimmed) && shadowDir && fullChild && fs.existsSync(fullChild)) {
-          const cacheKey = `tex:${hit.rel}`;
-          if (_state.stagedMap.has(cacheKey)) {
-            targetRef = _state.stagedMap.get(cacheKey);
+          if (alreadyStaged) {
+            targetRef = alreadyStaged;
           } else {
             const stagedName = `${shadowPrefix}inc_${++_state.incIdx}.tex`;
             try {
@@ -496,7 +485,10 @@ function applyCompatShims(rawTex, failedFontsSet = new Set(), envOpts = {}) {
               else fs.copyFileSync(fullChild, path.join(shadowDir, stagedName));
               targetRef = stagedName;
               _state.stagedMap.set(cacheKey, stagedName);
-            } catch {}
+              _state.stagedToReal.set(stagedName, hit.rel);
+            } catch (err) {
+              dbg(`stage include write failed: ${hit.rel}`, err);
+            }
           }
         }
 
@@ -535,9 +527,9 @@ function applyCompatShims(rawTex, failedFontsSet = new Set(), envOpts = {}) {
         const injectSnippet = `\\makeatletter\\@ifundefined{Ginput@path}{\\def\\Ginput@path{${gPaths}}}{\\g@addto@macro\\Ginput@path{${gPaths}}}\\makeatother`;
         const linesArr = out.split(/\r?\n/);
         for (let idx = 0; idx < linesArr.length; idx++) {
-          const [codePart] = splitLineComment(linesArr[idx]);
+          const [codePart, commentPart] = splitLineComment(linesArr[idx]);
           if (/\\begin\s*\{document\}/.test(codePart)) {
-            linesArr.splice(idx, 0, injectSnippet);
+            linesArr[idx] = codePart.replace(/\\begin\s*\{document\}/, (m) => `${injectSnippet} ${m}`) + commentPart;
             out = linesArr.join('\n');
             recordFix(`graphicspath: added ${[...imgDirs].join(', ')}`);
             break;
@@ -550,7 +542,8 @@ function applyCompatShims(rawTex, failedFontsSet = new Set(), envOpts = {}) {
   return {
     content: out,
     fixes,
-    changed: out !== rawTex
+    changed: out !== rawTex,
+    stagedFiles: Object.fromEntries(_state.stagedToReal.entries())
   };
 }
 

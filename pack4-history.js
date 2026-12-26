@@ -1,5 +1,7 @@
 const fs = require('fs');
 const path = require('path');
+const { createLogger } = require('./lib/debug');
+const dbg = createLogger('history');
 
 const TEXT_EXT = /\.(tex|bib|sty|cls|txt|md|cfg|def|bst|json|csv)$/i;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
@@ -23,7 +25,9 @@ module.exports = function registerPack4Routes(app, { PROJECTS_DIR, safeName, res
         if (st.size <= MAX_FILE_BYTES) {
           map[f] = fs.readFileSync(full, 'utf8');
         }
-      } catch {}
+      } catch (err) {
+        dbg(`readProjectTextFiles skipped ${f}`, err);
+      }
     }
     return map;
   }
@@ -44,7 +48,9 @@ module.exports = function registerPack4Routes(app, { PROJECTS_DIR, safeName, res
           fileCount: Object.keys(raw.files || {}).length,
           fileNames: Object.keys(raw.files || {}).sort()
         });
-      } catch {}
+      } catch (err) {
+        dbg(`listSnapshots skipped ${name}`, err);
+      }
     }
     return items.sort((a, b) => b.createdAt - a.createdAt);
   }
@@ -69,7 +75,9 @@ module.exports = function registerPack4Routes(app, { PROJECTS_DIR, safeName, res
               deduplicated: true
             };
           }
-        } catch {}
+        } catch (err) {
+          dbg('dedupe snapshot read failed', err);
+        }
       }
     }
 
@@ -90,7 +98,7 @@ module.exports = function registerPack4Routes(app, { PROJECTS_DIR, safeName, res
       const autos = all.filter(s => s.reason !== 'manual').reverse();
       const toRemove = all.length - MAX_SNAPSHOTS;
       for (let i = 0; i < Math.min(toRemove, autos.length); i++) {
-        try { fs.unlinkSync(path.join(dir, autos[i].id + '.json')); } catch {}
+        try { fs.unlinkSync(path.join(dir, autos[i].id + '.json')); } catch (err) { dbg('prune snapshot unlink failed', err); }
       }
     }
 

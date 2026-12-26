@@ -342,10 +342,8 @@
   }
 
   // Track last opened project/file
-  const origOpenFile5 = window.openFile;
-  if (typeof origOpenFile5 === 'function') {
-    window.openFile = async function(name) {
-      await origOpenFile5(name);
+  if (window.LSBus) {
+    window.LSBus.on('file-opened', () => {
       if (currentProject) {
         setLastOpened(currentProject, currentFile);
         const p = getPending();
@@ -355,7 +353,7 @@
         }
         syncPendingUi();
       }
-    };
+    }, 20);
   }
 
   document.getElementById('projectSelect').addEventListener('change', () => {

@@ -441,9 +441,8 @@
   cm.on('scroll', hidePeek);
   cm.on('blur', () => setTimeout(() => { if (!peekHovering) hidePeek(); }, 200));
 
-  const origSave8 = window.saveCurrentFile;
-  if (typeof origSave8 === 'function') {
-    window.saveCurrentFile = async function() { await origSave8(); fetchAnalysis(true); };
+  if (window.LSBus) {
+    window.LSBus.on('file-saved', () => { fetchAnalysis(true); }, 30);
   }
   document.getElementById('projectSelect').addEventListener('change', () => {
     analysisCache = { project: null, data: null, fetchedAt: 0 };

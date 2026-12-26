@@ -1055,6 +1055,7 @@
   }
   function scheduleHidePeek() {
     if (!sidebarEl.classList.contains('collapsed')) return;
+    if (document.getElementById('p13FileMenu')?.classList.contains('open')) return;
     clearTimeout(peekHideTimer);
     peekHideTimer = setTimeout(() => sidebarEl.classList.remove('peek'), 260);
   }
@@ -1122,7 +1123,7 @@
       item.appendChild(del);
 
       item.onclick = (e) => {
-        if (e.target.closest('.file-del')) return;
+        if (e.target.closest('.file-del, .ft-more-btn, .ft-item-acts')) return;
         openFile(name);
         if (sidebarEl.classList.contains('collapsed')) sidebarEl.classList.remove('peek');
       };
@@ -1130,7 +1131,7 @@
         e.stopPropagation();
         if (!(await (window.lsConfirm ? window.lsConfirm(`Delete file "${name}"?`) : confirm(`Delete ${name}?`)))) return;
         await fetch(`/api/projects/${encodeURIComponent(currentProject)}/file?name=${encodeURIComponent(name)}`, { method: 'DELETE' });
-        if (currentFile === name) currentFile = null;
+        if (currentFile === name) { currentFile = null; isDirty = false; }
         await loadFiles();
       };
       list.appendChild(item);
@@ -1153,33 +1154,57 @@
   }
 
   async function openFile(name) {
-    if (isDirty && currentFile && !isBinary(currentFile)) await saveCurrentFile();
+    if (!name || !currentProject) return false;
+
+    if (isImage(name)) {
+      if (isDirty && currentFile && !isBinary(currentFile)) await saveCurrentFile();
+      currentFile = name;
+      document.querySelectorAll('.file-item').forEach(el => {
+        el.classList.toggle('active', el.dataset.name === name);
+      });
+      cm.getWrapperElement().style.display = 'none';
+      $('imagePreview').style.display = 'flex';
+      $('previewImg').src = `/files/${encodeURIComponent(currentProject)}/${encodePath(name)}?t=${Date.now()}`;
+      return true;
+    }
+
+    if (name.endsWith('.pdf')) {
+      if (isDirty && currentFile && !isBinary(currentFile)) await saveCurrentFile();
+      currentFile = name;
+      document.querySelectorAll('.file-item').forEach(el => {
+        el.classList.toggle('active', el.dataset.name === name);
+      });
+      $('imagePreview').style.display = 'none';
+      cm.getWrapperElement().style.display = 'block';
+      currentPdfUrl = `/files/${encodeURIComponent(currentProject)}/${encodePath(name)}?t=${Date.now()}`;
+      renderPdf(currentPdfUrl);
+      return true;
+    }
+
+    let res, data;
+    try {
+      res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/file?name=${encodeURIComponent(name)}`);
+      if (!res.ok) {
+        setStatus(`File not found: ${name.split('/').pop()}`, 'err');
+        return false;
+      }
+      data = await res.json();
+    } catch {
+      setStatus(`Failed to open: ${name.split('/').pop()}`, 'err');
+      return false;
+    }
+
+    if (isDirty && currentFile && currentFile !== name && !isBinary(currentFile)) await saveCurrentFile();
     currentFile = name;
     document.querySelectorAll('.file-item').forEach(el => {
       el.classList.toggle('active', el.dataset.name === name);
     });
-
-    if (isImage(name)) {
-      cm.getWrapperElement().style.display = 'none';
-      $('imagePreview').style.display = 'flex';
-      $('previewImg').src = `/files/${encodeURIComponent(currentProject)}/${encodePath(name)}?t=${Date.now()}`;
-      return;
-    }
-
     $('imagePreview').style.display = 'none';
     cm.getWrapperElement().style.display = 'block';
-
-    if (name.endsWith('.pdf')) {
-      currentPdfUrl = `/files/${encodeURIComponent(currentProject)}/${encodePath(name)}?t=${Date.now()}`;
-      renderPdf(currentPdfUrl);
-      return;
-    }
-
-    const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/file?name=${encodeURIComponent(name)}`);
-    const data = await res.json();
     cm.setValue(data.content || '');
     isDirty = false;
     cm.refresh();
+    return true;
   }
 
   async function saveAndCompile() {
@@ -1517,6 +1542,7 @@
   loadConfig();
   loadProjects();
 </script>
+<script src="/ls-bus.js"></script>
 <script src="/snippets.js"></script>
 <script src="/autocomplete.js"></script>
 <script src="/autopairs.js"></script>

@@ -353,7 +353,7 @@
     if (avail.length) {
       tabs = tabs.filter(t => avail.includes(t));
     }
-    if (currentFile && isEditableTabFile(currentFile) && !tabs.includes(currentFile)) {
+    if (currentFile && isEditableTabFile(currentFile) && (!avail.length || avail.includes(currentFile)) && !tabs.includes(currentFile)) {
       tabs.push(currentFile);
     }
     setProjectTabs(currentProject, tabs);
@@ -519,20 +519,10 @@
     }
   });
 
-  // Hook openFile & loadFiles so tabs stay completely in sync
-  const prevOpenFile10 = window.openFile;
-  if (typeof prevOpenFile10 === 'function') {
-    window.openFile = async function(name) {
-      await prevOpenFile10(name);
-      registerOpenTab(name);
-    };
-  }
-  const prevLoadFiles10 = window.loadFiles;
-  if (typeof prevLoadFiles10 === 'function') {
-    window.loadFiles = async function() {
-      await prevLoadFiles10();
-      renderTabs();
-    };
+  // Subscribe via LSBus so tabs stay completely in sync
+  if (window.LSBus) {
+    window.LSBus.on('file-opened', ({ file }) => registerOpenTab(file), 30);
+    window.LSBus.on('files-loaded', () => renderTabs(), 30);
   }
 
   cm.on('change', updateActiveTabDirty);

@@ -563,29 +563,20 @@
   });
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') pop.classList.remove('open'); }, true);
 
+  if (window.LSBus) {
+    window.LSBus.on('file-opened', async () => {
+      await refreshProjectLintContext(false);
+      runSmartLint();
+    }, 50);
+    window.LSBus.on('file-saved', async () => {
+      await refreshProjectLintContext(true);
+      runSmartLint();
+    }, 40);
+  }
+
   setTimeout(async () => {
     mountSmartLintPill();
     if (typeof cm !== 'undefined') cm.on('change', scheduleSmartLint);
-
-    const origOpen24 = window.openFile;
-    if (typeof origOpen24 === 'function') {
-      window.openFile = async function() {
-        const res = await origOpen24.apply(this, arguments);
-        await refreshProjectLintContext(false);
-        runSmartLint();
-        return res;
-      };
-    }
-    const origSave24 = window.saveCurrentFile;
-    if (typeof origSave24 === 'function') {
-      window.saveCurrentFile = async function() {
-        const res = await origSave24.apply(this, arguments);
-        await refreshProjectLintContext(true);
-        runSmartLint();
-        return res;
-      };
-    }
-
     await refreshProjectLintContext(true);
     runSmartLint();
   }, 320);

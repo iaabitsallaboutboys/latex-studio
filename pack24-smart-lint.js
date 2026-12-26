@@ -1,32 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { resolveTexIncludePath } = require('./pack23-compat');
-
-function stripComments(src) {
-  return String(src || '').split(/\r?\n/).map(line => {
-    let esc = false;
-    for (let i = 0; i < line.length; i++) {
-      if (line[i] === '\\') { esc = !esc; continue; }
-      if (line[i] === '%' && !esc) return line.slice(0, i);
-      esc = false;
-    }
-    return line;
-  }).join('\n');
-}
-
-function readBalanced(str, startIdx, openCh = '{', closeCh = '}') {
-  if (str[startIdx] !== openCh) return null;
-  let depth = 0;
-  for (let i = startIdx; i < str.length; i++) {
-    if (str[i] === '\\') { i++; continue; }
-    if (str[i] === openCh) depth++;
-    else if (str[i] === closeCh) {
-      depth--;
-      if (depth === 0) return { content: str.slice(startIdx + 1, i), end: i + 1 };
-    }
-  }
-  return null;
-}
+const { stripComments, readBalanced } = require('./lib/tex-utils');
 
 function collectProjectLintContext(projDir, listFilesRecursive) {
   const allFiles = listFilesRecursive(projDir).filter(f => !path.basename(f).startsWith('_turbo_'));

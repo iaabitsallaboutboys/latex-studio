@@ -4,11 +4,18 @@ const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
 const AdmZip = require('adm-zip');
+const { stripLineComment, readBalanced } = require('./lib/tex-utils');
+const { createLogger } = require('./lib/debug');
+const dbg = createLogger('workspace');
 
 let analyzeTexRoots = null;
+let renameManualRootIfMatches = null;
+let clearManualRootIfMatches = null;
 try {
-  ({ analyzeTexRoots } = require('./pack9-root-detect'));
-} catch {}
+  ({ analyzeTexRoots, renameManualRootIfMatches, clearManualRootIfMatches } = require('./pack9-root-detect'));
+} catch (err) {
+  dbg('pack9-root-detect unavailable', err);
+}
 
 const BUILD_JUNK_RE = /\.(aux|bbl|blg|toc|out|nav|snm|vrb|lof|lot|fls|fdb_latexmk|log|bcf|run\.xml|synctex\.gz|xdv|idx|ilg|ind|glo|gls|acn|acr|alg)$/i;
 const isJunk = (name) => !name || name.startsWith('.') || name === '__MACOSX' || name === '.tikz_sandbox' || BUILD_JUNK_RE.test(name);
@@ -39,30 +46,6 @@ const DEFAULT_SNIPPETS = [
     body: '\\begin{definition}\\label{def:$0}\n  $SEL\n\\end{definition}\n'
   }
 ];
-
-function stripLineComment(line) {
-  let esc = false;
-  for (let i = 0; i < line.length; i++) {
-    if (line[i] === '\\') { esc = !esc; continue; }
-    if (line[i] === '%' && !esc) return line.slice(0, i);
-    esc = false;
-  }
-  return line;
-}
-
-function readBalanced(str, startIdx, openCh = '{', closeCh = '}') {
-  if (str[startIdx] !== openCh) return null;
-  let depth = 0;
-  for (let i = startIdx; i < str.length; i++) {
-    if (str[i] === '\\') { i++; continue; }
-    if (str[i] === openCh) depth++;
-    else if (str[i] === closeCh) {
-      depth--;
-      if (depth === 0) return { content: str.slice(startIdx + 1, i), end: i + 1 };
-    }
-  }
-  return null;
-}
 
 function replaceCommandArg(src, cmdRegex, placeholderFn) {
   let out = '';
@@ -535,6 +518,7 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
 
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.renameSync(src, dest);
+    if (renameManualRootIfMatches) renameManualRootIfMatches(path.join(PROJECTS_DIR, project), oldPath, newPath);
     res.json({ ok: true, oldPath, newPath });
   });
 
@@ -562,6 +546,7 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
     const full = resolveInProject(project, folderPath);
     if (!full || !fs.existsSync(full)) return res.status(404).json({ error: 'Folder not found.' });
     fs.rmSync(full, { recursive: true, force: true });
+    if (clearManualRootIfMatches) clearManualRootIfMatches(path.join(PROJECTS_DIR, project), folderPath);
     res.json({ ok: true });
   });
 
