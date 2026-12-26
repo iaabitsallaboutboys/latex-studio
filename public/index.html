@@ -534,20 +534,20 @@
   .pill-sep { width: 1px; height: 14px; background: rgba(255, 255, 255, 0.15); margin: 0 3px; }
   #pageCount { padding: 0 6px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
 
-  /* Compact Floating AI Error-Fixer Drawer (doesn't squash editor/PDF) */
+  /* Modernized Chic Floating AI Helper Drawer */
   aside.ai-side {
     position: absolute;
     top: 10px;
     right: 10px;
     bottom: 10px;
-    width: 318px;
+    width: 356px;
     max-width: calc(100% - 20px);
-    background: rgba(16, 19, 28, 0.96);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid var(--border-strong);
-    border-radius: 12px;
-    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.72);
+    background: rgba(15, 18, 28, 0.94);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border: 1px solid rgba(167, 139, 250, 0.22);
+    border-radius: 16px;
+    box-shadow: 0 24px 58px rgba(0, 0, 0, 0.66), inset 0 1px 0 rgba(255, 255, 255, 0.08);
     display: flex;
     flex-direction: column;
     z-index: 45;
@@ -557,62 +557,348 @@
   aside.ai-side.hidden { display: none !important; }
 
   .ai-head {
-    height: 42px;
-    padding: 0 8px 0 12px;
+    height: 46px;
+    padding: 0 9px 0 13px;
     border-bottom: 1px solid var(--border);
-    background: linear-gradient(90deg, rgba(139, 92, 246, 0.12), transparent 75%);
+    background: linear-gradient(115deg, rgba(139, 92, 246, 0.16), rgba(99, 102, 241, 0.08) 55%, rgba(236, 72, 153, 0.06));
     display: flex;
     align-items: center;
-    gap: 7px;
-    font-weight: 600;
-    font-size: 13px;
+    gap: 8px;
+    font-weight: 650;
+    font-size: 13.5px;
+    letter-spacing: -0.01em;
+    flex-shrink: 0;
   }
-  .ai-head-icon { color: #a78bfa; display: inline-flex; }
-  .ai-chips {
-    padding: 8px 10px;
+  .ai-head-icon {
+    width: 26px;
+    height: 26px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #8b5cf6, #6366f1 65%, #ec4899);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 4px 14px rgba(139, 92, 246, 0.42);
+    flex-shrink: 0;
+  }
+  .ai-head-icon svg { width: 14px; height: 14px; }
+
+  /* Model Picker Bar */
+  .ai-model-bar {
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.02);
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  #aiModelPickerBtn {
+    flex: 1;
+    min-width: 0;
+    height: 30px;
+    padding: 0 9px;
+    border-radius: 10px;
+    border: 1px solid var(--border-strong);
+    background: var(--panel-2);
+    color: var(--text);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11.8px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+  }
+  #aiModelPickerBtn:hover,
+  #aiModelPickerBtn.open {
+    border-color: rgba(167, 139, 250, 0.55);
+    box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.14);
+  }
+  .ai-model-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--success);
+    box-shadow: 0 0 8px rgba(52, 211, 153, 0.65);
+    flex-shrink: 0;
+  }
+  .ai-model-dot.no-key { background: var(--warn); box-shadow: 0 0 8px rgba(251, 191, 36, 0.5); }
+  #aiModelLabel {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+  }
+  .ai-tier-pill {
+    font-size: 9.8px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: rgba(139, 92, 246, 0.18);
+    color: #c4b5fd;
+    border: 1px solid rgba(167, 139, 250, 0.3);
+    letter-spacing: 0.01em;
+    flex-shrink: 0;
+  }
+  #aiModelRefreshBtn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  #aiModelRefreshBtn.spinning svg { animation: aiSpin 0.8s linear infinite; }
+  @keyframes aiSpin { to { transform: rotate(360deg); } }
+
+  /* Floating Model Picker Popover */
+  #aiModelPop {
+    position: fixed;
+    z-index: 185;
+    width: 320px;
+    max-width: calc(100vw - 20px);
+    max-height: min(440px, 68vh);
+    display: none;
+    flex-direction: column;
+    border-radius: 15px;
+    background: rgba(15, 19, 30, 0.97);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border: 1px solid rgba(167, 139, 250, 0.25);
+    box-shadow: 0 22px 58px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    overflow: hidden;
+    color: var(--text);
+  }
+  #aiModelPop.open {
+    display: flex;
+    animation: lsMenuUnfurl 0.17s cubic-bezier(0.34,1.56,0.64,1) both;
+  }
+  .amp-head {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 650;
+  }
+  .amp-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .amp-group {
+    padding: 6px 8px 3px;
+    font-size: 9.8px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--faint);
+  }
+  .amp-item {
+    width: 100%;
+    height: auto;
+    padding: 7px 9px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text);
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s cubic-bezier(0.34,1.56,0.64,1);
+  }
+  .amp-item:hover { background: rgba(139, 92, 246, 0.12); transform: translateX(2px); }
+  .amp-item.active {
+    background: rgba(139, 92, 246, 0.16);
+    border-color: rgba(167, 139, 250, 0.42);
+  }
+  .amp-item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .amp-item-top { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .amp-item-top b { font-size: 12px; font-weight: 650; color: var(--text); }
+  .amp-item-desc { font-size: 10.6px; color: var(--muted); line-height: 1.3; }
+  .amp-live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success); flex-shrink: 0; margin-top: 5px; }
+  .amp-chk { width: 14px; height: 14px; color: #a78bfa; flex-shrink: 0; margin-top: 3px; }
+  .amp-foot {
+    padding: 7px 10px;
+    border-top: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.02);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* Quick Prompt Chips & Welcome Card */
+  .ai-chips {
+    padding: 7px 10px;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
     gap: 5px;
     border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
   }
-  .ai-chips button {
+  .ai-chips::-webkit-scrollbar { display: none; }
+  .ai-chips button,
+  .ai-welcome-chips button {
     height: 26px;
-    font-size: 11.5px;
-    padding: 0 9px;
+    font-size: 11.2px;
+    padding: 0 10px;
     border-radius: 999px;
     background: var(--panel-2);
     border: 1px solid var(--border);
     color: var(--muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: transform 0.14s cubic-bezier(0.34,1.56,0.64,1), border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
   }
-  .ai-chips button.chip-primary {
-    background: rgba(248, 113, 113, 0.14);
-    border-color: rgba(248, 113, 113, 0.4);
-    color: #fecaca;
+  .ai-chips button.chip-primary,
+  .ai-welcome-chips button.chip-primary {
+    background: rgba(244, 63, 94, 0.14);
+    border-color: rgba(251, 113, 133, 0.42);
+    color: #fecdd3;
   }
-  .ai-chips button:hover { color: #fff; border-color: rgba(167, 139, 250, 0.55); background: rgba(139, 92, 246, 0.18); }
+  .ai-chips button:hover,
+  .ai-welcome-chips button:hover {
+    color: #fff;
+    border-color: rgba(167, 139, 250, 0.58);
+    background: rgba(139, 92, 246, 0.2);
+    transform: translateY(-1px);
+  }
+
+  .ai-welcome {
+    padding: 16px 13px 13px;
+    border-radius: 14px;
+    background: linear-gradient(155deg, rgba(139, 92, 246, 0.14), rgba(99, 102, 241, 0.06) 60%, rgba(236, 72, 153, 0.07));
+    border: 1px solid rgba(167, 139, 250, 0.24);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 8px;
+  }
+  .ai-welcome-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #8b5cf6, #6366f1 62%, #ec4899);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-size: 18px;
+    box-shadow: 0 8px 22px rgba(139, 92, 246, 0.36);
+  }
+  .ai-welcome b { font-size: 13.5px; color: var(--text); }
+  .ai-welcome p { font-size: 11.6px; color: var(--muted); line-height: 1.45; }
+  .ai-welcome-chips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 5px;
+    margin-top: 2px;
+  }
 
   .ai-messages {
     flex: 1;
     overflow-y: auto;
-    padding: 10px;
+    padding: 11px;
     display: flex;
     flex-direction: column;
-    gap: 9px;
-    font-size: 12.5px;
-    line-height: 1.55;
+    gap: 10px;
+    font-size: 12.4px;
+    line-height: 1.56;
   }
-  .msg { padding: 9px 11px; border-radius: 10px; max-width: 100%; word-wrap: break-word; }
+  .msg { padding: 9px 12px; border-radius: 14px; max-width: 100%; word-wrap: break-word; }
   .msg.user {
-    background: linear-gradient(135deg, rgba(99, 102, 241, 0.26), rgba(139, 92, 246, 0.2));
-    border: 1px solid rgba(129, 140, 248, 0.34);
+    background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 15px 15px 5px 15px;
     align-self: flex-end;
     max-width: 90%;
     color: #fff;
+    box-shadow: 0 6px 18px rgba(99, 102, 241, 0.28);
   }
-  .msg.model { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); }
-  .msg.error { background: rgba(248, 113, 113, 0.12); border: 1px solid rgba(248, 113, 113, 0.38); color: #fecaca; }
+  .msg.model {
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid var(--border);
+    border-radius: 15px 15px 15px 5px;
+    color: var(--text);
+  }
+  .msg.error {
+    background: rgba(244, 63, 94, 0.12);
+    border: 1px solid rgba(251, 113, 133, 0.38);
+    border-radius: 12px;
+    color: #fecdd3;
+  }
+  .msg-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 5px;
+    font-size: 10px;
+    color: var(--faint);
+  }
+  .msg-meta-badge {
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: rgba(139, 92, 246, 0.16);
+    color: #c4b5fd;
+    font-weight: 600;
+  }
+  .msg h4.ai-h { font-size: 12.6px; font-weight: 700; margin: 6px 0 3px; color: var(--text); }
+  .msg ul.ai-ul, .msg ol.ai-ol { margin: 4px 0 4px 16px; padding: 0; }
+  .msg ul.ai-ul li, .msg ol.ai-ol li { margin: 2px 0; }
+  .msg blockquote.ai-bq {
+    margin: 5px 0;
+    padding: 4px 9px;
+    border-left: 2.5px solid #a78bfa;
+    background: rgba(139, 92, 246, 0.08);
+    border-radius: 0 7px 7px 0;
+    color: var(--muted);
+  }
+  .msg code.ai-inline {
+    font-family: "JetBrains Mono", Menlo, Consolas, monospace;
+    font-size: 11.2px;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: rgba(139, 92, 246, 0.14);
+    color: #c4b5fd;
+  }
 
-  .code-card { margin: 8px 0 3px; background: #090b10; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .ai-thinking {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 11.8px;
+  }
+  .ai-dots { display: inline-flex; gap: 3px; align-items: center; }
+  .ai-dots i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #a78bfa;
+    display: block;
+    animation: aiBounce 1.15s infinite ease-in-out;
+  }
+  .ai-dots i:nth-child(2) { animation-delay: 0.15s; background: #818cf8; }
+  .ai-dots i:nth-child(3) { animation-delay: 0.3s; background: #f472b6; }
+  @keyframes aiBounce {
+    0%, 80%, 100% { transform: scale(0.7); opacity: 0.45; }
+    40% { transform: scale(1.1); opacity: 1; }
+  }
+
+  .code-card { margin: 8px 0 3px; background: #090b10; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
   .code-card-head {
     display: flex;
     align-items: center;
@@ -620,43 +906,117 @@
     padding: 5px 8px;
     background: #131722;
     border-bottom: 1px solid var(--border);
-    font-size: 11px;
+    font-size: 10.6px;
     color: var(--muted);
     gap: 4px;
   }
+  .code-card-lang {
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-size: 9.8px;
+    color: #a78bfa;
+  }
   .code-card-actions { display: flex; gap: 4px; }
-  .code-card-actions button { height: 22px; padding: 0 7px; font-size: 11px; border-radius: 5px; }
+  .code-card-actions button { height: 22px; padding: 0 7px; font-size: 10.8px; border-radius: 6px; }
   .code-card pre {
-    padding: 8px 10px;
+    padding: 9px 10px;
     overflow-x: auto;
     font-family: "JetBrains Mono", Menlo, Consolas, monospace;
-    font-size: 11.8px;
+    font-size: 11.5px;
     color: #e6edf7;
     white-space: pre;
   }
 
   .ai-input-wrap {
-    padding: 9px;
+    padding: 9px 10px 10px;
     border-top: 1px solid var(--border);
     display: flex;
     flex-direction: column;
     gap: 7px;
-    background: rgba(255, 255, 255, 0.02);
+    background: rgba(255, 255, 255, 0.025);
+    flex-shrink: 0;
   }
-  .ai-opts { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--muted); }
-  .ai-opts label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-  .ai-opts input[type="checkbox"] { accent-color: var(--ai); width: 13px; height: 13px; }
-  .ai-row { display: flex; gap: 6px; align-items: flex-end; }
-  .ai-row textarea {
+  .ai-opts {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+    font-size: 10.8px;
+    color: var(--muted);
+  }
+  .ai-ctx-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 99px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    user-select: none;
+    max-width: 145px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ai-ctx-pill input[type="checkbox"] { accent-color: var(--ai); width: 12px; height: 12px; margin: 0; }
+  .ai-ctx-pill.sel {
+    display: none;
+    background: rgba(236, 72, 153, 0.14);
+    border-color: rgba(244, 114, 182, 0.38);
+    color: #fbcfe8;
+  }
+  .ai-ctx-pill.sel.show { display: inline-flex; }
+  #aiKeyBadge {
+    margin-left: auto;
+    font-size: 10.2px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ai-composer {
+    display: flex;
+    gap: 6px;
+    align-items: flex-end;
+    padding: 5px 5px 5px 9px;
+    border-radius: 13px;
+    background: var(--bg);
+    border: 1px solid var(--border-strong);
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  }
+  .ai-composer:focus-within {
+    border-color: rgba(167, 139, 250, 0.7);
+    box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.16);
+  }
+  .ai-composer textarea {
     flex: 1;
     resize: none;
-    height: 48px;
-    font-size: 12.5px;
-    padding: 7px 9px;
-    background: var(--bg);
-    border-color: var(--border-strong);
+    min-height: 36px;
+    max-height: 120px;
+    height: 38px;
+    font-size: 12.3px;
+    line-height: 1.45;
+    padding: 6px 2px;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
   }
-  #sendAiBtn { height: 34px; padding: 0 11px; }
+  #sendAiBtn {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #8b5cf6, #6366f1);
+    border: none;
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(139, 92, 246, 0.35);
+    flex-shrink: 0;
+  }
+  #sendAiBtn:hover:not(:disabled) { transform: translateY(-1px) scale(1.04); }
+  #sendAiBtn:disabled { opacity: 0.5; cursor: wait; }
 
   /* Log Drawer */
   .log-drawer {
@@ -892,34 +1252,49 @@
       <span class="ai-head-icon">
         <svg class="ic" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
       </span>
-      <span>AI Error Fixer</span>
+      <span>AI Helper</span>
       <div class="spacer"></div>
-      <button id="clearAiBtn" class="icon-btn" title="Clear chat">
+      <button id="clearAiBtn" class="icon-btn" title="New chat">
         <svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
       </button>
-      <button id="aiSettingsBtn" class="icon-btn" title="API Key & Model">
+      <button id="aiSettingsBtn" class="icon-btn" title="API Key &amp; Models">
         <svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </button>
       <button id="closeAiBtn" class="icon-btn" title="Close (Esc)">
         <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
+    <div class="ai-model-bar">
+      <button id="aiModelPickerBtn" type="button" title="Switch Gemini model">
+        <span id="aiModelDot" class="ai-model-dot"></span>
+        <span id="aiModelLabel">Gemini Helium</span>
+        <span id="aiModelTag" class="ai-tier-pill">Default</span>
+        <svg class="ic" style="width:12px;height:12px;opacity:.7;" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <button id="aiModelRefreshBtn" type="button" class="icon-btn" title="Refresh available models from Gemini API">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+      </button>
+    </div>
     <div class="ai-chips">
-      <button class="chip chip-primary" data-prompt="Fix the compile error in my current file based on the Tectonic log and return the corrected LaTeX code." data-log="1">Fix Compile Error</button>
+      <button class="chip chip-primary" data-prompt="Fix the compile error in my current file based on the Tectonic log and return the corrected LaTeX code." data-log="1">Fix Error</button>
       <button class="chip" data-prompt="Explain what caused the latest Tectonic compile error in 2-3 short bullet points." data-log="1">Explain Error</button>
       <button class="chip" data-prompt="Check my current file for mismatched braces, unclosed environments, or missing packages and return the fixed version." data-log="1">Check Syntax</button>
+      <button class="chip" data-prompt="Polish the LaTeX formatting, math spacing, and prose of my current section while keeping all equations accurate." data-log="0">Polish LaTeX</button>
+      <button class="chip" data-prompt="Generate a clean, Tectonic-compatible TikZ diagram or booktabs table for my document. Ask briefly if details are missing." data-log="0">TikZ / Table</button>
     </div>
-    <div id="aiMessages" class="ai-messages">
-      <div class="msg model">Tap <b>Fix Compile Error</b> anytime a build fails. Tip: use <code>gemini-2.5-flash-lite</code> in settings (gear icon) for fast fixes without high-demand delays.</div>
-    </div>
+    <div id="aiMessages" class="ai-messages"></div>
     <div class="ai-input-wrap">
       <div class="ai-opts">
-        <label><input type="checkbox" id="includeFileChk" checked /> Include file &amp; log</label>
+        <label class="ai-ctx-pill" title="Attach active file &amp; recent compiler log">
+          <input type="checkbox" id="includeFileChk" checked /> File &amp; Log
+        </label>
+        <span id="aiActiveFilePill" class="ai-ctx-pill" style="cursor:default;opacity:.85;">No file</span>
+        <span id="aiSelPill" class="ai-ctx-pill sel" title="Selected editor text will be included">Selection</span>
         <span id="aiKeyBadge">Checking...</span>
       </div>
-      <div class="ai-row">
-        <textarea id="aiPrompt" placeholder="Describe the error or ask for a fix..."></textarea>
-        <button id="sendAiBtn" class="ai-btn" title="Send">
+      <div class="ai-composer">
+        <textarea id="aiPrompt" rows="1" placeholder="Ask about LaTeX, math, TikZ, or paste an error..."></textarea>
+        <button id="sendAiBtn" type="button" title="Send (Enter)">
           <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
         </button>
       </div>
@@ -962,17 +1337,25 @@
 
 <!-- AI Settings Modal -->
 <datalist id="geminiModelPresets">
+  <option value="gemini-helium"></option>
+  <option value="gemini-4-neon"></option>
+  <option value="gemini-4-carbon"></option>
+  <option value="gemini-4-hydrogen"></option>
+  <option value="gemini-3.5-flash-lite"></option>
+  <option value="gemini-3.8-flash"></option>
+  <option value="gemini-3.6-flash"></option>
+  <option value="gemini-3.1-flash-lite"></option>
+  <option value="gemini-3.1-pro-preview"></option>
+  <option value="gemini-3-flash-preview"></option>
   <option value="gemini-2.5-flash-lite"></option>
-  <option value="gemini-2.5-flash"></option>
-  <option value="gemini-2.5-pro"></option>
-  <option value="gemini-2.0-flash"></option>
 </datalist>
 <div id="aiSettingsModal" class="modal-bg">
   <div class="modal">
     <h3>Gemini AI Settings</h3>
-    <small>Recommended for error fixing: <code>gemini-2.5-flash-lite</code> (fast and avoids high-demand queues). Your key stays locally in <code>config.json</code>.</small>
+    <small>Recommended: <code>gemini-helium</code> (fast &amp; smart) or <code>gemini-3.5-flash-lite</code> (fastest). Pick a model below or enter any custom ID. Key stays locally in <code>config.json</code>.</small>
     <input id="apiKeyInput" type="password" placeholder="Paste Gemini API key (leave blank to keep current)" />
-    <input id="modelInput" list="geminiModelPresets" placeholder="Model (e.g. gemini-2.5-flash-lite)" />
+    <select id="aiModelSelect" title="Choose Gemini model"></select>
+    <input id="modelInput" list="geminiModelPresets" placeholder="Custom model ID (e.g. gemini-helium)" />
     <span id="aiTestStatus" style="font-size:11.5px;min-height:16px;color:var(--muted);"></span>
     <div class="modal-actions">
       <button id="testAiSetBtn" type="button" class="ghost-btn" style="margin-right:auto;">Test Key</button>
@@ -1083,13 +1466,216 @@
   $('pinSideBtn').onclick = () => setSidebarCollapsed(!sidebarEl.classList.contains('collapsed'));
   setSidebarCollapsed(localStorage.getItem('latex_side_collapsed') === '1');
 
-  async function loadConfig() {
-    const res = await fetch('/api/config');
-    const cfg = await res.json();
-    $('modelInput').value = cfg.model || 'gemini-2.5-flash-lite';
-    $('aiKeyBadge').textContent = cfg.hasKey ? cfg.model : 'No API key';
-    $('aiKeyBadge').style.color = cfg.hasKey ? 'var(--success)' : 'var(--warn)';
+  const DEFAULT_AI_MODEL = 'gemini-helium';
+  let currentAiModel = DEFAULT_AI_MODEL;
+  let aiHasKey = false;
+  let aiModelsCatalog = [
+    { id: 'gemini-helium', label: 'Gemini Helium', group: 'Gemini 4 (Latest)', tag: 'Default', desc: 'Fast, smart everyday LaTeX & coding' },
+    { id: 'gemini-4-neon', label: 'Gemini 4 Neon', group: 'Gemini 4 (Latest)', tag: 'Frontier', desc: 'High-speed frontier math & code reasoning' },
+    { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon', group: 'Gemini 4 (Latest)', tag: 'Flagship', desc: 'Strongest deep reasoning for hardest tasks' },
+    { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', group: 'Gemini 4 (Latest)', tag: 'Free Tier', desc: 'General-purpose Gemini 4 model' },
+    { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', group: 'Gemini 3 (Fast & Stable)', tag: 'Fastest', desc: 'Ultra-fast, lowest-cost error fixes' },
+    { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', group: 'Gemini 3 (Fast & Stable)', tag: 'Balanced', desc: 'Strong Flash for complex LaTeX & TikZ' },
+    { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', group: 'Gemini 3 (Fast & Stable)', tag: 'Stable', desc: 'Balanced speed & multimodal writing' },
+    { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite', group: 'Gemini 3 (Fast & Stable)', tag: 'Budget', desc: 'Lightweight high-throughput helper' },
+    { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro', group: 'Gemini 3 (Fast & Stable)', tag: 'Preview', desc: 'Deep proof & theorem reasoning' },
+    { id: 'gemini-3-flash-preview', label: 'Gemini 3 Flash', group: 'Gemini 3 (Fast & Stable)', tag: 'Preview', desc: 'Fast preview Flash model' },
+    { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite', group: 'Legacy', tag: 'Legacy', desc: 'Legacy budget model (existing accounts)' }
+  ];
+  let aiLiveStatus = { liveFetched: false, liveCount: 0, liveError: null };
+
+  const getModelMeta = (id) => aiModelsCatalog.find(m => m.id === id) || { id: id || DEFAULT_AI_MODEL, label: id || DEFAULT_AI_MODEL, group: 'Custom', tag: 'Custom', desc: 'Custom Gemini model ID' };
+
+  function syncAiModelUi() {
+    const meta = getModelMeta(currentAiModel);
+    if ($('aiModelLabel')) $('aiModelLabel').textContent = meta.label || meta.id;
+    if ($('aiModelTag')) $('aiModelTag').textContent = meta.tag || 'AI';
+    if ($('aiModelDot')) $('aiModelDot').classList.toggle('no-key', !aiHasKey);
+    if ($('aiKeyBadge')) {
+      $('aiKeyBadge').textContent = aiHasKey ? 'Ready' : 'No API key';
+      $('aiKeyBadge').style.color = aiHasKey ? 'var(--success)' : 'var(--warn)';
+    }
+    if ($('modelInput') && document.activeElement !== $('modelInput')) $('modelInput').value = currentAiModel;
+    const sel = $('aiModelSelect');
+    if (sel) {
+      populateAiSelectElement(sel, currentAiModel);
+    }
   }
+
+  function populateAiSelectElement(sel, selectedId) {
+    if (!sel) return;
+    const groups = new Map();
+    for (const m of aiModelsCatalog) {
+      const g = m.group || 'Models';
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(m);
+    }
+    sel.innerHTML = '';
+    for (const [grp, items] of groups.entries()) {
+      const og = document.createElement('optgroup');
+      og.label = grp;
+      for (const m of items) {
+        const opt = document.createElement('option');
+        opt.value = m.id;
+        opt.textContent = `${m.label || m.id}${m.tag ? ' · ' + m.tag : ''}${m.available === true ? ' ●' : ''}`;
+        og.appendChild(opt);
+      }
+      sel.appendChild(og);
+    }
+    const customOpt = document.createElement('option');
+    customOpt.value = '__custom__';
+    customOpt.textContent = 'Custom model ID…';
+    sel.appendChild(customOpt);
+    const has = aiModelsCatalog.some(m => m.id === selectedId);
+    sel.value = has ? selectedId : '__custom__';
+    if (sel._lsSyncBtn) sel._lsSyncBtn();
+  }
+  window.populateAiSelectElement = populateAiSelectElement;
+  window.getAiModelsCatalog = () => ({ models: aiModelsCatalog, currentModel: currentAiModel, defaultModel: DEFAULT_AI_MODEL, ...aiLiveStatus });
+
+  const aiModelPop = document.createElement('div');
+  aiModelPop.id = 'aiModelPop';
+  document.body.appendChild(aiModelPop);
+
+  function closeAiModelPop() {
+    aiModelPop.classList.remove('open');
+    if ($('aiModelPickerBtn')) $('aiModelPickerBtn').classList.remove('open');
+  }
+
+  function renderAiModelPop() {
+    const groups = new Map();
+    for (const m of aiModelsCatalog) {
+      const g = m.group || 'Models';
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(m);
+    }
+    const liveNote = aiLiveStatus.liveFetched
+      ? `<span style="color:var(--success);font-size:10.5px;">● ${aiLiveStatus.liveCount} live</span>`
+      : `<span style="color:var(--faint);font-size:10.5px;">Catalog</span>`;
+    let html = `<div class="amp-head"><span>Select Gemini Model</span>${liveNote}</div><div class="amp-list">`;
+    for (const [grp, items] of groups.entries()) {
+      html += `<div class="amp-group">${escHtml(grp)}</div>`;
+      for (const m of items) {
+        const active = m.id === currentAiModel;
+        html += `<button type="button" class="amp-item ${active ? 'active' : ''}" data-mid="${escHtml(m.id)}">
+          ${m.available === true ? '<span class="amp-live-dot" title="Verified on your API key"></span>' : '<span style="width:6px;flex-shrink:0;"></span>'}
+          <div class="amp-item-body">
+            <div class="amp-item-top"><b>${escHtml(m.label || m.id)}</b><span class="ai-tier-pill">${escHtml(m.tag || 'AI')}</span></div>
+            <div class="amp-item-desc">${escHtml(m.desc || m.id)}</div>
+          </div>
+          ${active ? '<svg class="ic amp-chk" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
+        </button>`;
+      }
+    }
+    html += `</div><div class="amp-foot">
+      <button type="button" id="ampConfigBtn" class="ghost-btn" style="height:26px;font-size:11px;padding:0 9px;">API Key &amp; Custom ID…</button>
+      <button type="button" id="ampSyncBtn" class="ghost-btn" style="height:26px;font-size:11px;padding:0 9px;">Sync Live</button>
+    </div>`;
+    aiModelPop.innerHTML = html;
+    aiModelPop.querySelectorAll('.amp-item').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        closeAiModelPop();
+        window.setActiveAiModel(btn.dataset.mid, true);
+      };
+    });
+    const cfgBtn = document.getElementById('ampConfigBtn');
+    if (cfgBtn) cfgBtn.onclick = () => { closeAiModelPop(); $('aiSettingsBtn').click(); };
+    const syncBtn = document.getElementById('ampSyncBtn');
+    if (syncBtn) syncBtn.onclick = async () => { await window.refreshAiModels(true); renderAiModelPop(); };
+  }
+
+  window.setActiveAiModel = async function(modelId, persist = true) {
+    const clean = String(modelId || '').trim() || DEFAULT_AI_MODEL;
+    currentAiModel = clean;
+    syncAiModelUi();
+    if ($('gsetAiModel')) $('gsetAiModel').value = clean;
+    const gSel = document.getElementById('gsetAiModelSelect');
+    if (gSel) populateAiSelectElement(gSel, clean);
+    if (persist) {
+      try {
+        await fetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: clean })
+        });
+        const meta = getModelMeta(clean);
+        setStatus(`AI: ${meta.label || clean}`, 'ok');
+      } catch {}
+    }
+  };
+
+  window.refreshAiModels = async function(forceLive = false) {
+    const rBtn = $('aiModelRefreshBtn');
+    if (rBtn) rBtn.classList.add('spinning');
+    try {
+      const res = await fetch('/api/ai/models' + (forceLive ? '?live=1' : ''));
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.models) && data.models.length) aiModelsCatalog = data.models;
+        aiLiveStatus = {
+          liveFetched: Boolean(data.liveFetched),
+          liveCount: Number(data.liveCount) || 0,
+          liveError: data.liveError || null
+        };
+        if (data.currentModel) currentAiModel = data.currentModel;
+        syncAiModelUi();
+        const gSel = document.getElementById('gsetAiModelSelect');
+        if (gSel) populateAiSelectElement(gSel, currentAiModel);
+        if (forceLive) {
+          if (data.liveFetched) setStatus(`Synced ${data.liveCount} live models`, 'ok');
+          else if (data.liveError) setStatus(`Model sync: ${data.liveError}`, 'err');
+        }
+      }
+    } catch {} finally {
+      if (rBtn) rBtn.classList.remove('spinning');
+    }
+  };
+
+  async function loadConfig() {
+    try {
+      const res = await fetch('/api/config');
+      const cfg = await res.json();
+      aiHasKey = Boolean(cfg.hasKey);
+      currentAiModel = cfg.model || DEFAULT_AI_MODEL;
+      syncAiModelUi();
+      await window.refreshAiModels(false);
+    } catch {}
+  }
+
+  function renderAiWelcome() {
+    const box = $('aiMessages');
+    if (!box) return;
+    box.innerHTML = `
+      <div class="ai-welcome">
+        <div class="ai-welcome-icon">✦</div>
+        <b>Hey! Ready to help with LaTeX</b>
+        <p>Switch Gemini models above anytime, highlight code in the editor to ask about it, or tap a quick action below.</p>
+        <div class="ai-welcome-chips">
+          <button type="button" class="chip-primary" data-wprompt="Fix the compile error in my current file based on the Tectonic log and return the corrected LaTeX code." data-log="1">Fix Error</button>
+          <button type="button" data-wprompt="Explain what caused the latest Tectonic compile error in 2-3 short bullet points." data-log="1">Explain Error</button>
+          <button type="button" data-wprompt="Polish the LaTeX formatting, math spacing, and prose of my current section." data-log="0">Polish Math</button>
+          <button type="button" data-wprompt="Create a clean booktabs table or TikZ diagram template compatible with Tectonic." data-log="0">TikZ / Table</button>
+        </div>
+      </div>
+    `;
+    box.querySelectorAll('[data-wprompt]').forEach(btn => {
+      btn.onclick = () => sendAiMessage(btn.dataset.wprompt, btn.dataset.log === '1');
+    });
+  }
+
+  function updateAiContextPills() {
+    const filePill = $('aiActiveFilePill');
+    if (filePill) filePill.textContent = currentFile ? currentFile.split('/').pop() : 'No file';
+    const selPill = $('aiSelPill');
+    if (selPill && typeof cm !== 'undefined') {
+      const sel = cm.getSelection() || '';
+      const chars = sel.trim().length;
+      selPill.classList.toggle('show', chars > 0);
+      if (chars > 0) selPill.textContent = `Selection (${chars})`;
+    }
+  }
+  cm.on('cursorActivity', updateAiContextPills);
 
   async function loadProjects(selectName = null) {
     const res = await fetch('/api/projects');
@@ -1291,27 +1877,76 @@
 
   const escHtml = (s) => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
+  function renderMarkdownProse(prose) {
+    if (!prose || !prose.trim()) return '';
+    // Protect inline code spans first
+    const inlineCodes = [];
+    let safe = escHtml(prose).replace(/`([^`\n]+)`/g, (_m, c) => {
+      const token = `\x00IC${inlineCodes.length}\x00`;
+      inlineCodes.push(`<code class="ai-inline">${c}</code>`);
+      return token;
+    });
+
+    const fmtInline = (line) => line
+      .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+      .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>');
+
+    const lines = safe.split(/\r?\n/);
+    let out = '';
+    let inUl = false;
+    let inOl = false;
+    const closeLists = () => {
+      if (inUl) { out += '</ul>'; inUl = false; }
+      if (inOl) { out += '</ol>'; inOl = false; }
+    };
+
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) {
+        closeLists();
+        continue;
+      }
+      let m;
+      if ((m = trimmed.match(/^#{1,4}\s+(.+)$/))) {
+        closeLists();
+        out += `<h4 class="ai-h">${fmtInline(m[1])}</h4>`;
+      } else if ((m = trimmed.match(/^&gt;\s?(.*)$/))) {
+        closeLists();
+        out += `<blockquote class="ai-bq">${fmtInline(m[1])}</blockquote>`;
+      } else if ((m = trimmed.match(/^[-*]\s+(.+)$/))) {
+        if (inOl) { out += '</ol>'; inOl = false; }
+        if (!inUl) { out += '<ul class="ai-ul">'; inUl = true; }
+        out += `<li>${fmtInline(m[1])}</li>`;
+      } else if ((m = trimmed.match(/^\d+\.\s+(.+)$/))) {
+        if (inUl) { out += '</ul>'; inUl = false; }
+        if (!inOl) { out += '<ol class="ai-ol">'; inOl = true; }
+        out += `<li>${fmtInline(m[1])}</li>`;
+      } else {
+        closeLists();
+        out += `<div>${fmtInline(trimmed)}</div>`;
+      }
+    }
+    closeLists();
+
+    return out.replace(/\x00IC(\d+)\x00/g, (_m, idx) => inlineCodes[Number(idx)] || '');
+  }
+
   function formatAiReply(text) {
-    const parts = text.split(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g);
+    const parts = String(text || '').split(/```([a-zA-Z0-9_-]*)[ \t]*\r?\n([\s\S]*?)```/g);
     let html = '';
     for (let i = 0; i < parts.length; i += 3) {
       const prose = parts[i] || '';
-      if (prose.trim()) {
-        html += '<div>' + escHtml(prose)
-          .replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')
-          .replace(/`([^`]+)`/g, '<code>$1</code>')
-          .replace(/\n/g, '<br>') + '</div>';
-      }
+      if (prose.trim()) html += renderMarkdownProse(prose);
       if (i + 2 < parts.length) {
         const lang = parts[i + 1] || 'latex';
-        const code = parts[i + 2].replace(/\n$/, '');
+        const code = parts[i + 2].replace(/\r?\n$/, '');
         const idx = aiCodeSnippets.push(code) - 1;
         html += `
           <div class="code-card">
             <div class="code-card-head">
-              <span>${escHtml(lang)}</span>
+              <span class="code-card-lang">${escHtml(lang)}</span>
               <div class="code-card-actions">
-                <button onclick="copySnippet(${idx})">Copy</button>
+                <button onclick="copySnippet(${idx}, this)">Copy</button>
                 <button onclick="insertSnippet(${idx})">Insert</button>
                 <button class="primary" onclick="replaceWithSnippet(${idx})">Replace</button>
               </div>
@@ -1323,8 +1958,13 @@
     return html;
   }
 
-  window.copySnippet = (idx) => {
+  window.copySnippet = (idx, btnEl) => {
     navigator.clipboard?.writeText(aiCodeSnippets[idx]);
+    if (btnEl) {
+      const prev = btnEl.textContent;
+      btnEl.textContent = '✓ Copied';
+      setTimeout(() => { btnEl.textContent = prev; }, 1200);
+    }
     setStatus('Copied snippet', 'ok');
   };
   window.insertSnippet = (idx) => {
@@ -1341,19 +1981,32 @@
   };
 
   async function sendAiMessage(customPrompt = null, includeLog = true) {
-    const prompt = (customPrompt ?? $('aiPrompt').value).trim();
-    if (!prompt) return;
-    if (!customPrompt) $('aiPrompt').value = '';
+    const promptInput = $('aiPrompt');
+    const rawPrompt = (customPrompt ?? promptInput.value).trim();
+    if (!rawPrompt) return;
+    if (!customPrompt) {
+      promptInput.value = '';
+      promptInput.style.height = '38px';
+    }
 
     const box = $('aiMessages');
+    const welcome = box.querySelector('.ai-welcome');
+    if (welcome) welcome.remove();
+
+    const selText = (!customPrompt && typeof cm !== 'undefined' && currentFile && !isBinary(currentFile)) ? (cm.getSelection() || '').trim() : '';
+    const sentPrompt = selText
+      ? `${rawPrompt}\n\nSelected LaTeX (${currentFile}):\n\`\`\`latex\n${selText}\n\`\`\``
+      : rawPrompt;
+
     const userDiv = document.createElement('div');
     userDiv.className = 'msg user';
-    userDiv.textContent = prompt;
+    userDiv.textContent = rawPrompt + (selText ? ` (with ${selText.length} chars selected)` : '');
     box.appendChild(userDiv);
 
+    const activeMeta = getModelMeta(currentAiModel);
     const loadingDiv = document.createElement('div');
     loadingDiv.className = 'msg model';
-    loadingDiv.textContent = 'Analyzing...';
+    loadingDiv.innerHTML = `<div class="ai-thinking"><span class="ai-dots"><i></i><i></i><i></i></span><span>Thinking with ${escHtml(activeMeta.label || currentAiModel)}…</span></div>`;
     box.appendChild(loadingDiv);
     box.scrollTop = box.scrollHeight;
 
@@ -1364,7 +2017,8 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          prompt,
+          prompt: sentPrompt,
+          model: currentAiModel,
           currentFile,
           fileContent: !isBinary(currentFile || '') ? cm.getValue() : '',
           compilerLog: (includeLog || shareCtx) ? lastCompilerLog : '',
@@ -1377,8 +2031,11 @@
         loadingDiv.className = 'msg error';
         loadingDiv.textContent = data.error || 'AI request failed.';
       } else {
-        loadingDiv.innerHTML = formatAiReply(data.reply);
-        aiHistory.push({ role: 'user', text: prompt }, { role: 'model', text: data.reply });
+        const usedModel = data.model || currentAiModel;
+        const usedMeta = getModelMeta(usedModel);
+        const durTxt = typeof data.durationMs === 'number' ? ` · ${(data.durationMs / 1000).toFixed(1)}s` : '';
+        loadingDiv.innerHTML = `<div class="msg-meta"><span class="msg-meta-badge">${escHtml(usedMeta.label || usedModel)}</span><span>${escHtml(durTxt)}</span></div>` + formatAiReply(data.reply);
+        aiHistory.push({ role: 'user', text: sentPrompt }, { role: 'model', text: data.reply });
       }
     } catch (err) {
       loadingDiv.className = 'msg error';
@@ -1390,18 +2047,43 @@
   }
 
   // Controls
-  $('toggleAiBtn').onclick = () => $('aiSidebar').classList.toggle('hidden');
-  $('closeAiBtn').onclick = () => $('aiSidebar').classList.add('hidden');
+  $('toggleAiBtn').onclick = () => {
+    $('aiSidebar').classList.toggle('hidden');
+    updateAiContextPills();
+    if ($('aiSidebar').classList.contains('hidden')) closeAiModelPop();
+  };
+  $('closeAiBtn').onclick = () => { $('aiSidebar').classList.add('hidden'); closeAiModelPop(); };
   $('clearAiBtn').onclick = () => {
     aiHistory = [];
-    $('aiMessages').innerHTML = '<div class="msg model">Chat cleared. Tap <b>Fix Compile Error</b> whenever you hit a build issue.</div>';
+    renderAiWelcome();
   };
+  $('aiModelPickerBtn').onclick = (e) => {
+    e.stopPropagation();
+    if (aiModelPop.classList.contains('open')) { closeAiModelPop(); return; }
+    renderAiModelPop();
+    aiModelPop.classList.add('open');
+    $('aiModelPickerBtn').classList.add('open');
+    const r = $('aiModelPickerBtn').getBoundingClientRect();
+    const pw = aiModelPop.offsetWidth || 320;
+    const ph = aiModelPop.offsetHeight || 340;
+    aiModelPop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pw - 10)) + 'px';
+    aiModelPop.style.top = (r.bottom + 6 + ph > window.innerHeight - 10 ? Math.max(8, r.top - ph - 6) : r.bottom + 6) + 'px';
+  };
+  $('aiModelRefreshBtn').onclick = () => window.refreshAiModels(true);
+  document.addEventListener('click', (e) => {
+    if (aiModelPop.classList.contains('open') && !aiModelPop.contains(e.target) && !e.target.closest('#aiModelPickerBtn')) {
+      closeAiModelPop();
+    }
+  });
+  window.addEventListener('resize', closeAiModelPop);
+
   $('compileBtn').onclick = saveAndCompile;
   $('logsBtn').onclick = () => $('logDrawer').classList.toggle('open');
   $('closeLogsBtn').onclick = () => $('logDrawer').classList.remove('open');
 
   window.askAiWithPrompt = (prompt, includeLog = true) => {
     $('aiSidebar').classList.remove('hidden');
+    updateAiContextPills();
     sendAiMessage(prompt, includeLog);
   };
 
@@ -1413,23 +2095,48 @@
   $('aiPrompt').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendAiMessage(null, true); }
   });
+  $('aiPrompt').addEventListener('input', () => {
+    const ta = $('aiPrompt');
+    ta.style.height = '38px';
+    ta.style.height = Math.min(120, Math.max(38, ta.scrollHeight)) + 'px';
+  });
 
   document.querySelectorAll('.chip').forEach(btn => {
     btn.onclick = () => sendAiMessage(btn.dataset.prompt, btn.dataset.log === '1');
   });
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !$('aiSidebar').classList.contains('hidden')) {
-      const fr = document.getElementById('frBar');
-      if (fr && fr.classList.contains('open')) return;
-      $('aiSidebar').classList.add('hidden');
+    if (e.key === 'Escape') {
+      if (aiModelPop.classList.contains('open')) { closeAiModelPop(); return; }
+      if (!$('aiSidebar').classList.contains('hidden')) {
+        const fr = document.getElementById('frBar');
+        if (fr && fr.classList.contains('open')) return;
+        $('aiSidebar').classList.add('hidden');
+      }
     }
   });
 
   // AI Settings Modal
+  $('aiModelSelect').addEventListener('change', (e) => {
+    const val = e.target.value;
+    if (val && val !== '__custom__') {
+      $('modelInput').value = val;
+    } else if (val === '__custom__') {
+      $('modelInput').focus();
+    }
+  });
+  $('modelInput').addEventListener('input', () => {
+    const v = $('modelInput').value.trim();
+    const sel = $('aiModelSelect');
+    if (sel) {
+      sel.value = aiModelsCatalog.some(m => m.id === v) ? v : '__custom__';
+      if (sel._lsSyncBtn) sel._lsSyncBtn();
+    }
+  });
   $('aiSettingsBtn').onclick = () => {
     $('apiKeyInput').value = '';
     if ($('aiTestStatus')) $('aiTestStatus').textContent = '';
+    syncAiModelUi();
     $('aiSettingsModal').classList.add('open');
   };
   $('cancelAiSetBtn').onclick = () => $('aiSettingsModal').classList.remove('open');
@@ -1461,15 +2168,20 @@
     }
   };
   $('saveAiSetBtn').onclick = async () => {
+    const newModel = $('modelInput').value.trim() || DEFAULT_AI_MODEL;
     await fetch('/api/config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ apiKey: $('apiKeyInput').value, model: $('modelInput').value })
+      body: JSON.stringify({ apiKey: $('apiKeyInput').value, model: newModel })
     });
+    currentAiModel = newModel;
     $('aiSettingsModal').classList.remove('open');
     await loadConfig();
     setStatus('AI settings saved', 'ok');
   };
+
+  renderAiWelcome();
+  updateAiContextPills();
 
   // PDF Download
   $('downloadPdfBtn').onclick = () => {
@@ -1627,6 +2339,7 @@
 <script src="/pack22-bulk-import.js"></script>
 <script src="/pack24-smart-lint.js"></script>
 <script src="/pack26-book-studio.js"></script>
+<script src="/pack27-chic-ui.js"></script>
 <script>if (window.LSBus && typeof window.LSBus.signalReady === 'function') window.LSBus.signalReady();</script>
 </body>
 </html>

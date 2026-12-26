@@ -2155,7 +2155,7 @@ function createLanMiddleware() {
       if (subPath === '/collab-history/restore') {
         return res.status(403).json({ error: 'Only the host owner can restore versions.' });
       }
-      if (/^\/(?:storage-stats|clear-caches)(?:\/|$)/.test(subPath)) {
+      if (/^\/(?:storage-stats|clear-caches|touch)(?:\/|$)/.test(subPath)) {
         return res.status(403).json({ error: 'Host-only endpoint.' });
       }
       if (share.role === 'viewer' && ['POST', 'PUT', 'DELETE', 'PATCH'].includes(req.method)) {

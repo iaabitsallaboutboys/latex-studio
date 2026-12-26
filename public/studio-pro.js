@@ -821,8 +821,12 @@
             <div class="gset-ctrl"><input id="gsetApiKey" type="password" placeholder="AIza..." style="width:190px;height:32px;" /></div>
           </div>
           <div class="gset-item">
-            <div class="gset-label"><b>Model ID</b><span>Recommended: gemini-2.5-flash-lite</span></div>
-            <div class="gset-ctrl"><input id="gsetAiModel" list="geminiModelPresets" placeholder="gemini-2.5-flash-lite" style="width:190px;height:32px;" /></div>
+            <div class="gset-label"><b>Model</b><span>Choose a current Gemini model</span></div>
+            <div class="gset-ctrl"><select id="gsetAiModelSelect" style="width:190px;height:32px;"></select></div>
+          </div>
+          <div class="gset-item">
+            <div class="gset-label"><b>Custom Model ID</b><span>Recommended: gemini-helium</span></div>
+            <div class="gset-ctrl"><input id="gsetAiModel" list="geminiModelPresets" placeholder="gemini-helium" style="width:190px;height:32px;" /></div>
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
             <span id="gsetAiTestStatus" style="font-size:11.5px;color:var(--muted);flex:1;min-width:0;"></span>
@@ -913,10 +917,31 @@
 
   document.getElementById('setThemeMode').addEventListener('change', (e) => {
     const wantLight = e.target.value === 'light';
+    if (typeof window.setStudioTheme === 'function') {
+      window.setStudioTheme(wantLight ? 'light' : 'dark', e.target);
+      return;
+    }
     const isLight = document.documentElement.getAttribute('data-theme') === 'light';
     const toggle = document.getElementById('themeToggleBtn');
     if (wantLight !== isLight && toggle) toggle.click();
   });
+
+  const gsetAiModelSelect = document.getElementById('gsetAiModelSelect');
+  const gsetAiModelInput = document.getElementById('gsetAiModel');
+  if (gsetAiModelSelect && gsetAiModelInput) {
+    gsetAiModelSelect.addEventListener('change', () => {
+      if (gsetAiModelSelect.value && gsetAiModelSelect.value !== '__custom__') {
+        gsetAiModelInput.value = gsetAiModelSelect.value;
+      } else if (gsetAiModelSelect.value === '__custom__') {
+        gsetAiModelInput.focus();
+      }
+    });
+    gsetAiModelInput.addEventListener('input', () => {
+      const cat = typeof window.getAiModelsCatalog === 'function' ? window.getAiModelsCatalog().models : [];
+      gsetAiModelSelect.value = cat.some(m => m.id === gsetAiModelInput.value.trim()) ? gsetAiModelInput.value.trim() : '__custom__';
+      if (gsetAiModelSelect._lsSyncBtn) gsetAiModelSelect._lsSyncBtn();
+    });
+  }
 
   const fmtBytes = (b) => {
     const n = Number(b) || 0;
@@ -1028,15 +1053,17 @@
   };
 
   document.getElementById('gsetSaveAiBtn').onclick = async () => {
+    const modelVal = document.getElementById('gsetAiModel').value.trim() || 'gemini-helium';
     await fetch('/api/config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         apiKey: document.getElementById('gsetApiKey').value,
-        model: document.getElementById('gsetAiModel').value
+        model: modelVal
       })
     });
     document.getElementById('gsetApiKey').value = '';
+    if (typeof window.setActiveAiModel === 'function') await window.setActiveAiModel(modelVal, false);
     if (typeof loadConfig === 'function') await loadConfig();
     setStatus('AI config saved', 'ok');
   };
@@ -1054,9 +1081,19 @@
     syncSettingsUi();
     const stAi = document.getElementById('gsetAiTestStatus');
     if (stAi) stAi.textContent = '';
+    const applyModelCfg = (modelId) => {
+      document.getElementById('gsetAiModel').value = modelId;
+      if (typeof window.populateAiSelectElement === 'function') {
+        window.populateAiSelectElement(document.getElementById('gsetAiModelSelect'), modelId);
+      }
+    };
     fetch('/api/config').then(r => r.json()).then(cfg => {
-      document.getElementById('gsetAiModel').value = cfg.model || 'gemini-2.5-flash-lite';
+      applyModelCfg(cfg.model || 'gemini-helium');
     }).catch(() => {});
+    if (typeof window.getAiModelsCatalog === 'function') {
+      const cat = window.getAiModelsCatalog();
+      if (cat && cat.currentModel) applyModelCfg(cat.currentModel);
+    }
     refreshStorageStats();
     gModalBg.classList.add('open');
   }
@@ -1097,7 +1134,8 @@
       <div class="home-controls">
         <input id="homeSearch" class="home-search" placeholder="Search projects..." />
         <select id="homeSort" style="height:32px;">
-          <option value="updated">Recent first</option>
+          <option value="opened">Recently opened</option>
+          <option value="updated">Recently edited</option>
           <option value="name">Name A-Z</option>
         </select>
         <div class="view-toggle">
@@ -1119,37 +1157,193 @@
     <div id="homeBody" class="home-body"></div>
   `;
   document.body.appendChild(homeEl);
+  if (typeof window.syncThemeIcons === 'function') window.syncThemeIcons();
 
   const brandWrap = document.querySelector('.brand-wrap');
   brandWrap.title = 'Home — All Projects';
+
+  // Accurate local + server open-time tracking
+  const OPENED_KEY = 'latex_project_opened_v1';
+  const loadLocalOpened = () => {
+    try { const d = JSON.parse(localStorage.getItem(OPENED_KEY) || '{}'); return (d && typeof d === 'object') ? d : {}; } catch { return {}; }
+  };
+  const saveLocalOpened = (map) => {
+    try { localStorage.setItem(OPENED_KEY, JSON.stringify(map)); } catch {}
+  };
+  let lastTouchKey = '';
+  let lastTouchTs = 0;
+
+  function recordProjectOpened(project, file = null, force = false) {
+    if (!project || document.getElementById('guestScopePill')) return;
+    const now = Date.now();
+    const key = project + '|' + (file || '');
+    if (!force && key === lastTouchKey && (now - lastTouchTs < 2000)) return;
+    lastTouchKey = key;
+    lastTouchTs = now;
+
+    const map = loadLocalOpened();
+    const prev = map[project] || {};
+    map[project] = { ts: now, file: file || prev.file || null };
+    saveLocalOpened(map);
+
+    const hit = cachedProjects.find(x => x.name === project);
+    if (hit) {
+      hit.lastOpenedAt = now;
+      if (file) hit.lastOpenedFile = file;
+      hit.activityAt = Math.max(now, hit.updatedAt || 0);
+    }
+
+    fetch(`/api/projects/${encodeURIComponent(project)}/touch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ file: file || null })
+    }).catch(() => {});
+  }
+  window.recordProjectOpened = recordProjectOpened;
+
+  if (window.LSBus) {
+    window.LSBus.on('file-opened', ({ project, file }) => {
+      if (homeEl.classList.contains('open')) return; // ignore background startup loads while Home is open
+      if (project) recordProjectOpened(project, file, false);
+    }, 15);
+  }
+  document.getElementById('projectSelect').addEventListener('change', (e) => {
+    if (!homeEl.classList.contains('open') && e.target.value) {
+      recordProjectOpened(e.target.value, null, true);
+    }
+  });
 
   let cachedProjects = [];
 
   function relTime(ms) {
     if (!ms) return '';
-    const diff = Math.max(0, Date.now() - ms);
+    const now = Date.now();
+    const diff = Math.max(0, now - ms);
+    if (diff < 45000) return 'Just now';
     const mins = Math.floor(diff / 60000);
-    if (mins < 1) return 'Just now';
-    if (mins < 60) return mins + 'm ago';
+    if (mins < 60) return Math.max(1, mins) + 'm ago';
     const hrs = Math.floor(mins / 60);
     if (hrs < 24) return hrs + 'h ago';
+    const dNow = new Date(now);
+    const dThen = new Date(ms);
+    const yday = new Date(dNow.getFullYear(), dNow.getMonth(), dNow.getDate() - 1);
+    if (dThen.getFullYear() === yday.getFullYear() && dThen.getMonth() === yday.getMonth() && dThen.getDate() === yday.getDate()) {
+      return 'Yesterday';
+    }
     const days = Math.floor(hrs / 24);
     if (days < 7) return days + 'd ago';
-    return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const opts = { month: 'short', day: 'numeric' };
+    if (dThen.getFullYear() !== dNow.getFullYear()) opts.year = 'numeric';
+    return dThen.toLocaleDateString(undefined, opts);
   }
 
-  async function renderPdfThumb(canvas, url, targetWidth) {
+  function fullDate(ms) {
+    if (!ms) return '';
+    try { return new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }); }
+    catch { return ''; }
+  }
+
+  function formatTimeLabel(p, localOpened) {
+    const loc = localOpened[p.name];
+    const openedAt = Math.max(Number(p.lastOpenedAt) || 0, loc && Number(loc.ts) ? Number(loc.ts) : 0);
+    const openedFile = (loc && loc.ts >= (Number(p.lastOpenedAt) || 0) && loc.file) ? loc.file : p.lastOpenedFile;
+    if (openedAt > 0) {
+      const tip = `Opened ${fullDate(openedAt)}${openedFile ? ' (' + openedFile + ')' : ''}${p.updatedAt ? ' · Edited ' + fullDate(p.updatedAt) : ''}`;
+      return { prefix: 'Opened', ts: openedAt, text: 'Opened ' + relTime(openedAt), title: tip };
+    }
+    if (p.updatedAt > 0) {
+      return { prefix: 'Edited', ts: p.updatedAt, text: 'Edited ' + relTime(p.updatedAt), title: 'Edited ' + fullDate(p.updatedAt) };
+    }
+    return { prefix: '', ts: 0, text: '', title: '' };
+  }
+
+  function refreshVisibleHomeTimes() {
+    if (!homeEl.classList.contains('open')) return;
+    homeEl.querySelectorAll('[data-home-ts]').forEach(el => {
+      const ts = Number(el.dataset.homeTs) || 0;
+      const prefix = el.dataset.homePrefix || '';
+      const suffix = el.dataset.homeSuffix || '';
+      if (ts > 0) {
+        const bodyTxt = prefix ? `${prefix} ${relTime(ts)}` : relTime(ts);
+        el.textContent = suffix ? `${suffix}${bodyTxt}` : bodyTxt;
+      }
+    });
+  }
+  setInterval(refreshVisibleHomeTimes, 30000);
+
+  // Lazy, cached, concurrency-limited PDF thumbnail rendering
+  const pdfThumbCache = new Map();
+  const thumbQueue = [];
+  let thumbInFlight = 0;
+  let thumbObserver = null;
+
+  function cacheThumbDataUrl(url, dataUrl) {
+    if (pdfThumbCache.size >= 40) {
+      const firstKey = pdfThumbCache.keys().next().value;
+      if (firstKey) pdfThumbCache.delete(firstKey);
+    }
+    pdfThumbCache.set(url, dataUrl);
+  }
+
+  function pumpThumbQueue() {
+    while (thumbInFlight < 2 && thumbQueue.length) {
+      const task = thumbQueue.shift();
+      if (!task.canvas.isConnected) continue;
+      thumbInFlight++;
+      renderPdfThumbNow(task.canvas, task.url, task.targetWidth)
+        .finally(() => {
+          thumbInFlight--;
+          pumpThumbQueue();
+        });
+    }
+  }
+
+  async function renderPdfThumbNow(canvas, url, targetWidth) {
+    if (pdfThumbCache.has(url)) {
+      const img = document.createElement('img');
+      img.src = pdfThumbCache.get(url);
+      img.alt = '';
+      img.style.cssText = 'max-width:92%;max-height:92%;object-fit:contain;background:#fff;border-radius:3px;box-shadow:0 6px 18px rgba(0,0,0,0.35);';
+      if (canvas.parentNode) canvas.replaceWith(img);
+      return;
+    }
     try {
       const doc = await pdfjsLib.getDocument(url).promise;
       const page = await doc.getPage(1);
       const vp1 = page.getViewport({ scale: 1 });
-      const scale = Math.min(1.5, targetWidth / vp1.width);
+      const scale = Math.min(1.4, targetWidth / vp1.width);
       const vp = page.getViewport({ scale });
       canvas.width = Math.floor(vp.width);
       canvas.height = Math.floor(vp.height);
       await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+      try { cacheThumbDataUrl(url, canvas.toDataURL('image/jpeg', 0.8)); } catch {}
     } catch {
       canvas.remove();
+    }
+  }
+
+  function queuePdfThumb(canvas, url, targetWidth) {
+    if (pdfThumbCache.has(url)) {
+      renderPdfThumbNow(canvas, url, targetWidth);
+      return;
+    }
+    canvas.dataset.thumbUrl = url;
+    canvas.dataset.thumbWidth = String(targetWidth);
+    if (!thumbObserver && typeof IntersectionObserver === 'function') {
+      thumbObserver = new IntersectionObserver((entries) => {
+        for (const ent of entries) {
+          if (!ent.isIntersecting) continue;
+          const cv = ent.target;
+          thumbObserver.unobserve(cv);
+          thumbQueue.push({ canvas: cv, url: cv.dataset.thumbUrl, targetWidth: Number(cv.dataset.thumbWidth) || 320 });
+          pumpThumbQueue();
+        }
+      }, { root: document.getElementById('homeBody'), rootMargin: '160px' });
+    }
+    if (thumbObserver) thumbObserver.observe(canvas);
+    else {
+      thumbQueue.push({ canvas, url, targetWidth });
+      pumpThumbQueue();
     }
   }
 
@@ -1171,6 +1365,8 @@
       });
       const data = await res.json();
       if (data.error) return (await window.lsAlert(data.error));
+      const loc = loadLocalOpened();
+      if (loc[p.name]) { loc[data.name] = loc[p.name]; delete loc[p.name]; saveLocalOpened(loc); }
       await loadProjects(currentProject === p.name ? data.name : currentProject);
       await refreshHome();
     };
@@ -1191,6 +1387,8 @@
       e.stopPropagation();
       if (!(await window.lsConfirm(`Delete entire project "${p.name}"? This cannot be undone.`))) return;
       await fetch(`/api/projects/${encodeURIComponent(p.name)}`, { method: 'DELETE' });
+      const loc = loadLocalOpened();
+      if (loc[p.name]) { delete loc[p.name]; saveLocalOpened(loc); }
       await loadProjects();
       await refreshHome();
     };
@@ -1200,6 +1398,7 @@
   }
 
   function openProjectFromHome(name) {
+    recordProjectOpened(name, null, true);
     closeHome();
     if (name !== currentProject) {
       const sel = document.getElementById('projectSelect');
@@ -1210,8 +1409,9 @@
 
   function renderHomeItems() {
     const q = document.getElementById('homeSearch').value.trim().toLowerCase();
-    const sort = settings.homeSort || 'updated';
+    const sort = ['opened', 'updated', 'name'].includes(settings.homeSort) ? settings.homeSort : 'opened';
     const view = settings.homeView || 'gallery';
+    const localOpened = loadLocalOpened();
 
     document.getElementById('viewGalleryBtn').classList.toggle('active', view === 'gallery');
     document.getElementById('viewListBtn').classList.toggle('active', view === 'list');
@@ -1222,14 +1422,18 @@
       (p.title && p.title.toLowerCase().includes(q)) ||
       (p.docType && p.docType.toLowerCase().includes(q))
     );
+    const getOpened = (p) => Math.max(Number(p.lastOpenedAt) || 0, (localOpened[p.name] && Number(localOpened[p.name].ts)) || 0);
     if (sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
-    else list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    else if (sort === 'updated') list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    else list.sort((a, b) => (Math.max(getOpened(b), b.updatedAt || 0)) - (Math.max(getOpened(a), a.updatedAt || 0)));
 
     document.getElementById('homeSummarySub').textContent =
       `${list.length} project${list.length === 1 ? '' : 's'} stored locally on your tablet`;
 
     const body = document.getElementById('homeBody');
     body.innerHTML = '';
+    thumbQueue.length = 0;
+    if (thumbObserver) thumbObserver.disconnect();
 
     if (!list.length) {
       body.innerHTML = '<div class="empty-state">No projects found. Tap <b>New Project</b> to create one.</div>';
@@ -1240,9 +1444,14 @@
     container.className = view === 'gallery' ? 'proj-grid' : 'proj-list';
 
     list.forEach(p => {
+      const tInfo = formatTimeLabel(p, localOpened);
       if (view === 'gallery') {
         const card = document.createElement('div');
         card.className = 'proj-card' + (p.name === currentProject ? ' current' : '');
+        card.dataset.p18Enriched = '1';
+        card.dataset.p18Badge = p.docType || 'LaTeX';
+        card.dataset.p18Title = p.title || '';
+        card.dataset.p18Root = p.rootFile || p.mainTex || '';
         card.onclick = () => openProjectFromHome(p.name);
 
         const thumb = document.createElement('div');
@@ -1250,7 +1459,7 @@
         if (p.pdfUrl) {
           const cv = document.createElement('canvas');
           thumb.appendChild(cv);
-          renderPdfThumb(cv, p.pdfUrl, 360);
+          queuePdfThumb(cv, p.pdfUrl, 340);
         } else {
           const pre = document.createElement('div');
           pre.className = 'proj-code-snip';
@@ -1277,7 +1486,13 @@
 
         const meta = document.createElement('div');
         meta.className = 'proj-meta-row';
-        meta.innerHTML = `<span>${p.fileCount} file${p.fileCount === 1 ? '' : 's'}</span><span>${relTime(p.updatedAt)}</span>`;
+        const cntSpan = document.createElement('span');
+        cntSpan.textContent = `${p.fileCount} file${p.fileCount === 1 ? '' : 's'}`;
+        const timeSpan = document.createElement('span');
+        timeSpan.textContent = tInfo.text;
+        timeSpan.title = tInfo.title;
+        if (tInfo.ts) { timeSpan.dataset.homeTs = String(tInfo.ts); timeSpan.dataset.homePrefix = tInfo.prefix; }
+        meta.append(cntSpan, timeSpan);
 
         info.append(nameRow, sub, meta);
         card.append(thumb, info);
@@ -1285,6 +1500,10 @@
       } else {
         const row = document.createElement('div');
         row.className = 'proj-row' + (p.name === currentProject ? ' current' : '');
+        row.dataset.p18Enriched = '1';
+        row.dataset.p18Badge = p.docType || 'LaTeX';
+        row.dataset.p18Title = p.title || '';
+        row.dataset.p18Root = p.rootFile || p.mainTex || '';
         row.onclick = () => openProjectFromHome(p.name);
 
         const thumb = document.createElement('div');
@@ -1292,7 +1511,7 @@
         if (p.pdfUrl) {
           const cv = document.createElement('canvas');
           thumb.appendChild(cv);
-          renderPdfThumb(cv, p.pdfUrl, 140);
+          queuePdfThumb(cv, p.pdfUrl, 140);
         } else {
           const pre = document.createElement('div');
           pre.className = 'proj-code-snip';
@@ -1319,7 +1538,13 @@
 
         const meta = document.createElement('div');
         meta.className = 'proj-row-meta';
-        meta.textContent = `${p.fileCount} files · ${relTime(p.updatedAt)}`;
+        meta.title = tInfo.title;
+        meta.textContent = `${p.fileCount} files · ${tInfo.text}`;
+        if (tInfo.ts) {
+          meta.dataset.homeTs = String(tInfo.ts);
+          meta.dataset.homePrefix = tInfo.prefix;
+          meta.dataset.homeSuffix = `${p.fileCount} files · `;
+        }
 
         row.append(thumb, main, meta, makeActionButtons(p));
         container.appendChild(row);
@@ -1347,8 +1572,8 @@
         if (tm) title = tm[1].trim();
         snippet = raw.split(/\r?\n/).filter(l => l.trim()).slice(0, 10).join('\n');
       }
-      const pdfUrl = pdfRel ? `/files/${encodeURIComponent(name)}/${pdfRel.split('/').map(encodeURIComponent).join('/')}?t=${Date.now()}` : null;
-      return { name, fileCount: files.length, updatedAt: Date.now(), mainTex, docType, title, snippet, pdfUrl };
+      const pdfUrl = pdfRel ? `/files/${encodeURIComponent(name)}/${pdfRel.split('/').map(encodeURIComponent).join('/')}` : null;
+      return { name, fileCount: files.length, updatedAt: 0, lastOpenedAt: null, lastOpenedFile: null, mainTex, docType, title, snippet, pdfUrl };
     }));
   }
 
@@ -1366,10 +1591,12 @@
       document.getElementById('homeBody').innerHTML = `<div class="empty-state">Failed to load projects: ${err.message}</div>`;
     }
   }
+  window.renderHomeDashboard = refreshHome;
 
   async function openHome() {
     if (typeof isDirty !== 'undefined' && isDirty) await doManualSave();
     homeEl.classList.add('open');
+    if (typeof window.syncThemeIcons === 'function') window.syncThemeIcons();
     await refreshHome();
   }
   function closeHome() {
@@ -1380,9 +1607,9 @@
   brandWrap.onclick = openHome;
   document.getElementById('homeBackBtn').onclick = closeHome;
   document.getElementById('homeSettingsBtn').onclick = openGeneralSettings;
-  document.getElementById('homeThemeBtn').onclick = () => {
-    const t = document.getElementById('themeToggleBtn');
-    if (t) t.click();
+  document.getElementById('homeThemeBtn').onclick = (e) => {
+    if (typeof window.toggleStudioTheme === 'function') window.toggleStudioTheme(e.currentTarget);
+    else document.getElementById('themeToggleBtn')?.click();
   };
   document.getElementById('homeNewProjBtn').onclick = () => {
     document.getElementById('newProjectBtn').click();

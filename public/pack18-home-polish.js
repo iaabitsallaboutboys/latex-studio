@@ -42,8 +42,10 @@
       justify-content: space-between;
       gap: 10px;
       flex-wrap: wrap;
-      margin: -4px 0 14px;
-      padding: 0 2px;
+      margin: 0;
+      padding: 10px 22px 8px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
     }
     .p18-chips {
       display: flex;
@@ -320,7 +322,9 @@
 
     /* 5. Collapsible Reusable Templates Shelf below Projects */
     .p18-tpl-shelf {
-      margin-top: 22px;
+      margin: 0 22px 14px;
+      max-height: 36vh;
+      overflow-y: auto;
       padding: 14px 16px;
       border-radius: 13px;
       border: 1px solid var(--border);
@@ -428,14 +432,15 @@
       || null;
   }
 
-  function openCardOverflowMenu(card, rawName, moreBtn) {
-    if (activeMoreBtn === moreBtn && cardMenu.classList.contains('open')) {
+  function openCardOverflowMenu(card, rawName, anchorOrPoint, triggerBtn = null) {
+    const resolvedBtn = triggerBtn || (anchorOrPoint && typeof anchorOrPoint.getBoundingClientRect === 'function' ? anchorOrPoint : null);
+    if (resolvedBtn && activeMoreBtn === resolvedBtn && cardMenu.classList.contains('open')) {
       closeCardMenu();
       return;
     }
     closeCardMenu();
-    activeMoreBtn = moreBtn;
-    moreBtn.classList.add('open');
+    activeMoreBtn = resolvedBtn;
+    if (resolvedBtn) resolvedBtn.classList.add('open');
 
     const isPinned = pinnedSet.has(rawName);
     const origBtns = [...card.querySelectorAll('.proj-actions > button:not(.p18-more-btn)')];
@@ -507,14 +512,19 @@
       cardMenu.appendChild(delRow);
     }
 
-    const r = moreBtn.getBoundingClientRect();
+    const isPoint = anchorOrPoint && typeof anchorOrPoint.getBoundingClientRect !== 'function' && typeof anchorOrPoint.x === 'number';
+    const r = isPoint
+      ? { left: anchorOrPoint.x, right: anchorOrPoint.x, top: anchorOrPoint.y, bottom: anchorOrPoint.y }
+      : anchorOrPoint.getBoundingClientRect();
     cardMenu.classList.add('open');
     const mw = cardMenu.offsetWidth || 210;
     const mh = cardMenu.offsetHeight || 200;
-    const left = Math.max(8, Math.min(r.right - mw, window.innerWidth - mw - 10));
+    const left = isPoint
+      ? Math.max(8, Math.min(r.left, window.innerWidth - mw - 10))
+      : Math.max(8, Math.min(r.right - mw, window.innerWidth - mw - 10));
     const top = (window.innerHeight - r.bottom < mh + 12 && r.top > mh + 12)
-      ? Math.max(8, r.top - mh - 6)
-      : Math.min(window.innerHeight - mh - 8, r.bottom + 6);
+      ? Math.max(8, r.top - mh - (isPoint ? 2 : 6))
+      : Math.min(window.innerHeight - mh - 8, r.bottom + (isPoint ? 2 : 6));
     cardMenu.style.left = left + 'px';
     cardMenu.style.top = top + 'px';
   }
@@ -658,7 +668,13 @@
         const rawName = card.dataset.rawName || nameEl.textContent.trim();
         card.dataset.rawName = rawName;
 
-        const meta = enrichCache[rawName] || null;
+        const meta = card.dataset.p18Enriched === '1'
+          ? {
+              badge: card.dataset.p18Badge || '',
+              docTitle: card.dataset.p18Title || '',
+              rootFile: card.dataset.p18Root || ''
+            }
+          : (enrichCache[rawName] || null);
         const isCurrent = Boolean(activeProj && rawName === activeProj);
         const isPinned = pinnedSet.has(rawName);
         card.classList.toggle('p18-is-current', isCurrent);
@@ -743,7 +759,7 @@
           moreBtn.onclick = (e) => {
             e.preventDefault();
             e.stopPropagation();
-            openCardOverflowMenu(card, rawName, moreBtn);
+            openCardOverflowMenu(card, rawName, moreBtn, moreBtn);
           };
           actions.appendChild(moreBtn);
         }
@@ -757,8 +773,13 @@
       if (pinnedCards.length && pinnedCards.length < cards.length) {
         const firstUnpinned = cards.find(c => !pinnedSet.has(c.dataset.rawName));
         for (const pc of pinnedCards) {
-          if (firstUnpinned && pc.compareDocumentPosition(firstUnpinned) & Node.DOCUMENT_POSITION_PRECEDING) {
-            homeBody.insertBefore(pc, firstUnpinned);
+          if (
+            firstUnpinned &&
+            pc.parentNode &&
+            pc.parentNode === firstUnpinned.parentNode &&
+            (pc.compareDocumentPosition(firstUnpinned) & Node.DOCUMENT_POSITION_PRECEDING)
+          ) {
+            firstUnpinned.parentNode.insertBefore(pc, firstUnpinned);
           }
         }
       }
@@ -809,10 +830,14 @@
   }
 
   async function refreshEnrichment() {
-    try {
-      const res = await fetch('/api/home/enrich');
-      if (res.ok) enrichCache = await res.json();
-    } catch {}
+    const body = document.getElementById('homeBody');
+    const alreadyEnriched = Boolean(body && body.querySelector('[data-p18-enriched="1"]'));
+    if (!alreadyEnriched) {
+      try {
+        const res = await fetch('/api/home/enrich');
+        if (res.ok) enrichCache = await res.json();
+      } catch {}
+    }
     enhanceHomeDashboard();
     fetchAndRenderTemplatesShelf();
   }
@@ -824,6 +849,17 @@
       if (enhancing) return;
       requestAnimationFrame(() => enhanceHomeDashboard());
     }).observe(homeBody, { childList: true });
+
+    // Right-click on any Home project card / row opens the frosted options menu at pointer
+    homeBody.addEventListener('contextmenu', (e) => {
+      const card = e.target.closest?.('.proj-card, .proj-row');
+      if (!card || !homeBody.contains(card) || e.shiftKey) return;
+      const rawName = card.dataset.rawName || card.querySelector('.proj-name')?.textContent?.trim();
+      if (!rawName) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openCardOverflowMenu(card, rawName, { x: e.clientX, y: e.clientY }, null);
+    });
   }
 
   // Re-fetch fresh metadata whenever the Home Dashboard opens

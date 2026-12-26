@@ -45,7 +45,10 @@
     /* Keep pure icon-only buttons crisp & uniform without clipping */
     #edPendingBtn,
     #wifiShareBtn,
+    #toggleSideBtn,
     #toggleSidebarBtn,
+    #themeToggleBtn,
+    #homeThemeBtn,
     #themeBtn,
     #toggleThemeBtn,
     #genSettingsBtn,
@@ -184,6 +187,8 @@
     body.smooth-motion #openSettingsBtn svg,
     body.smooth-motion #themeBtn svg,
     body.smooth-motion #toggleThemeBtn svg,
+    body.smooth-motion #themeToggleBtn svg,
+    body.smooth-motion #homeThemeBtn svg,
     body.smooth-motion #edSaveBtn svg,
     body.smooth-motion #wifiShareBtn svg,
     body.smooth-motion #edTikzBtn svg,
@@ -197,7 +202,9 @@
       transform: rotate(36deg) scale(1.06);
     }
     body.smooth-motion #themeBtn:hover svg,
-    body.smooth-motion #toggleThemeBtn:hover svg {
+    body.smooth-motion #toggleThemeBtn:hover svg,
+    body.smooth-motion #themeToggleBtn:hover svg,
+    body.smooth-motion #homeThemeBtn:hover svg {
       transform: rotate(-18deg) scale(1.1);
     }
     body.smooth-motion #edSaveBtn:hover svg,
@@ -237,8 +244,11 @@
       animation: lsDrawerRight 0.21s var(--ease-glide) both;
     }
     body.smooth-motion #sidebar,
+    body.smooth-motion #aiSidebar,
+    body.smooth-motion .ai-side,
     body.smooth-motion .ai-drawer,
-    body.smooth-motion #aiDrawer {
+    body.smooth-motion #aiDrawer,
+    body.smooth-motion #logDrawer {
       transition: transform 0.22s var(--ease-glide), width 0.22s var(--ease-glide), opacity 0.2s ease !important;
     }
 

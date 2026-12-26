@@ -345,7 +345,10 @@
   if (window.LSBus) {
     window.LSBus.on('file-opened', () => {
       if (currentProject) {
-        setLastOpened(currentProject, currentFile);
+        const homeOpen = document.getElementById('homeOverlay')?.classList.contains('open');
+        if (!homeOpen) {
+          setLastOpened(currentProject, currentFile);
+        }
         const p = getPending();
         if (p && p.project === currentProject && currentFile && !isBinary(currentFile)) {
           p.file = currentFile;
@@ -411,8 +414,7 @@
           const data = await res.json();
           if (!res.ok || data.error) return (await window.lsAlert(data.error || 'Duplicate failed'));
           await loadProjects(currentProject);
-          brandWrap.click();
-          setTimeout(() => brandWrap.click(), 50);
+          if (typeof window.renderHomeDashboard === 'function') await window.renderHomeDashboard();
           setStatus(`Duplicated as ${data.name}`, 'ok');
         };
         actions.insertBefore(dup, actions.firstChild);
@@ -436,6 +438,7 @@
     if (fileName && mainSel && [...mainSel.options].some(o => o.value === fileName)) {
       mainSel.value = fileName;
     }
+    window.recordProjectOpened?.(projectName, fileName || currentFile, true);
     setLastOpened(currentProject, currentFile);
     syncPendingUi();
     cm.refresh();

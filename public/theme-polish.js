@@ -147,29 +147,100 @@
     [data-theme="light"] .pdf-floating-bar button:hover { background: rgba(15, 23, 42, 0.08); }
     [data-theme="light"] .pill-sep { background: rgba(15, 23, 42, 0.15); }
 
-    /* AI Drawer, Logs & Modals in Light Mode */
+    /* Animated Light / Dark Mode Transition (View Transitions API + smooth fallback) */
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+      animation: none;
+      mix-blend-mode: normal;
+    }
+    ::view-transition-new(root) { z-index: 9999; }
+    ::view-transition-old(root) { z-index: 1; }
+
+    html.theme-animating,
+    html.theme-animating body,
+    html.theme-animating header,
+    html.theme-animating aside,
+    html.theme-animating .ed-bar,
+    html.theme-animating .ed-status,
+    html.theme-animating .CodeMirror,
+    html.theme-animating .CodeMirror-gutters,
+    html.theme-animating .pdf-pane,
+    html.theme-animating .home-overlay,
+    html.theme-animating .home-topbar,
+    html.theme-animating .home-subbar,
+    html.theme-animating .proj-card,
+    html.theme-animating .proj-row,
+    html.theme-animating .modal,
+    html.theme-animating .log-drawer {
+      transition: background-color 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+                  color 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                  border-color 0.32s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
+    @keyframes lsThemeIconSpin {
+      0%   { transform: rotate(-110deg) scale(0.55); opacity: 0.2; }
+      65%  { transform: rotate(16deg) scale(1.12); opacity: 1; }
+      100% { transform: rotate(0deg) scale(1); opacity: 1; }
+    }
+    .theme-icon-spin svg {
+      animation: lsThemeIconSpin 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    }
+
+    /* Modernized AI Drawer, Model Popover, Logs & Modals in Light Mode */
     [data-theme="light"] aside.ai-side {
+      background: rgba(255, 255, 255, 0.94);
+      border-color: rgba(139, 92, 246, 0.24);
+      box-shadow: 0 22px 54px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+    [data-theme="light"] .ai-model-bar { background: rgba(99, 102, 241, 0.03); }
+    [data-theme="light"] #aiModelPickerBtn,
+    [data-theme="light"] #aiModelRefreshBtn {
+      background: #ffffff;
+      border-color: rgba(15, 23, 42, 0.12);
+      color: #1e293b;
+    }
+    [data-theme="light"] .ai-tier-pill {
+      background: rgba(124, 58, 237, 0.1);
+      border-color: rgba(124, 58, 237, 0.24);
+      color: #6d28d9;
+    }
+    [data-theme="light"] #aiModelPop {
       background: rgba(255, 255, 255, 0.97);
-      box-shadow: 0 20px 48px rgba(15, 23, 42, 0.18);
+      border-color: rgba(139, 92, 246, 0.22);
+      box-shadow: 0 18px 46px rgba(15, 23, 42, 0.18);
     }
-    [data-theme="light"] .ai-chips button.chip-primary {
-      background: #fef2f2;
-      border-color: #fca5a5;
-      color: #b91c1c;
+    [data-theme="light"] .amp-item:hover { background: rgba(124, 58, 237, 0.08); }
+    [data-theme="light"] .amp-item.active { background: rgba(124, 58, 237, 0.12); border-color: rgba(124, 58, 237, 0.32); }
+    [data-theme="light"] .ai-welcome {
+      background: linear-gradient(155deg, rgba(139, 92, 246, 0.09), rgba(99, 102, 241, 0.04) 60%, rgba(236, 72, 153, 0.06));
+      border-color: rgba(124, 58, 237, 0.18);
     }
-    [data-theme="light"] .ai-chips button:hover {
+    [data-theme="light"] .ai-chips button.chip-primary,
+    [data-theme="light"] .ai-welcome-chips button.chip-primary {
+      background: #fff1f2;
+      border-color: #fda4af;
+      color: #be123c;
+    }
+    [data-theme="light"] .ai-chips button:hover,
+    [data-theme="light"] .ai-welcome-chips button:hover {
       background: rgba(139, 92, 246, 0.12);
       color: #4c1d95;
     }
     [data-theme="light"] .msg.user {
-      background: rgba(79, 70, 229, 0.1);
-      border-color: rgba(79, 70, 229, 0.25);
-      color: #1e1b4b;
+      background: linear-gradient(135deg, #4f46e5, #7c3aed);
+      border-color: transparent;
+      color: #ffffff;
+      box-shadow: 0 6px 16px rgba(79, 70, 229, 0.24);
     }
-    [data-theme="light"] .msg.model { background: #f8fafc; color: #0f172a; }
-    [data-theme="light"] .msg.error { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
-    [data-theme="light"] .code-card { background: #f8fafc; }
+    [data-theme="light"] .msg.model { background: #f8fafc; color: #0f172a; border-color: rgba(15, 23, 42, 0.08); }
+    [data-theme="light"] .msg.error { background: #fff1f2; border-color: #fecdd3; color: #be123c; }
+    [data-theme="light"] .msg-meta-badge,
+    [data-theme="light"] .msg code.ai-inline { background: rgba(124, 58, 237, 0.1); color: #6d28d9; }
+    [data-theme="light"] .ai-ctx-pill { background: #f1f5f9; border-color: rgba(15, 23, 42, 0.1); color: #334155; }
+    [data-theme="light"] .ai-ctx-pill.sel { background: #fdf2f8; border-color: #f9a8d4; color: #be185d; }
+    [data-theme="light"] .ai-composer { background: #ffffff; border-color: rgba(15, 23, 42, 0.14); }
+    [data-theme="light"] .code-card { background: #f8fafc; border-color: rgba(15, 23, 42, 0.1); }
     [data-theme="light"] .code-card-head { background: #f1f5f9; }
+    [data-theme="light"] .code-card-lang { color: #6d28d9; }
     [data-theme="light"] .code-card pre { color: #0f172a; }
     [data-theme="light"] .log-drawer { background: #f8fafc; }
     [data-theme="light"] .log-body { color: #1e293b; }
@@ -262,22 +333,101 @@
   themeBtn.className = 'icon-btn';
   aiBtn.parentNode.insertBefore(themeBtn, aiBtn);
 
-  function applyTheme(theme) {
+  function syncThemeIcons(isLight, spin = false) {
+    const svg = isLight ? MOON_SVG : SUN_SVG;
+    const ttl = isLight ? 'Switch to Dark mode' : 'Switch to Light mode';
+    for (const btn of [themeBtn, document.getElementById('homeThemeBtn')]) {
+      if (!btn) continue;
+      btn.innerHTML = svg;
+      btn.title = ttl;
+      if (spin) {
+        btn.classList.remove('theme-icon-spin');
+        void btn.offsetWidth;
+        btn.classList.add('theme-icon-spin');
+      }
+    }
+    const sel = document.getElementById('setThemeMode');
+    if (sel) {
+      sel.value = isLight ? 'light' : 'dark';
+      if (sel._lsSyncBtn) sel._lsSyncBtn();
+    }
+  }
+
+  function applyThemeDom(theme, spin = false) {
     const isLight = theme === 'light';
     if (isLight) document.documentElement.setAttribute('data-theme', 'light');
     else document.documentElement.removeAttribute('data-theme');
-    themeBtn.innerHTML = isLight ? MOON_SVG : SUN_SVG;
-    themeBtn.title = isLight ? 'Switch to Dark mode' : 'Switch to Light mode';
+    syncThemeIcons(isLight, spin);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', isLight ? '#f8fafc' : '#0d0f15');
     localStorage.setItem('latex_theme', isLight ? 'light' : 'dark');
     if (typeof cm !== 'undefined') cm.refresh();
   }
 
-  themeBtn.onclick = () => {
+  function resolveOrigin(source) {
+    if (source && typeof source.clientX === 'number' && typeof source.clientY === 'number' && (source.clientX || source.clientY)) {
+      return { x: source.clientX, y: source.clientY };
+    }
+    const el = (source && source.currentTarget && typeof source.currentTarget.getBoundingClientRect === 'function')
+      ? source.currentTarget
+      : ((source && typeof source.getBoundingClientRect === 'function') ? source : themeBtn);
+    if (el && typeof el.getBoundingClientRect === 'function') {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 || r.height > 0) return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+    return { x: window.innerWidth - 40, y: 26 };
+  }
+
+  let themeAnimTimer = null;
+  window.setStudioTheme = function(theme, sourceElOrPoint = null) {
+    const target = theme === 'light' ? 'light' : 'dark';
     const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
-    applyTheme(cur === 'light' ? 'dark' : 'light');
+    if (target === cur) {
+      syncThemeIcons(target === 'light', false);
+      return;
+    }
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const motionOk = !reduced && localStorage.getItem('latex_smooth_motion_v1') !== '0';
+    if (!motionOk) {
+      applyThemeDom(target, false);
+      return;
+    }
+
+    if (typeof document.startViewTransition === 'function') {
+      const { x, y } = resolveOrigin(sourceElOrPoint);
+      const maxR = Math.hypot(
+        Math.max(x, window.innerWidth - x),
+        Math.max(y, window.innerHeight - y)
+      );
+      try {
+        const vt = document.startViewTransition(() => {
+          applyThemeDom(target, true);
+        });
+        vt.ready.then(() => {
+          document.documentElement.animate(
+            { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${maxR}px at ${x}px ${y}px)`] },
+            { duration: 450, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', pseudoElement: '::view-transition-new(root)' }
+          );
+        }).catch(() => {});
+        return;
+      } catch {}
+    }
+
+    document.documentElement.classList.add('theme-animating');
+    applyThemeDom(target, true);
+    clearTimeout(themeAnimTimer);
+    themeAnimTimer = setTimeout(() => {
+      document.documentElement.classList.remove('theme-animating');
+    }, 360);
   };
 
-  applyTheme(localStorage.getItem('latex_theme') || 'dark');
+  window.toggleStudioTheme = function(sourceElOrEvent = null) {
+    const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    window.setStudioTheme(cur === 'light' ? 'dark' : 'light', sourceElOrEvent);
+  };
+  window.syncThemeIcons = () => syncThemeIcons(document.documentElement.getAttribute('data-theme') === 'light', false);
+
+  themeBtn.onclick = (e) => window.toggleStudioTheme(e.currentTarget || themeBtn);
+
+  applyThemeDom(localStorage.getItem('latex_theme') || 'dark', false);
 })();

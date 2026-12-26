@@ -10,3 +10,5 @@ config.json
 shares.json
 server.log
 *.zip
+project-activity.json
+

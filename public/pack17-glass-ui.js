@@ -291,9 +291,12 @@
       cursor: pointer;
       transition: background-color 0.13s ease, transform 0.14s var(--ls-spring), color 0.13s ease;
     }
-    .ls-sel-opt:hover {
+    .ls-sel-opt:hover,
+    .ls-sel-opt.kb-focus,
+    .ls-sel-opt:focus-visible {
       background: var(--accent-soft, rgba(99, 102, 241, 0.14));
       transform: translateX(2px);
+      outline: none;
     }
     .ls-sel-opt:active {
       transform: scale(0.98);
@@ -524,7 +527,7 @@
     }
   }
 
-  // Close portal menu on outside click, Escape, or resize
+  // Close portal menu on outside click, Escape, scroll outside menu, blur, or resize
   document.addEventListener('click', (e) => {
     if (!portalMenu.classList.contains('open')) return;
     if (!portalMenu.contains(e.target) && (!activeTrigger || !activeTrigger.contains(e.target))) {
@@ -532,10 +535,53 @@
     }
   });
   window.addEventListener('resize', closeSelectMenu);
+  window.addEventListener('scroll', (e) => {
+    if (!portalMenu.classList.contains('open')) return;
+    if (e.target === portalMenu || (e.target && e.target.nodeType === 1 && portalMenu.contains(e.target))) return;
+    closeSelectMenu();
+  }, true);
+  window.addEventListener('blur', () => {
+    if (portalMenu.classList.contains('open')) closeSelectMenu();
+  });
+  portalMenu.addEventListener('mousemove', (e) => {
+    const opt = e.target.closest?.('.ls-sel-opt:not(.disabled)');
+    if (!opt) return;
+    portalMenu.querySelectorAll('.ls-sel-opt.kb-focus').forEach(el => el.classList.remove('kb-focus'));
+  });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && portalMenu.classList.contains('open')) {
+    if (!portalMenu.classList.contains('open')) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
       e.stopPropagation();
+      const prevTrigger = activeTrigger;
       closeSelectMenu();
+      prevTrigger?.focus?.();
+      return;
+    }
+    const opts = [...portalMenu.querySelectorAll('.ls-sel-opt:not(.disabled)')];
+    if (!opts.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      e.stopPropagation();
+      let idx = opts.findIndex(o => o.classList.contains('kb-focus') || o === document.activeElement);
+      if (idx === -1) idx = opts.findIndex(o => o.classList.contains('selected'));
+      if (idx === -1) idx = e.key === 'ArrowDown' ? -1 : 0;
+      const nextIdx = e.key === 'ArrowDown'
+        ? (idx + 1) % opts.length
+        : (idx - 1 + opts.length) % opts.length;
+      opts.forEach(o => o.classList.remove('kb-focus'));
+      const target = opts[nextIdx];
+      target.classList.add('kb-focus');
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+      const target = opts.find(o => o.classList.contains('kb-focus') || o === document.activeElement)
+        || opts.find(o => o.classList.contains('selected'));
+      if (target) {
+        e.preventDefault();
+        e.stopPropagation();
+        target.click();
+      }
     }
   }, true);
 
@@ -556,8 +602,8 @@
       '#sidebar',
       '#editorPane, .editor-pane',
       '#pdfPane, .pdf-pane',
-      '#aiDrawer, .ai-drawer',
-      '#logsPanel, #logPanel, .logs-panel, #consolePanel',
+      '#aiSidebar, .ai-side, #aiDrawer, .ai-drawer',
+      '#logDrawer, #logsPanel, #logPanel, .logs-panel, #consolePanel',
       '#snippetBar, #snippetsBar, .snippet-bar, .snippets-bar'
     ];
     const found = [];
@@ -657,7 +703,7 @@
     if (!t || !t.closest) return;
     const isLayoutTrigger = Boolean(
       t.closest('#layoutPopover button, #layoutMenu button, .layout-opt, [data-layout]') ||
-      t.closest('#toggleSidebarBtn, #toggleAiBtn, #toggleLogsBtn, #logsBtn, #toggleSnippetsBtn, #snippetsBtn, #layoutBtn, #layoutToggleBtn, #portraitModeBtn') ||
+      t.closest('#toggleSideBtn, #toggleSidebarBtn, #toggleAiBtn, #toggleLogsBtn, #logsBtn, #toggleSnippetsBtn, #snippetsBtn, #layoutBtn, #layoutToggleBtn, #portraitModeBtn') ||
       t.closest('.erg-ed-moved')
     );
     if (isLayoutTrigger) captureAndGlideWorkspace();

@@ -17,6 +17,88 @@ app.use(createLanMiddleware());
 const PORT = 3000;
 const PROJECTS_DIR = path.join(__dirname, 'projects');
 const CONFIG_FILE = path.join(__dirname, 'config.json');
+const ACTIVITY_FILE = path.join(__dirname, 'project-activity.json');
+const DEFAULT_GEMINI_MODEL = 'gemini-helium';
+
+const GEMINI_MODEL_CATALOG = [
+  { id: 'gemini-helium', label: 'Gemini Helium', group: 'Gemini 4 (Latest)', tag: 'Default', desc: 'Fast, smart everyday LaTeX & coding' },
+  { id: 'gemini-4-neon', label: 'Gemini 4 Neon', group: 'Gemini 4 (Latest)', tag: 'Frontier', desc: 'High-speed frontier math & code reasoning' },
+  { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon', group: 'Gemini 4 (Latest)', tag: 'Flagship', desc: 'Strongest deep reasoning for hardest tasks' },
+  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', group: 'Gemini 4 (Latest)', tag: 'Free Tier', desc: 'General-purpose Gemini 4 model' },
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', group: 'Gemini 3 (Fast & Stable)', tag: 'Fastest', desc: 'Ultra-fast, lowest-cost error fixes' },
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', group: 'Gemini 3 (Fast & Stable)', tag: 'Balanced', desc: 'Strong Flash for complex LaTeX & TikZ' },
+  { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', group: 'Gemini 3 (Fast & Stable)', tag: 'Stable', desc: 'Balanced speed & multimodal writing' },
+  { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite', group: 'Gemini 3 (Fast & Stable)', tag: 'Budget', desc: 'Lightweight high-throughput helper' },
+  { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro', group: 'Gemini 3 (Fast & Stable)', tag: 'Preview', desc: 'Deep proof & theorem reasoning' },
+  { id: 'gemini-3-flash-preview', label: 'Gemini 3 Flash', group: 'Gemini 3 (Fast & Stable)', tag: 'Preview', desc: 'Fast preview Flash model' },
+  { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite', group: 'Legacy', tag: 'Legacy', desc: 'Legacy budget model (existing accounts)' }
+];
+
+const EXCLUDED_LIVE_MODEL_RE = /(?:embedding|imagen|veo|lyria|tts|transcribe|live|audio|image|robotics|computer-use|aqa|decision|genie|deep-research|antigravity|bisociat|gemini-1\.|gemini-2\.0|gemini-2\.5-(?:flash|pro)(?:$|-(?!lite))|gemini-4-argon|gemini-3-pro-preview|gemini-3\.1-flash-lite-preview)/i;
+
+let activityCache = null;
+function readActivity() {
+  if (activityCache) return activityCache;
+  try {
+    if (fs.existsSync(ACTIVITY_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(ACTIVITY_FILE, 'utf8'));
+      if (parsed && typeof parsed === 'object') {
+        activityCache = parsed;
+        return activityCache;
+      }
+    }
+  } catch (err) {
+    dbg('readActivity failed', err);
+  }
+  activityCache = {};
+  return activityCache;
+}
+
+function writeActivity(data) {
+  activityCache = data;
+  try {
+    fs.writeFileSync(ACTIVITY_FILE, JSON.stringify(data, null, 2), 'utf8');
+  } catch (err) {
+    dbg('writeActivity failed', err);
+  }
+}
+
+function recordProjectOpen(project, file = null, ts = Date.now()) {
+  const safeProj = safeName(project);
+  if (!safeProj) return null;
+  const act = readActivity();
+  const prev = (act[safeProj] && typeof act[safeProj] === 'object') ? act[safeProj] : { files: {} };
+  if (!prev.files || typeof prev.files !== 'object') prev.files = {};
+  prev.lastOpenedAt = Number(ts) || Date.now();
+  const cleanFile = file ? String(file).replace(/\\/g, '/').replace(/^\/+/, '') : '';
+  if (cleanFile) {
+    prev.lastOpenedFile = cleanFile;
+    prev.files[cleanFile] = prev.lastOpenedAt;
+  }
+  act[safeProj] = prev;
+  writeActivity(act);
+  return prev;
+}
+
+function renameProjectActivity(oldName, newName) {
+  const oldKey = safeName(oldName);
+  const newKey = safeName(newName);
+  const act = readActivity();
+  if (act[oldKey]) {
+    act[newKey] = act[oldKey];
+    delete act[oldKey];
+    writeActivity(act);
+  }
+}
+
+function deleteProjectActivity(name) {
+  const key = safeName(name);
+  const act = readActivity();
+  if (act[key]) {
+    delete act[key];
+    writeActivity(act);
+  }
+}
 
 if (!fs.existsSync(PROJECTS_DIR)) fs.mkdirSync(PROJECTS_DIR, { recursive: true });
 
@@ -58,7 +140,7 @@ function readConfig() {
   } catch (err) {
     dbg('readConfig failed', err);
   }
-  return { apiKey: '', model: 'gemini-2.5-flash-lite' };
+  return { apiKey: '', model: DEFAULT_GEMINI_MODEL };
 }
 
 function writeConfig(cfg) {
@@ -144,7 +226,17 @@ app.post('/api/projects', (req, res) => {
 app.delete('/api/projects/:project', (req, res) => {
   const dir = path.join(PROJECTS_DIR, safeName(req.params.project));
   if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+  deleteProjectActivity(req.params.project);
   res.json({ ok: true });
+});
+
+app.post('/api/projects/:project/touch', (req, res) => {
+  const project = safeName(req.params.project);
+  const dir = path.join(PROJECTS_DIR, project);
+  if (!fs.existsSync(dir)) return res.status(404).json({ error: 'Project not found' });
+  const file = (req.body && typeof req.body.file === 'string') ? req.body.file : null;
+  const rec = recordProjectOpen(project, file, Date.now());
+  res.json({ ok: true, lastOpenedAt: rec?.lastOpenedAt || null, lastOpenedFile: rec?.lastOpenedFile || null });
 });
 
 // Files (supports subfolders like images/logo.png)
@@ -563,10 +655,108 @@ app.post('/api/projects/:project/clear-caches', (req, res) => {
   res.json({ ok: true, removedFiles, freedBytes });
 });
 
-// Gemini AI Settings
+// Gemini AI Settings & Live Model Discovery
+const liveModelsCache = new Map(); // keyHash -> { ts, models }
+
+function mergeLiveModels(liveList) {
+  const catalogById = new Map(GEMINI_MODEL_CATALOG.map(m => [m.id, { ...m, available: false }]));
+  const extras = [];
+  if (Array.isArray(liveList)) {
+    for (const raw of liveList) {
+      const id = String(raw.name || raw.id || '').replace(/^models\//, '').trim();
+      if (!id) continue;
+      const methods = raw.supportedGenerationMethods || [];
+      if (!methods.includes('generateContent')) continue;
+      if (EXCLUDED_LIVE_MODEL_RE.test(id)) continue;
+      if (catalogById.has(id)) {
+        const entry = catalogById.get(id);
+        entry.available = true;
+        if (raw.displayName && !entry.displayName) entry.displayName = raw.displayName;
+      } else if (/^(?:gemini|gemma)-/i.test(id)) {
+        extras.push({
+          id,
+          label: raw.displayName || id,
+          group: 'Live API (Other)',
+          tag: 'Live',
+          desc: (raw.description || 'Available on your Gemini API key').slice(0, 72),
+          available: true
+        });
+      }
+    }
+  }
+  const merged = [...catalogById.values()];
+  extras.sort((a, b) => a.id.localeCompare(b.id));
+  return merged.concat(extras);
+}
+
+async function fetchLiveGeminiModels(apiKey, forceRefresh = false) {
+  if (!apiKey) return { liveFetched: false, liveCount: 0, liveError: null, models: GEMINI_MODEL_CATALOG.map(m => ({ ...m })) };
+  const crypto = require('crypto');
+  const keyHash = crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 16);
+  const hit = liveModelsCache.get(keyHash);
+  if (!forceRefresh && hit && (Date.now() - hit.ts < 10 * 60 * 1000)) {
+    return { liveFetched: true, liveCount: hit.rawCount, liveError: null, models: hit.models };
+  }
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key=${encodeURIComponent(apiKey)}`;
+    const apiRes = await fetch(url, { method: 'GET' });
+    const data = await apiRes.json().catch(() => ({}));
+    if (!apiRes.ok) {
+      const msg = (data && data.error && data.error.message) || ('HTTP ' + apiRes.status);
+      return { liveFetched: false, liveCount: 0, liveError: msg, models: GEMINI_MODEL_CATALOG.map(m => ({ ...m })) };
+    }
+    const rawModels = Array.isArray(data.models) ? data.models : [];
+    const merged = mergeLiveModels(rawModels);
+    const liveCount = merged.filter(m => m.available).length;
+    liveModelsCache.set(keyHash, { ts: Date.now(), rawCount: liveCount, models: merged });
+    return { liveFetched: true, liveCount, liveError: null, models: merged };
+  } catch (err) {
+    return { liveFetched: false, liveCount: 0, liveError: err.message, models: GEMINI_MODEL_CATALOG.map(m => ({ ...m })) };
+  }
+}
+
 app.get('/api/config', (req, res) => {
   const cfg = readConfig();
-  res.json({ hasKey: Boolean(cfg.apiKey), model: cfg.model || 'gemini-2.5-flash-lite' });
+  res.json({ hasKey: Boolean(cfg.apiKey), model: cfg.model || DEFAULT_GEMINI_MODEL, defaultModel: DEFAULT_GEMINI_MODEL });
+});
+
+app.get('/api/ai/models', async (req, res) => {
+  const cfg = readConfig();
+  const force = req.query.live === '1';
+  const currentModel = cfg.model || DEFAULT_GEMINI_MODEL;
+  if (cfg.apiKey) {
+    const result = await fetchLiveGeminiModels(cfg.apiKey, force);
+    return res.json({ ok: true, defaultModel: DEFAULT_GEMINI_MODEL, currentModel, ...result });
+  }
+  res.json({
+    ok: true,
+    defaultModel: DEFAULT_GEMINI_MODEL,
+    currentModel,
+    liveFetched: false,
+    liveCount: 0,
+    liveError: null,
+    models: GEMINI_MODEL_CATALOG.map(m => ({ ...m }))
+  });
+});
+
+app.post('/api/ai/models', async (req, res) => {
+  const cfg = readConfig();
+  const apiKey = String((req.body && req.body.apiKey) || '').trim() || String(cfg.apiKey || '').trim();
+  const force = Boolean(req.body && req.body.force);
+  const currentModel = cfg.model || DEFAULT_GEMINI_MODEL;
+  if (!apiKey) {
+    return res.json({
+      ok: true,
+      defaultModel: DEFAULT_GEMINI_MODEL,
+      currentModel,
+      liveFetched: false,
+      liveCount: 0,
+      liveError: 'No API key provided or saved.',
+      models: GEMINI_MODEL_CATALOG.map(m => ({ ...m }))
+    });
+  }
+  const result = await fetchLiveGeminiModels(apiKey, force);
+  res.json({ ok: true, defaultModel: DEFAULT_GEMINI_MODEL, currentModel, ...result });
 });
 
 app.post('/api/config', (req, res) => {
@@ -578,13 +768,13 @@ app.post('/api/config', (req, res) => {
     cfg.model = req.body.model.trim();
   }
   writeConfig(cfg);
-  res.json({ ok: true, hasKey: Boolean(cfg.apiKey), model: cfg.model });
+  res.json({ ok: true, hasKey: Boolean(cfg.apiKey), model: cfg.model || DEFAULT_GEMINI_MODEL });
 });
 
 app.post('/api/config/test', async (req, res) => {
   const cfg = readConfig();
   const apiKey = String((req.body && req.body.apiKey) || '').trim() || String(cfg.apiKey || '').trim();
-  const model = String((req.body && req.body.model) || '').trim() || cfg.model || 'gemini-2.5-flash-lite';
+  const model = String((req.body && req.body.model) || '').trim() || cfg.model || DEFAULT_GEMINI_MODEL;
   if (!apiKey) {
     return res.status(400).json({ ok: false, error: 'No API key provided or saved.' });
   }
@@ -612,7 +802,9 @@ app.post('/api/ai', async (req, res) => {
   }
 
   const { prompt, currentFile, fileContent, compilerLog, includeFile, history } = req.body;
-  const model = cfg.model || 'gemini-2.5-flash-lite';
+  const reqModel = typeof req.body.model === 'string' ? req.body.model.trim() : '';
+  const model = reqModel || cfg.model || DEFAULT_GEMINI_MODEL;
+  const t0 = Date.now();
 
   const systemText = [
     'You are an expert LaTeX, Beamer, TikZ, and mathematics assistant embedded inside a local Tectonic (XeTeX) LaTeX editor.',
@@ -658,23 +850,30 @@ app.post('/api/ai', async (req, res) => {
       return res.status(apiRes.status).json({ error: data.error?.message || 'Gemini API request failed.' });
     }
     const reply = data.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || 'No response returned.';
-    res.json({ reply });
+    res.json({ reply, model, durationMs: Date.now() - t0 });
   } catch (err) {
     res.status(500).json({ error: 'Network error calling Gemini: ' + err.message });
   }
 });
 
 
-// Project Dashboard Summary (metadata, snippet & PDF preview URL)
+// Project Dashboard Summary (metadata, snippet, accurate open time & PDF preview URL)
 app.get('/api/projects-summary', (req, res) => {
   const dirs = fs.readdirSync(PROJECTS_DIR, { withFileTypes: true })
     .filter(d => d.isDirectory())
     .map(d => d.name);
 
+  let pack18Home = null;
+  try { pack18Home = require('./pack18-home'); } catch {}
+  const enrichCached = pack18Home && typeof pack18Home.enrichProjectCached === 'function'
+    ? pack18Home.enrichProjectCached
+    : null;
+  const activity = readActivity();
+
   const summary = dirs.map(name => {
     const dir = path.join(PROJECTS_DIR, name);
     const files = listFilesRecursive(dir);
-    let updatedAt = fs.statSync(dir).mtimeMs;
+    let updatedAt = 0;
     for (const f of files) {
       try {
         const st = fs.statSync(path.join(dir, f));
@@ -683,32 +882,70 @@ app.get('/api/projects-summary', (req, res) => {
         dbg(`projects-summary stat failed: ${name}/${f}`, err);
       }
     }
+    if (!updatedAt) {
+      try { updatedAt = fs.statSync(dir).mtimeMs; } catch {}
+    }
+
+    let enriched = null;
+    if (enrichCached) {
+      try { enriched = enrichCached(dir, name, listFilesRecursive); } catch (err) { dbg(`enrichCached failed: ${name}`, err); }
+    }
+
     const texFiles = files.filter(f => f.endsWith('.tex'));
-    const mainTex = texFiles.includes('main.tex') ? 'main.tex' : (texFiles[0] || null);
-    let docType = 'LaTeX', title = '', snippet = '';
-    if (mainTex) {
+    const rootFile = (enriched && enriched.rootFile && files.includes(enriched.rootFile))
+      ? enriched.rootFile
+      : (texFiles.includes('main.tex') ? 'main.tex' : (texFiles[0] || null));
+    let docType = (enriched && enriched.badge) ? enriched.badge : 'LaTeX';
+    let title = (enriched && enriched.docTitle) ? enriched.docTitle : '';
+    let snippet = '';
+    if (rootFile) {
       try {
-        const raw = fs.readFileSync(path.join(dir, mainTex), 'utf8').slice(0, 6000);
-        const cm = raw.match(/\\documentclass(?:\[[^\]]*\])?\{([^}]+)\}/);
-        if (cm) docType = cm[1].charAt(0).toUpperCase() + cm[1].slice(1);
-        const tm = raw.match(/\\title(?:\[[^\]]*\])?\{([^}\n]+)\}/);
-        if (tm) title = tm[1].replace(/\\[a-zA-Z]+\{([^}]*)\}/g, '$1').trim();
+        const raw = fs.readFileSync(path.join(dir, rootFile), 'utf8').slice(0, 6000);
+        if (!enriched || !enriched.badge) {
+          const cm = raw.match(/\\documentclass(?:\[[^\]]*\])?\{([^}]+)\}/);
+          if (cm) docType = cm[1].charAt(0).toUpperCase() + cm[1].slice(1);
+        }
+        if (!title) {
+          const tm = raw.match(/\\title(?:\[[^\]]*\])?\{([^}\n]+)\}/);
+          if (tm) title = tm[1].replace(/\\[a-zA-Z]+\{([^}]*)\}/g, '$1').trim();
+        }
         snippet = raw.split(/\r?\n/).filter(l => l.trim()).slice(0, 11).join('\n');
       } catch (err) {
-        dbg(`projects-summary read failed: ${name}/${mainTex}`, err);
+        dbg(`projects-summary read failed: ${name}/${rootFile}`, err);
       }
     }
-    const preferredPdf = mainTex ? mainTex.replace(/\.tex$/i, '.pdf') : null;
+    const preferredPdf = rootFile ? rootFile.replace(/\.tex$/i, '.pdf') : null;
     const pdfRel = (preferredPdf && files.includes(preferredPdf))
       ? preferredPdf
       : (files.find(f => f.endsWith('.pdf')) || null);
     let pdfUrl = null;
     if (pdfRel) {
+      let pdfMtime = updatedAt;
+      try { pdfMtime = fs.statSync(path.join(dir, pdfRel)).mtimeMs || updatedAt; } catch {}
       const enc = pdfRel.split('/').map(encodeURIComponent).join('/');
-      pdfUrl = `/files/${encodeURIComponent(name)}/${enc}?t=${Math.floor(updatedAt)}`;
+      pdfUrl = `/files/${encodeURIComponent(name)}/${enc}?t=${Math.floor(pdfMtime)}`;
     }
-    return { name, fileCount: files.length, updatedAt, mainTex, docType, title, snippet, pdfUrl };
-  }).sort((a, b) => b.updatedAt - a.updatedAt);
+
+    const act = activity[safeName(name)] || activity[name] || null;
+    const lastOpenedAt = act && Number(act.lastOpenedAt) ? Number(act.lastOpenedAt) : null;
+    const lastOpenedFile = (act && typeof act.lastOpenedFile === 'string') ? act.lastOpenedFile : null;
+    const activityAt = Math.max(lastOpenedAt || 0, updatedAt || 0);
+
+    return {
+      name,
+      fileCount: files.length,
+      updatedAt,
+      lastOpenedAt,
+      lastOpenedFile,
+      activityAt,
+      mainTex: rootFile,
+      rootFile: rootFile || '',
+      docType,
+      title,
+      snippet,
+      pdfUrl
+    };
+  }).sort((a, b) => (b.activityAt || 0) - (a.activityAt || 0));
 
   res.json(summary);
 });
@@ -723,6 +960,7 @@ app.post('/api/projects/:project/rename', (req, res, next) => {
   if (!fs.existsSync(oldDir)) return res.status(404).json({ error: 'Project not found' });
   if (fs.existsSync(newDir)) return res.status(400).json({ error: 'A project with that name already exists' });
   fs.renameSync(oldDir, newDir);
+  renameProjectActivity(oldName, newName);
   res.json({ ok: true, name: newName });
 });
 

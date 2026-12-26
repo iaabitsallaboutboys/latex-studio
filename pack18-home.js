@@ -103,8 +103,8 @@ function extractTitleFromTex(rootSrc, titlePageSrc, macros) {
   return '';
 }
 
-function enrichProject(projDir, projectName, listFilesRecursive) {
-  const allFiles = listFilesRecursive(projDir);
+function enrichProject(projDir, projectName, listFilesRecursive, precomputedFiles = null) {
+  const allFiles = Array.isArray(precomputedFiles) ? precomputedFiles : listFilesRecursive(projDir);
   const texFiles = allFiles.filter(f => f.toLowerCase().endsWith('.tex'));
   let rootFile = texFiles.includes('main.tex') ? 'main.tex' : (texFiles[0] || '');
   let includedFiles = [];
@@ -163,19 +163,60 @@ function enrichProject(projDir, projectName, listFilesRecursive) {
   };
 }
 
-module.exports = function registerPack18Routes(app, { PROJECTS_DIR, listFilesRecursive }) {
+const enrichMemo = new Map();
+
+function safeMtimeMs(filePath) {
+  try { return fs.statSync(filePath).mtimeMs; } catch { return 0; }
+}
+
+function enrichProjectCached(projDir, projectName, listFilesRecursive) {
+  const allFiles = listFilesRecursive(projDir);
+  const cfgMtime = safeMtimeMs(path.join(projDir, '.latex-studio.json'));
+  const cached = enrichMemo.get(projectName);
+  const filesKey = allFiles.join('|');
+  if (cached && cached.filesKey === filesKey && cached.cfgMtime === cfgMtime) {
+    const rootMtime = cached.rootFile ? safeMtimeMs(path.join(projDir, cached.rootFile)) : 0;
+    const tpMtime = cached.tpCand ? safeMtimeMs(path.join(projDir, cached.tpCand)) : 0;
+    if (rootMtime === cached.rootMtime && tpMtime === cached.tpMtime) {
+      return cached.data;
+    }
+  }
+  const data = enrichProject(projDir, projectName, listFilesRecursive, allFiles);
+  const texFiles = allFiles.filter(f => f.toLowerCase().endsWith('.tex'));
+  const tpCand = texFiles.find(f => /titlepage|title|front|cover/i.test(f)) || '';
+  enrichMemo.set(projectName, {
+    filesKey,
+    cfgMtime,
+    rootFile: data.rootFile || '',
+    rootMtime: data.rootFile ? safeMtimeMs(path.join(projDir, data.rootFile)) : 0,
+    tpCand,
+    tpMtime: tpCand ? safeMtimeMs(path.join(projDir, tpCand)) : 0,
+    data
+  });
+  return data;
+}
+
+function registerPack18Routes(app, { PROJECTS_DIR, listFilesRecursive }) {
   app.get('/api/home/enrich', (req, res) => {
     try {
       if (!fs.existsSync(PROJECTS_DIR)) return res.json({});
       const out = {};
       const entries = fs.readdirSync(PROJECTS_DIR, { withFileTypes: true });
+      const liveNames = new Set();
       for (const entry of entries) {
         if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
-        out[entry.name] = enrichProject(path.join(PROJECTS_DIR, entry.name), entry.name, listFilesRecursive);
+        liveNames.add(entry.name);
+        out[entry.name] = enrichProjectCached(path.join(PROJECTS_DIR, entry.name), entry.name, listFilesRecursive);
+      }
+      for (const k of enrichMemo.keys()) {
+        if (!liveNames.has(k)) enrichMemo.delete(k);
       }
       res.json(out);
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
   });
-};
+}
+
+registerPack18Routes.enrichProjectCached = enrichProjectCached;
+module.exports = registerPack18Routes;
