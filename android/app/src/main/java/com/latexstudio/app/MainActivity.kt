@@ -265,7 +265,7 @@ class MainActivity : AppCompatActivity() {
 
         // Centered "LaTeX Studio" title
         val title = TextView(this).apply {
-            text = "LaTeX Studio"
+            text = "LoTusX Studio"
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#F1F5F9"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
@@ -279,11 +279,11 @@ class MainActivity : AppCompatActivity() {
 
         // Uppercase subtle subtitle
         val subtitle = TextView(this).apply {
-            text = "LOCAL ENGINE"
+            text = "by Lanzilotus"
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#8B95AD"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-            letterSpacing = 0.14f
+            letterSpacing = 0.03f
         }
         content.addView(subtitle, LinearLayout.LayoutParams(-2, -2).apply {
             gravity = Gravity.CENTER_HORIZONTAL
@@ -364,7 +364,7 @@ class MainActivity : AppCompatActivity() {
             onReady = {
                 if (!loadedOnce) {
                     loadedOnce = true
-                    webView.loadUrl(ServerManager.BASE_URL)
+                    webView.loadUrl(ServerManager.BASE_URL + "/?fresh=1")
                 } else {
                     webView.reload()
                 }

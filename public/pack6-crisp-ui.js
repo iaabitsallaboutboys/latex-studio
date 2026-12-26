@@ -12,8 +12,8 @@
       gap: 6px !important;
       padding: 0 10px !important;
     }
-    .brand-wrap .brand { display: none; }
-    @media (min-width: 1320px) { .brand-wrap .brand { display: inline; } }
+    .brand-wrap .brand-stack, .brand-wrap .brand { display: none; }
+    @media (min-width: 1320px) { .brand-wrap .brand-stack { display: inline-flex; } .brand-wrap .brand { display: inline; } }
     .brand-wrap { padding: 3px !important; }
 
     header .seg-group select { max-width: 122px; padding: 4px 6px; font-size: 12px; }

@@ -2,7 +2,6 @@
   if (window.__pack29Installed) return;
   window.__pack29Installed = true;
 
-  const FEED_KEY = 'ls_update_feed_v1';
   const SETUP_SKIP_KEY = 'ls_engine_setup_skipped_v1';
   const UI_ZOOM_KEY = 'ls_ui_zoom_pct_v1';
   const esc = (s) => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -10,7 +9,7 @@
   const style = document.createElement('style');
   style.id = 'pack29Styles';
   style.textContent = `
-    /* ---------- FIX #2: FIXED-WIDTH NON-PUSHING LIVE STATUS PILL ---------- */
+    /* ---------- FIXED-WIDTH NON-PUSHING LIVE STATUS PILL ---------- */
     #statusPill {
       width: 146px !important;
       min-width: 146px !important;
@@ -37,7 +36,7 @@
       }
     }
 
-    /* ---------- FIX #3: FULL-SCREEN UI ZOOM SUPPORT ---------- */
+    /* ---------- FULL-SCREEN UI ZOOM SUPPORT ---------- */
     html.ls-zoomed {
       height: 100% !important;
       width: 100% !important;
@@ -76,7 +75,7 @@
       transform: translateX(-50%) translateY(0);
     }
 
-    /* ---------- FIX #4: DISTINGUISHABLE "UPDATES" BUTTON ON HOME ---------- */
+    /* ---------- DISTINGUISHABLE "UPDATES" BUTTON ON HOME ---------- */
     #homeUpdaterBtn {
       position: relative;
       display: inline-flex !important;
@@ -115,11 +114,9 @@
       box-shadow: 0 0 8px #10b981;
       margin-left: 1px;
     }
-    #homeUpdaterBtn.has-update .p29-upd-dot {
-      display: inline-block;
-    }
+    #homeUpdaterBtn.has-update .p29-upd-dot { display: inline-block; }
 
-    /* ---------- MODALS (SETUP & SOFTWARE UPDATE) ---------- */
+    /* ---------- MODALS (SETUP & APP UPDATES) ---------- */
     #p29Modal, #p29SetupModal {
       position: fixed;
       inset: 0;
@@ -217,11 +214,7 @@
       line-height: 1.5;
       color: var(--muted);
     }
-    .p29-kit-list {
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-    }
+    .p29-kit-list { display: flex; flex-direction: column; gap: 7px; }
     .p29-kit-row {
       display: flex;
       align-items: center;
@@ -236,9 +229,7 @@
       border-color: var(--accent, #6366f1);
       background: var(--accent-soft, rgba(99, 102, 241, 0.1));
     }
-    .p29-kit-row.ready {
-      border-color: rgba(16, 185, 129, 0.36);
-    }
+    .p29-kit-row.ready { border-color: rgba(16, 185, 129, 0.36); }
     .p29-kit-info { flex: 1; min-width: 0; }
     .p29-kit-info b { display: block; font-size: 12.6px; color: var(--text); }
     .p29-kit-info span { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
@@ -286,7 +277,7 @@
   document.head.appendChild(style);
 
   // =========================================================================
-  // FEATURE 3: FULL-SCREEN INTERFACE SCALE (UI ZOOM) + Ctrl +/-/0 + APPEARANCE
+  // FULL-SCREEN INTERFACE SCALE (UI ZOOM) + Ctrl +/-/0 + APPEARANCE SETTINGS
   // =========================================================================
   const zoomToast = document.createElement('div');
   zoomToast.id = 'p29ZoomToast';
@@ -296,7 +287,6 @@
   function getSavedUiZoom() {
     const raw = parseInt(localStorage.getItem(UI_ZOOM_KEY) || '', 10);
     if (!Number.isNaN(raw) && raw >= 70 && raw <= 125) return raw;
-    // Slight ergonomic zoom-out on Android APK tablets by default (90%), 100% on browser
     return window.AndroidBridge ? 90 : 100;
   }
 
@@ -333,10 +323,8 @@
   }
   window.setStudioUiZoom = (pct) => applyUiZoom(pct, true);
 
-  // Apply saved zoom immediately
   applyUiZoom(uiZoomPct, false);
 
-  // Intercept Ctrl + / Ctrl - / Ctrl 0 globally (works in Android WebView & Desktop)
   window.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') {
@@ -374,7 +362,6 @@
         <button id="p29UiZoomReset" type="button" class="ghost-btn" style="height:26px;padding:0 7px;font-size:11px;" title="Reset to 100% (Ctrl 0)">100%</button>
       </div>
     `;
-    // Place right below Theme Mode for easy discovery
     const firstItem = appPane.querySelector('.gset-item');
     if (firstItem && firstItem.nextSibling) appPane.insertBefore(row, firstItem.nextSibling);
     else appPane.appendChild(row);
@@ -388,7 +375,7 @@
   }
 
   // =========================================================================
-  // FEATURE 1: SMART NON-REPEATING ENGINE READINESS & SETUP PANEL
+  // SMART NON-REPEATING ENGINE READINESS & SETUP PANEL
   // =========================================================================
   const setupModal = document.createElement('div');
   setupModal.id = 'p29SetupModal';
@@ -474,7 +461,6 @@
     const running = Boolean(d.setup?.running);
     const curId = d.setup?.currentKitId;
 
-    // Only preserve manual checkbox state for PENDING kits; once a kit becomes READY, always uncheck & lock
     const prevChecked = new Map();
     kitListEl.querySelectorAll('input[type="checkbox"]').forEach(cb => {
       if (!cb.dataset.wasReady) prevChecked.set(cb.value, cb.checked);
@@ -592,7 +578,6 @@
   }
 
   setupStartBtn.onclick = () => {
-    // If all kits are already ready, clicking the green Done button simply closes the panel!
     if (allKitsReadyNow) {
       closeSetupModal();
       return;
@@ -619,7 +604,7 @@
   setupSkipBtn.onclick = closeSetupModal;
 
   // =========================================================================
-  // FEATURE 4: POLISHED SOFTWARE UPDATES MODAL & CLEAR "UPDATES" BUTTON
+  // POLISHED APP UPDATES MODAL & CLEAR "UPDATES" BUTTON (ZERO USERNAME SHOWN)
   // =========================================================================
   const UPDATE_ICON_SVG = '<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>';
 
@@ -637,14 +622,14 @@
       <div class="p29-body">
         <div class="p29-ver-line">
           <div>
-            <div style="font-weight:650;font-size:13.2px;color:var(--text);">LaTeX Studio</div>
-            <div style="font-size:11px;color:var(--muted);">Fast in-app updates · Projects &amp; settings stay safe</div>
+            <div style="font-weight:650;font-size:13.2px;color:var(--text);">LoTusX Studio</div>
+            <div style="font-size:11px;color:var(--muted);">by Lanzilotus · Projects &amp; settings stay safe</div>
           </div>
-          <span id="p29CurVer" class="p29-pill">Version 1.0</span>
+          <span id="p29CurVer" class="p29-pill">v1.0</span>
         </div>
 
         <div id="p29ResultBox" class="p29-box">
-          Tap <b>Check for Updates</b> to see if a newer version of LaTeX Studio is available.
+          Tap <b>Check for Updates</b> to see if a newer version of LoTusX Studio is available.
         </div>
 
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
@@ -653,7 +638,6 @@
         </div>
 
         <div id="p29AdvPanel" style="display:none;flex-direction:column;gap:8px;padding-top:2px;">
-          <input id="p29FeedIn" style="width:100%;height:30px;font-size:11.5px;" placeholder="Default official update server" />
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button id="p29LocalZipBtn" type="button" class="ghost-btn" style="height:29px;font-size:11.5px;">Install Local Update (.zip)</button>
             <button id="p29DiagBtn" type="button" class="ghost-btn" style="height:29px;font-size:11.5px;">Engine Health Check</button>
@@ -676,7 +660,6 @@
   const resultBox = document.getElementById('p29ResultBox');
   const advToggle = document.getElementById('p29AdvToggle');
   const advPanel = document.getElementById('p29AdvPanel');
-  const feedIn = document.getElementById('p29FeedIn');
   const zipFileIn = document.getElementById('p29ZipFile');
   const checkBtn = document.getElementById('p29CheckBtn');
   const installBtn = document.getElementById('p29InstallBtn');
@@ -702,8 +685,6 @@
       const d = await r.json();
       if (!d.ok) return;
       curVerEl.textContent = 'v' + (d.versionName || '1.0');
-      const savedFeed = localStorage.getItem(FEED_KEY);
-      if (savedFeed && !feedIn.value.trim()) feedIn.value = savedFeed;
 
       if ((d.appMode || 'termux') === 'android') {
         const hb = document.getElementById('homeGitSyncBtn');
@@ -724,10 +705,7 @@
   }
 
   async function checkOnlineUpdate(silent = false) {
-    const feed = feedIn.value.trim();
     if (!silent) {
-      if (feed) localStorage.setItem(FEED_KEY, feed);
-      else localStorage.removeItem(FEED_KEY);
       checkBtn.disabled = true;
       installBtn.style.display = 'none';
       apkBtn.style.display = 'none';
@@ -736,9 +714,9 @@
     }
 
     try {
-      const r = await fetch('/api/studio/check-update' + (feed ? ('?feed=' + encodeURIComponent(feed)) : ''));
+      const r = await fetch('/api/studio/check-update');
       const d = await r.json();
-      if (!r.ok || !d.ok) throw new Error(d.error || 'Could not reach update server.');
+      if (!r.ok || !d.ok) throw new Error(d.error || 'Could not reach update service.');
 
       const updBtn = document.getElementById('homeUpdaterBtn');
       if (updBtn) updBtn.classList.toggle('has-update', Boolean(d.reachable && d.hasUpdate));
@@ -754,10 +732,10 @@
           <b style="color:var(--success);">New Update Ready: v${esc(d.remote.versionName || '')}</b>
           <div style="margin-top:4px;color:var(--text);">${esc(d.remote.notes || 'Performance improvements and bug fixes.')}</div>
         `;
-        if (d.remote.bundleUrl) installBtn.style.display = 'inline-flex';
-        if (d.remote.apkUrl) apkBtn.style.display = 'inline-flex';
+        if (d.remote.hasBundle || d.remote.bundleUrl) installBtn.style.display = 'inline-flex';
+        if (d.remote.hasApk || d.remote.apkUrl) apkBtn.style.display = 'inline-flex';
       } else {
-        resultBox.innerHTML = `<b style="color:var(--success);">&#10003; You're up to date!</b> (LaTeX Studio v${esc(d.current.versionName)})`;
+        resultBox.innerHTML = `<b style="color:var(--success);">&#10003; You're up to date!</b> (LoTusX Studio v${esc(d.current.versionName)})`;
       }
     } catch (err) {
       if (!silent) {
@@ -769,7 +747,7 @@
   }
 
   async function installOnlineUpdate() {
-    if (!latestRemote || !latestRemote.bundleUrl) return;
+    if (!latestRemote) return;
     installBtn.disabled = true;
     checkBtn.disabled = true;
     resultBox.textContent = 'Downloading & installing update...';
@@ -777,7 +755,7 @@
       const r = await fetch('/api/studio/apply-update-url', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bundleUrl: latestRemote.bundleUrl })
+        body: JSON.stringify({})
       });
       const d = await r.json();
       if (!r.ok || !d.ok) throw new Error(d.error || 'Update failed');
@@ -848,7 +826,7 @@
   installBtn.onclick = installOnlineUpdate;
   localZipBtn.onclick = () => zipFileIn.click();
   diagBtn.onclick = runEngineDiag;
-  apkBtn.onclick = () => { if (latestRemote?.apkUrl) window.open(latestRemote.apkUrl, '_blank'); };
+  apkBtn.onclick = () => { window.location.href = '/api/studio/download-apk'; };
 
   // Non-flickering Live Compile Phase watcher
   let progTimer = null;
@@ -893,13 +871,12 @@
     mountAppearanceZoomControl();
     startCompileProgressWatcher();
 
-    // Distinct, labeled "Updates" pill button in Home topbar
     const homeAnchor = document.getElementById('homeGitSyncBtn') || document.getElementById('homeThemeBtn');
     if (homeAnchor && homeAnchor.parentNode && !document.getElementById('homeUpdaterBtn')) {
       const btn = document.createElement('button');
       btn.id = 'homeUpdaterBtn';
       btn.type = 'button';
-      btn.title = 'Check for LaTeX Studio Updates';
+      btn.title = 'Check for LoTusX Studio Updates';
       btn.innerHTML = `${UPDATE_ICON_SVG}<span>Updates</span><span class="p29-upd-dot" title="Update available"></span>`;
       btn.onclick = openUpdaterModal;
       homeAnchor.parentNode.insertBefore(btn, homeAnchor);
@@ -910,7 +887,7 @@
       const row = document.createElement('div');
       row.style.cssText = 'border-top:1px solid var(--border);margin-top:8px;padding-top:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;';
       row.innerHTML = `
-        <div class="gset-label"><b>Offline Engine &amp; App Updates</b><span>Prepare LaTeX kits or install the latest LaTeX Studio update</span></div>
+        <div class="gset-label"><b>Offline Engine &amp; App Updates</b><span>Prepare LaTeX kits or install the latest LoTusX Studio update</span></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button id="gsetSetupBtn" type="button" class="ghost-btn" style="height:30px;font-size:11.8px;">Prepare Engine</button>
           <button id="gsetUpdaterBtn" type="button" class="ghost-btn" style="height:30px;font-size:11.8px;">App Updates</button>
@@ -927,7 +904,6 @@
       };
     }
 
-    // Scan local TeX cache on launch + quietly check for app updates once
     setTimeout(() => pollSetupStatus(true), 650);
     setTimeout(() => checkOnlineUpdate(true), 2200);
   }

@@ -25,7 +25,7 @@ const ENGINE_KITS = [
       '\\usepackage[margin=1in]{geometry}',
       '\\usepackage{lmodern, hyperref, graphicx, xcolor}',
       '\\begin{document}',
-      '\\section{Ready} LaTeX Studio core engine is ready.',
+      '\\section{Ready} LoTusX Studio core engine is ready.',
       '\\end{document}'
     ].join('\n')
   },
@@ -38,7 +38,7 @@ const ENGINE_KITS = [
       '\\documentclass{beamer}',
       '\\usetheme{Madrid}',
       '\\usepackage{amsmath, amssymb}',
-      '\\title{Ready}\\author{LaTeX Studio}\\date{\\today}',
+      '\\title{Ready}\\author{LoTusX Studio}\\date{\\today}',
       '\\begin{document}',
       '\\begin{frame}\\titlepage\\end{frame}',
       '\\begin{frame}{Slide}\\begin{itemize}\\item $e^{i\\pi}+1=0$\\end{itemize}\\end{frame}',
@@ -104,7 +104,6 @@ function readCurrentMeta(appDir) {
     versionCode: Number(fileMeta.versionCode || process.env.STUDIO_VERSION_CODE || 0),
     bundleId: fileMeta.bundleId || process.env.STUDIO_BUNDLE_ID || 'local-dev',
     builtAt: fileMeta.builtAt || '',
-    defaultRepo: DEFAULT_REPO
   };
 }
 
@@ -501,45 +500,91 @@ function registerPack29Routes(app, opts = {}) {
   app.get('/api/studio/check-update', async (req, res) => {
     if (!isLocalhostReq(req)) return res.status(403).json({ ok: false, error: 'Host only' });
     const current = readCurrentMeta(appDir);
-    const feedUrl = normalizeManifestUrl(req.query.feed);
+    const officialUrl = normalizeManifestUrl('');
     try {
-      const r = await fetch(feedUrl, {
+      const r = await fetch(officialUrl, {
         redirect: 'follow',
-        headers: { 'User-Agent': 'LaTeX-Studio-Updater/1.0', 'Accept': 'application/json' }
+        headers: { 'User-Agent': 'LoTusX-Studio-Updater/1.0', 'Accept': 'application/json' }
       });
       if (r.status === 404) {
         return res.json({
           ok: true,
           current,
-          feedUrl,
           reachable: false,
-          privateOrMissing: true,
-          message: 'No public update found yet. If you received a local .zip update, tap Install Local Update below.'
+          message: 'No update release is available right now. You can also install a local .zip update under Advanced options.'
         });
       }
-      if (!r.ok) throw new Error(`Update server responded HTTP ${r.status}`);
+      if (!r.ok) throw new Error(`Update service unavailable (HTTP ${r.status})`);
       const remote = await r.json();
       const remoteCode = Number(remote.versionCode || 0);
       const remoteBundleId = String(remote.bundleId || '');
       const hasUpdate = (remoteCode > current.versionCode) ||
         (remoteBundleId && current.bundleId !== 'local-dev' && remoteBundleId !== current.bundleId);
 
-      res.json({ ok: true, reachable: true, current, feedUrl, remote, hasUpdate });
+      // Expose ONLY clean metadata (zero repo URLs or usernames)
+      res.json({
+        ok: true,
+        reachable: true,
+        current,
+        hasUpdate,
+        remote: {
+          versionName: remote.versionName || '',
+          versionCode: remoteCode,
+          bundleId: remoteBundleId,
+          notes: remote.notes || '',
+          publishedAt: remote.publishedAt || '',
+          hasBundle: Boolean(remote.bundleUrl),
+          hasApk: Boolean(remote.apkUrl)
+        }
+      });
     } catch (err) {
-      res.status(500).json({ ok: false, current, feedUrl, error: err.message });
+      res.status(500).json({ ok: false, current, error: 'Could not reach the official update service.' });
+    }
+  });
+
+  app.get('/api/studio/download-apk', async (req, res) => {
+    if (!isLocalhostReq(req)) return res.status(403).send('Host only');
+    try {
+      const r = await fetch(normalizeManifestUrl(''), {
+        redirect: 'follow',
+        headers: { 'User-Agent': 'LoTusX-Studio-Updater/1.0', 'Accept': 'application/json' }
+      });
+      if (!r.ok) return res.status(502).send('Update service unavailable');
+      const remote = await r.json();
+      const apkUrl = String(remote.apkUrl || '');
+      if (!/^https:\/\/(?:github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)\//i.test(apkUrl)) {
+        return res.status(404).send('APK download unavailable');
+      }
+      const apkRes = await fetch(apkUrl, { redirect: 'follow', headers: { 'User-Agent': 'LoTusX-Studio-Updater/1.0' } });
+      if (!apkRes.ok) return res.status(502).send('Could not fetch APK');
+      const buf = Buffer.from(await apkRes.arrayBuffer());
+      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+      res.setHeader('Content-Disposition', 'attachment; filename="LoTusX-Studio-arm64.apk"');
+      res.send(buf);
+    } catch {
+      res.status(500).send('APK download failed');
     }
   });
 
   app.post('/api/studio/apply-update-url', async (req, res) => {
     if (!isLocalhostReq(req)) return res.status(403).json({ ok: false, error: 'Host only' });
-    const bundleUrl = String(req.body?.bundleUrl || '').trim();
+    let bundleUrl = String(req.body?.bundleUrl || '').trim();
+    if (!bundleUrl) {
+      const mr = await fetch(normalizeManifestUrl(''), {
+        redirect: 'follow',
+        headers: { 'User-Agent': 'LoTusX-Studio-Updater/1.0', 'Accept': 'application/json' }
+      });
+      if (!mr.ok) return res.status(502).json({ ok: false, error: 'Could not reach update service' });
+      const manifest = await mr.json();
+      bundleUrl = String(manifest.bundleUrl || '').trim();
+    }
     if (!/^https:\/\/(?:github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)\//i.test(bundleUrl)) {
-      return res.status(400).json({ ok: false, error: 'Valid GitHub Release HTTPS bundleUrl required' });
+      return res.status(400).json({ ok: false, error: 'Official update package unavailable' });
     }
     try {
       const r = await fetch(bundleUrl, {
         redirect: 'follow',
-        headers: { 'User-Agent': 'LaTeX-Studio-Updater/1.0' }
+        headers: { 'User-Agent': 'LoTusX-Studio-Updater/1.0' }
       });
       if (!r.ok) throw new Error(`Download failed (HTTP ${r.status})`);
       const buf = Buffer.from(await r.arrayBuffer());

@@ -805,7 +805,7 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
       if (fs.existsSync(SNIPPETS_FILE)) zip.addFile('custom-snippets.json', fs.readFileSync(SNIPPETS_FILE));
 
       const manifest = {
-        app: 'LaTeX Studio',
+        app: 'LoTusX Studio',
         createdAt: new Date().toISOString(),
         projects: projNames,
         templateCount: listSavedTemplates().length,

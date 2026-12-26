@@ -988,7 +988,7 @@ require('./pack28-power-suite').registerPack28Routes(app, { REPO_DIR: __dirname 
 require('./pack29-updater').registerPack29Routes(app, { APP_DIR: __dirname });
 
 const httpServer = app.listen(PORT, '0.0.0.0', () => {
-  console.log(`\nLaTeX Studio is running at http://localhost:${PORT}\n`);
+  console.log(`\nLoTusX Studio is running at http://localhost:${PORT}\n`);
 });
 httpServer.requestTimeout = 0;
 attachPack14Ws(httpServer, { PROJECTS_DIR, safeName, resolveInProject });

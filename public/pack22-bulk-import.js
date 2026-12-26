@@ -402,7 +402,7 @@
       <div id="biDropZone" class="bi-dropzone">
         <svg class="ic" style="width:28px;height:28px;color:var(--accent-hover);" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><polyline points="9 14 12 11 15 14"/></svg>
         <b>Choose One Major Folder (Loads All Projects Inside)</b>
-        <span>Pick your extracted Prism folder — LaTeX Studio automatically detects every project subfolder and uploads them cleanly in batches.</span>
+        <span>Pick your extracted Prism folder — LoTusX Studio automatically detects every project subfolder and uploads them cleanly in batches.</span>
         <button id="biPickBtn" type="button" class="primary" style="height:31px;padding:0 14px;font-size:12px;margin-top:2px;">&#128193; Select Folder</button>
       </div>
 

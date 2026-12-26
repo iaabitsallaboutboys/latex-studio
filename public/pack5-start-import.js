@@ -228,10 +228,10 @@
     const row = document.createElement('div');
     row.className = 'gset-item';
     row.innerHTML = `
-      <div class="gset-label"><b>Startup Screen</b><span>Choose what opens when launching LaTeX Studio newly</span></div>
+      <div class="gset-label"><b>Startup Screen</b><span>Choose what opens when launching LoTusX Studio newly</span></div>
       <div class="gset-ctrl">
         <select id="setStartupMode">
-          <option value="smart">Smart (Resume pending, else Home)</option>
+          <option value="smart">Home Menu on fresh open (Default)</option>
           <option value="home">Always open Home Menu</option>
           <option value="last">Always resume last project</option>
         </select>
@@ -706,7 +706,17 @@
   // =========================================================================
   // 3. SMART STARTUP ROUTING (Home First on Fresh Launch, Else Resume Pending)
   // =========================================================================
-  const isFreshLaunch = !sessionStorage.getItem(SESSION_KEY);
+  const _urlParams = new URLSearchParams(window.location.search);
+  const urlFresh = _urlParams.get('fresh') === '1';
+  if (urlFresh) {
+    try {
+      _urlParams.delete('fresh');
+      const cleanQs = _urlParams.toString();
+      window.history.replaceState(null, '', window.location.pathname + (cleanQs ? '?' + cleanQs : '') + window.location.hash);
+    } catch {}
+  }
+
+  const isFreshLaunch = urlFresh || !sessionStorage.getItem(SESSION_KEY);
   sessionStorage.setItem(SESSION_KEY, '1');
 
   async function waitForProjectSelect(maxMs = 4000) {
@@ -724,33 +734,33 @@
     const pending = getPending();
     const last = getLastOpened();
 
-    // Decide whether to show Home immediately (prevents editor flicker on fresh launch)
+    // Fresh app open ALWAYS lands on the Home Menu (unless user explicitly chose "Always resume last project").
+    // If the app was NOT fully closed (same live session), stay in ongoing work.
     const shouldShowHome =
       mode === 'home' ||
-      (mode === 'smart' && isFreshLaunch && !(pending && pending.project));
+      (mode === 'smart' && isFreshLaunch);
 
     if (shouldShowHome) {
       const homeEl = document.getElementById('homeOverlay');
       if (homeEl) homeEl.classList.add('open');
-      if (brandWrap) brandWrap.click();
+      if (typeof window.renderHomeDashboard === 'function') {
+        window.renderHomeDashboard().then(() => { syncPendingUi(); decorateHomeCards(); }).catch(() => {});
+      } else if (brandWrap) {
+        brandWrap.click();
+      }
       syncPendingUi();
       return;
     }
 
-    // Resume target project (either pending task or last opened project)
-    const target = (mode === 'smart' && pending && pending.project) ? pending : last;
+    // Ongoing session (not fully closed) or user chose 'last': resume active project seamlessly
+    const target = (pending && pending.project) ? pending : last;
     if (target && target.project) {
       const available = await waitForProjectSelect();
       if (available.includes(target.project)) {
         await openSpecificProjectAndFile(target.project, target.file);
-        if (pending && pending.project === target.project) {
-          setStatus(`Resumed pending: ${target.project}`, 'ok');
-        }
         return;
       } else if (pending && pending.project === target.project) {
-        // Pending project was deleted -> clear and fall back to Home
         setPending(null);
-        if (brandWrap) brandWrap.click();
       }
     }
     syncPendingUi();

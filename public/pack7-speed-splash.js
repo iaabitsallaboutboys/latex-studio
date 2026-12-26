@@ -84,8 +84,8 @@
       margin-top: -10px;
       font-size: 12px;
       color: #8b95ad;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
+      letter-spacing: 0.025em;
+      text-transform: none; font-weight: 500;
       opacity: 0;
       animation: lsTextRise 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.28s forwards;
     }
@@ -170,8 +170,8 @@
     el.innerHTML = `
       <div class="ls-splash-glow"></div>
       <div class="ls-splash-logo">TeX</div>
-      <div class="ls-splash-title">LaTeX Studio</div>
-      <div class="ls-splash-sub">Local Engine</div>
+      <div class="ls-splash-title">LoTusX Studio</div>
+      <div class="ls-splash-sub">by Lanzilotus</div>
       <div class="ls-splash-bar"></div>
     `;
     document.body.appendChild(el);

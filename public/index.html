@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>LaTeX Studio</title>
+<title>LoTusX Studio</title>
 <link rel="manifest" href="/manifest.webmanifest" />
 <meta name="theme-color" content="#0d0f15" />
 <link rel="stylesheet" href="/vendor/codemirror.min.css" />
@@ -94,7 +94,9 @@
     color: #fff;
     letter-spacing: -0.5px;
   }
-  .brand { font-weight: 600; font-size: 13.5px; color: #fff; white-space: nowrap; }
+  .brand-stack { display: inline-flex; flex-direction: column; line-height: 1.08; gap: 1px; }
+  .brand { font-weight: 700; font-size: 13px; color: #fff; white-space: nowrap; letter-spacing: -0.015em; }
+  .brand-by { font-size: 9.8px; font-weight: 500; color: var(--muted); white-space: nowrap; letter-spacing: 0.01em; }
 
   .seg-group {
     display: inline-flex;
@@ -1145,7 +1147,7 @@
 
   <div class="brand-wrap">
     <span class="brand-mark">TeX</span>
-    <span class="brand">LaTeX Studio</span>
+    <span class="brand-stack"><span class="brand">LoTusX Studio</span><span class="brand-by">by Lanzilotus</span></span>
   </div>
 
   <div class="seg-group">

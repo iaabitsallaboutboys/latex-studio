@@ -128,7 +128,7 @@ class ServerManager(private val context: Context) {
                 val currentBundleId = BuildConfig.BUNDLE_ID
 
                 if (!stampFile.exists() || stampFile.readText().trim() != currentBundleId) {
-                    mainHandler.post { onStatus("Preparing LaTeX Studio workspace...") }
+                    mainHandler.post { onStatus("Preparing LoTusX Studio workspace...") }
                     extractAppBundle(appDir)
                     stampFile.writeText(currentBundleId)
                 }
@@ -149,7 +149,7 @@ class ServerManager(private val context: Context) {
                     launchNodeProcess(appDir, baseEnv)
                 }
 
-                mainHandler.post { onStatus("Opening LaTeX Studio...") }
+                mainHandler.post { onStatus("Opening LoTusX Studio...") }
                 val deadline = System.currentTimeMillis() + 25_000L
                 while (System.currentTimeMillis() < deadline) {
                     if (isServerResponding()) {

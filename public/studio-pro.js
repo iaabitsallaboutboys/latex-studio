@@ -1115,8 +1115,11 @@
   homeEl.innerHTML = `
     <div class="home-topbar">
       <div class="home-brand">
-        <span class="brand-mark">TeX</span>
-        <span>LaTeX Studio</span>
+        <span class="brand-mark" style="width:30px;height:30px;border-radius:8px;font-size:12.5px;">TeX</span>
+        <div class="brand-stack">
+          <span style="font-size:15px;font-weight:700;letter-spacing:-0.02em;color:var(--text);">LoTusX Studio</span>
+          <span class="brand-by" style="font-size:10.5px;">by Lanzilotus</span>
+        </div>
       </div>
       <div class="spacer"></div>
       <button id="homeThemeBtn" class="icon-btn" title="Toggle Dark / Light mode">
@@ -1124,10 +1127,6 @@
       </button>
       <button id="homeSettingsBtn" class="icon-btn" title="General Settings">
         <svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      </button>
-      <button id="homeBackBtn" class="ghost-btn" style="height:30px;">
-        <span>Back to Editor</span>
-        <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
       </button>
     </div>
     <div class="home-subbar">
@@ -1614,7 +1613,7 @@
   }
 
   brandWrap.onclick = openHome;
-  document.getElementById('homeBackBtn').onclick = closeHome;
+  const _hb = document.getElementById('homeBackBtn'); if (_hb) _hb.onclick = closeHome;
   document.getElementById('homeSettingsBtn').onclick = openGeneralSettings;
   document.getElementById('homeThemeBtn').onclick = (e) => {
     if (typeof window.toggleStudioTheme === 'function') window.toggleStudioTheme(e.currentTarget);
@@ -1646,7 +1645,7 @@
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (gModalBg.classList.contains('open')) gModalBg.classList.remove('open');
-      else if (homeEl.classList.contains('open')) closeHome();
+      // Home stays open until a project is picked
     }
   });
 

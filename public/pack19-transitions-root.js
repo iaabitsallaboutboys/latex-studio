@@ -178,7 +178,7 @@
         <div class="p19-logo-ring"></div>
         <div class="p19-logo-badge">TeX</div>
       </div>
-      <div id="p19StageTitle" class="p19-stage-title">LaTeX Studio</div>
+      <div id="p19StageTitle" class="p19-stage-title">LoTusX Studio</div>
       <div id="p19StageSub" class="p19-stage-sub">Loading...</div>
     </div>
   `;
@@ -188,7 +188,7 @@
   function showStage(title, sub) {
     if (!motionOn()) return;
     clearTimeout(stageSafetyTimer);
-    document.getElementById('p19StageTitle').textContent = title || 'LaTeX Studio';
+    document.getElementById('p19StageTitle').textContent = title || 'LoTusX Studio';
     document.getElementById('p19StageSub').textContent = sub || 'Opening...';
 
     // Re-trigger cute emblem pop
@@ -424,7 +424,7 @@
       navBusy = true;
 
       try {
-        showStage('LaTeX Studio', 'Your Projects');
+        showStage('LoTusX Studio', 'Your Projects');
         if (motionOn()) await sleep(150);
 
         brandTrigger._p19Bypass = true;

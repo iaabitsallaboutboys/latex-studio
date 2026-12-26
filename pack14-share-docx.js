@@ -2049,7 +2049,7 @@ function renderShareJoinHtml(share, errorMsg = '') {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>LaTeX Studio — Shared Access</title>
+<title>LoTusX Studio — Shared Access</title>
 <style>
   body { margin:0; min-height:100dvh; display:grid; place-items:center; background:#0b0e14; color:#eef2ff; font-family:system-ui,-apple-system,sans-serif; padding:18px; }
   .card { width:100%; max-width:380px; background:#141824; border:1px solid rgba(255,255,255,0.12); border-radius:16px; padding:26px 24px; box-shadow:0 24px 60px rgba(0,0,0,0.6); display:flex; flex-direction:column; gap:13px; }
@@ -2119,7 +2119,7 @@ function createLanMiddleware() {
     const share = getAuthenticatedShare(req.headers.cookie);
     if (!share) {
       if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Shared link authentication required.' });
-      return res.status(403).send('<h2>Private LaTeX Studio</h2><p>Scan a specific file\'s QR Share Link from the host tablet to connect.</p>');
+      return res.status(403).send('<h2>Private LoTusX Studio</h2><p>Scan a specific file\'s QR Share Link from the host tablet to connect.</p>');
     }
     req.activeShare = share;
 
