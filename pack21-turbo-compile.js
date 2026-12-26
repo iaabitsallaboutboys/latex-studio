@@ -92,13 +92,19 @@ let cpPatched = false;
 const TRACKED_EXT_RE = /\.(tex|bib|cls|sty|bst|def|cfg|png|jpg|jpeg|svg|eps|ttf|otf)$/i;
 const TURBO_PREFIX = '_turbo_';
 const STATE_FILE = '.turbo_state.json';
+const TECTONIC_BIN = process.env.TECTONIC_BIN || 'tectonic';
+const isTectonicCmd = (cmd) => {
+  const b = path.basename(String(cmd || ''));
+  return b === 'tectonic' || (TECTONIC_BIN !== 'tectonic' && (cmd === TECTONIC_BIN || b === path.basename(TECTONIC_BIN)));
+};
+
 const AUX_EXTS = ['.aux', '.toc', '.nav', '.snm', '.out', '.bbl', '.blg', '.vrb', '.lof', '.lot'];
 
 function probeTectonicCaps() {
   if (cliCaps.probed) return cliCaps;
   cliCaps.probed = true;
   try {
-    const out = cp.execFileSync('tectonic', ['--help'], { timeout: 3000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const out = cp.execFileSync(TECTONIC_BIN, ['--help'], { timeout: 3000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     cliCaps.onlyCached = /--only-cached|\-C\b/.test(out);
     cliCaps.keepIntermediates = /--keep-intermediates|\-k\b/.test(out);
     cliCaps.reruns = /--reruns|\-r\b/.test(out);
@@ -106,7 +112,7 @@ function probeTectonicCaps() {
     dbg('tectonic --help probe failed', err);
   }
   try {
-    const zout = cp.execFileSync('tectonic', ['-Z', 'help'], { timeout: 3000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const zout = cp.execFileSync(TECTONIC_BIN, ['-Z', 'help'], { timeout: 3000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     cliCaps.continueOnErrors = /continue-on-errors/i.test(zout);
   } catch (err) {
     dbg('tectonic -Z help probe failed', err);
@@ -138,7 +144,7 @@ function hasWarmTectonicCache() {
 
   if (!detectedCacheDir) {
     try {
-      const cliDir = cp.execFileSync('tectonic', ['-X', 'show', 'user-cache-dir'], {
+      const cliDir = cp.execFileSync(TECTONIC_BIN, ['-X', 'show', 'user-cache-dir'], {
         timeout: 2000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']
       }).trim();
       if (cliDir) { detectedCacheDir = cliDir; cands.unshift(cliDir); }
@@ -737,7 +743,8 @@ function patchChildProcess() {
 
   cp.spawn = function patchedSpawn(command, args, options) {
     const ctx = turboAls.getStore();
-    if (ctx && path.basename(String(command || '')) === 'tectonic') {
+    if (isTectonicCmd(command)) command = TECTONIC_BIN;
+    if (ctx && isTectonicCmd(command)) {
       let a = args, opts = options;
       if (a && !Array.isArray(a)) { opts = a; a = []; }
       const baseArgs = a || [];
@@ -835,12 +842,13 @@ function patchChildProcess() {
 
       return proxy;
     }
-    return origSpawn.apply(this, arguments);
+    return origSpawn.call(this, command, args, options);
   };
 
   cp.execFile = function patchedExecFile(file, args, options, callback) {
     const ctx = turboAls.getStore();
-    if (ctx && path.basename(String(file || '')) === 'tectonic') {
+    if (isTectonicCmd(file)) file = TECTONIC_BIN;
+    if (ctx && isTectonicCmd(file)) {
       let a = [], opts = {}, cb = null;
       if (typeof args === 'function') cb = args;
       else if (Array.isArray(args)) {
@@ -918,7 +926,7 @@ function patchChildProcess() {
       }
       return activeHandle;
     }
-    return origExecFile.apply(this, arguments);
+    return origExecFile.call(this, file, args, options, callback);
   };
 }
 

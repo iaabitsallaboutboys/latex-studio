@@ -1,0 +1,79 @@
+name: Build Standalone Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'android/**'
+      - '.github/workflows/build-android-apk.yml'
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout LaTeX Studio
+        uses: actions/checkout@v4
+
+      - name: Install ELF Patching Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y patchelf binutils zip
+
+      - name: Setup Node.js 22 (for pure-JS node_modules)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Production JS Dependencies
+        run: npm install --omit=dev --no-audit --no-fund
+
+      - name: Pack App Code Bundle (assets/app_bundle.zip)
+        run: |
+          mkdir -p android/app/src/main/assets
+          zip -rq android/app/src/main/assets/app_bundle.zip \
+            server.js package.json pack*.js lib public node_modules \
+            -x "*.bak*" "public/favicon.ico"
+          ls -lh android/app/src/main/assets/app_bundle.zip
+
+      - name: Install App Launcher Icons from public/icon-512.png
+        run: |
+          for d in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
+            mkdir -p "android/app/src/main/res/$d"
+            cp public/icon-512.png "android/app/src/main/res/$d/ic_launcher.png"
+          done
+
+      - name: Bundle Native Android ARM64 Node + Tectonic Engine
+        run: |
+          python3 android/scripts/bundle_termux_arm64.py \
+            android/app/src/main/jniLibs/arm64-v8a \
+            android/app/src/main/assets
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Build Standalone ARM64 APK
+        working-directory: android
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Rename Finished APK
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk LaTeX-Studio-arm64.apk
+          ls -lh LaTeX-Studio-arm64.apk
+
+      - name: Upload Standalone APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LaTeX-Studio-arm64-APK
+          path: LaTeX-Studio-arm64.apk
+          retention-days: 30

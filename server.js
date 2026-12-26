@@ -14,7 +14,7 @@ const dbg = createLogger('server');
 
 const app = express();
 app.use(createLanMiddleware());
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const PROJECTS_DIR = path.join(__dirname, 'projects');
 const CONFIG_FILE = path.join(__dirname, 'config.json');
 const ACTIVITY_FILE = path.join(__dirname, 'project-activity.json');

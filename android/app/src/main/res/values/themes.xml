@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.LaTeXStudio" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">#0D0F15</item>
+        <item name="android:statusBarColor">#0D0F15</item>
+        <item name="android:navigationBarColor">#0D0F15</item>
+    </style>
+</resources>
