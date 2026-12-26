@@ -364,6 +364,16 @@ class MainActivity : AppCompatActivity() {
 
     inner class AndroidDownloadBridge {
         @JavascriptInterface
+        fun restartEngine() {
+            runOnUiThread {
+                Toast.makeText(this@MainActivity, "Applying update & restarting studio...", Toast.LENGTH_SHORT).show()
+                serverManager.stopNow()
+                loadedOnce = false
+                bootStudio()
+            }
+        }
+
+        @JavascriptInterface
         fun saveBase64File(fileName: String, mimeType: String, base64Data: String) {
             Thread {
                 try {

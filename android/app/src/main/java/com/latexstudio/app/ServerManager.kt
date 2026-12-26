@@ -89,7 +89,7 @@ class ServerManager(private val context: Context) {
         Thread {
             try {
                 val appDir = File(context.filesDir, "app")
-                val stampFile = File(appDir, ".bundle_id")
+                val stampFile = File(appDir, ".apk_bundle_id")
                 val currentBundleId = BuildConfig.BUNDLE_ID
 
                 if (!stampFile.exists() || stampFile.readText().trim() != currentBundleId) {
@@ -228,6 +228,10 @@ class ServerManager(private val context: Context) {
 
         val env = pb.environment()
         env["PORT"] = PORT.toString()
+        env["STUDIO_APP_MODE"] = "android"
+        env["STUDIO_VERSION_NAME"] = BuildConfig.VERSION_NAME
+        env["STUDIO_VERSION_CODE"] = BuildConfig.VERSION_CODE.toString()
+        env["STUDIO_BUNDLE_ID"] = BuildConfig.BUNDLE_ID
         env["HOME"] = homeDir.absolutePath
         env["XDG_CACHE_HOME"] = cacheDir.absolutePath
         env["TMPDIR"] = tmpDir.absolutePath
