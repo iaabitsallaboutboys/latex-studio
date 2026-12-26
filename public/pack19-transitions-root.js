@@ -483,7 +483,9 @@
   });
 
   // Initialize cleanly after all earlier packs mount
-  setTimeout(() => {
-    refreshRootMap();
-  }, 220);
+  if (window.LSBus && typeof window.LSBus.onReady === 'function') {
+    window.LSBus.onReady(refreshRootMap, 65);
+  } else {
+    setTimeout(refreshRootMap, 220);
+  }
 })();

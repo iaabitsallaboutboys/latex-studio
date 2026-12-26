@@ -254,13 +254,18 @@
     cleanBtn.id = 'cleanAuxBtn';
     cleanBtn.className = 'ghost-btn';
     cleanBtn.style.cssText = 'height:24px;padding:0 8px;font-size:11.5px;';
-    cleanBtn.title = 'Delete cached .aux/.bbl/.toc files if a build gets stuck';
+    cleanBtn.title = 'Delete cached aux, draft background & TikZ sandbox files';
     cleanBtn.textContent = 'Clean Aux';
     cleanBtn.onclick = async () => {
       if (!currentProject) return;
-      const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/clean`, { method: 'POST' });
+      const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/clear-caches`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ aux: true, draftBg: true, tikz: true })
+      });
       const data = await res.json();
-      setStatus(`Cleaned ${data.removed || 0} cache files`, 'ok');
+      const kb = data.freedBytes ? ` (${data.freedBytes < 1024 ? data.freedBytes + ' B' : (data.freedBytes / 1024).toFixed(1) + ' KB'})` : '';
+      setStatus(`Cleaned ${data.removedFiles || 0} cache files${kb}`, 'ok');
     };
 
     fixErrorBtn.parentNode.insertBefore(cleanBtn, fixErrorBtn);

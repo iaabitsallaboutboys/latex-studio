@@ -117,6 +117,9 @@
     window.__portraitResizeT = setTimeout(handleOrientationLayout, 140);
   });
 
-  // Run once on load
-  setTimeout(handleOrientationLayout, 180);
+  if (window.LSBus && typeof window.LSBus.onReady === 'function') {
+    window.LSBus.onReady(handleOrientationLayout, 15);
+  } else {
+    setTimeout(handleOrientationLayout, 180);
+  }
 })();

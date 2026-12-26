@@ -480,7 +480,11 @@
     guardQuickSwitcherAnchor();
   }
 
-  // Wait a brief tick after all earlier packs finish mounting their buttons
-  setTimeout(applyErgonomics, 120);
-  setTimeout(syncChatButtonVisibility, 900);
+  if (window.LSBus && typeof window.LSBus.onReady === 'function') {
+    window.LSBus.onReady(applyErgonomics, 10);
+    window.LSBus.onReady(syncChatButtonVisibility, 80);
+  } else {
+    setTimeout(applyErgonomics, 120);
+    setTimeout(syncChatButtonVisibility, 900);
+  }
 })();

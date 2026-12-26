@@ -398,8 +398,6 @@
     new ResizeObserver(() => requestAnimationFrame(updateEditorBarDensity)).observe(edBar);
   }
   window.addEventListener('resize', () => requestAnimationFrame(updateEditorBarDensity));
-  setTimeout(updateEditorBarDensity, 220);
-  setTimeout(updateEditorBarDensity, 800);
 
   // =========================================================================
   // B. GLIDING NAV PILL INSIDE GENERAL SETTINGS MODAL
@@ -468,9 +466,15 @@
     });
   }
 
-  setTimeout(() => {
+  const runPack16Init = () => {
     addMotionSettingToggle();
     wireSettingsGlidePill();
     updateEditorBarDensity();
-  }, 200);
+    requestAnimationFrame(updateEditorBarDensity);
+  };
+  if (window.LSBus && typeof window.LSBus.onReady === 'function') {
+    window.LSBus.onReady(runPack16Init, 45);
+  } else {
+    setTimeout(runPack16Init, 200);
+  }
 })();

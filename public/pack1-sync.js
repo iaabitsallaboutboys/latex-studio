@@ -120,6 +120,161 @@
       background: var(--success);
       box-shadow: 0 0 8px var(--success);
     }
+
+    /* Stop / Cancel Compile Button */
+    #cancelCompileBtn {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      height: 28px;
+      padding: 0 9px;
+      border-radius: 6px;
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      background: rgba(248, 113, 113, 0.16);
+      color: #fca5a5;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    #cancelCompileBtn.show { display: inline-flex; }
+    #cancelCompileBtn:hover:not(:disabled) { background: rgba(248, 113, 113, 0.28); }
+    #cancelCompileBtn:disabled { opacity: 0.55; cursor: wait; }
+    [data-theme="light"] #cancelCompileBtn {
+      color: #b91c1c;
+      background: #fee2e2;
+      border-color: rgba(185, 28, 28, 0.35);
+    }
+
+    /* Compiler Problems Popover */
+    #diagPop {
+      position: fixed;
+      z-index: 162;
+      width: 410px;
+      max-width: 94vw;
+      max-height: 440px;
+      border-radius: 13px;
+      background: rgba(16, 20, 30, 0.97);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.58);
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      color: var(--text);
+      font-size: 12px;
+    }
+    [data-theme="light"] #diagPop {
+      background: rgba(255, 255, 255, 0.98);
+      border-color: rgba(15, 23, 42, 0.12);
+      box-shadow: 0 18px 44px rgba(15, 23, 42, 0.16);
+    }
+    #diagPop.open {
+      display: flex;
+      animation: lsMenuUnfurl 0.16s cubic-bezier(0.34,1.56,0.64,1) both;
+    }
+    .dp-head {
+      padding: 10px 13px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .dp-tabs {
+      display: inline-flex;
+      gap: 4px;
+      padding: 6px 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .dp-tab {
+      height: 24px;
+      padding: 0 9px;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .dp-tab.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-hover, #c7d2fe);
+    }
+    [data-theme="light"] .dp-tab.active { color: var(--accent); }
+    .dp-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 7px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .dp-file-hdr {
+      font-size: 10.6px;
+      font-weight: 700;
+      color: var(--muted);
+      padding: 5px 4px 2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .dp-item {
+      padding: 7px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      cursor: pointer;
+      transition: border-color 0.14s ease, background-color 0.14s ease;
+    }
+    .dp-item:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .dp-sev {
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 99px;
+      text-transform: uppercase;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .dp-sev.err { background: rgba(239,68,68,0.18); color: #f87171; }
+    .dp-sev.warn { background: rgba(245,158,11,0.18); color: #fbbf24; }
+    [data-theme="light"] .dp-sev.err { color: #b91c1c; }
+    [data-theme="light"] .dp-sev.warn { color: #b45309; }
+    .dp-body { flex: 1; min-width: 0; line-height: 1.38; word-break: break-word; }
+    .dp-line { font-family: monospace; font-size: 10.5px; color: var(--muted); margin-right: 4px; }
+    .dp-ask-btn {
+      height: 22px;
+      padding: 0 7px;
+      border-radius: 6px;
+      border: 1px solid rgba(129, 140, 248, 0.4);
+      background: rgba(99, 102, 241, 0.14);
+      color: #c7d2fe;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .dp-ask-btn:hover { background: rgba(99, 102, 241, 0.28); }
+    [data-theme="light"] .dp-ask-btn { color: var(--accent); }
+    .dp-foot {
+      padding: 8px 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--panel);
+    }
   `;
   document.head.appendChild(style);
 
@@ -127,6 +282,13 @@
   // 1. UI CONTROLS: Auto-Compile Button, Code->PDF Sync Button, Diagnostics
   // =========================================================================
   const compileBtn = document.getElementById('compileBtn');
+  const cancelCompileBtn = document.createElement('button');
+  cancelCompileBtn.id = 'cancelCompileBtn';
+  cancelCompileBtn.type = 'button';
+  cancelCompileBtn.title = 'Stop running compile';
+  cancelCompileBtn.innerHTML = '<span>&#9632; Stop</span>';
+  compileBtn.parentNode.insertBefore(cancelCompileBtn, compileBtn.nextSibling);
+
   const autoBtn = document.createElement('button');
   autoBtn.id = 'autoCompileBtn';
   autoBtn.className = 'auto-btn';
@@ -153,7 +315,7 @@
   const diagBadge = document.createElement('button');
   diagBadge.id = 'diagBadge';
   diagBadge.className = 'diag-badge';
-  diagBadge.title = 'Click to jump to next error/warning';
+  diagBadge.title = 'Click to view compiler problems';
   if (edStatus) {
     const lineStat = document.getElementById('edLineStat');
     edStatus.insertBefore(diagBadge, lineStat ? lineStat.nextSibling : edStatus.firstChild);
@@ -246,6 +408,7 @@
       diagBadge.textContent = `${warns.length} warning${warns.length > 1 ? 's' : ''}`;
     } else {
       diagBadge.className = 'diag-badge';
+      if (typeof closeDiagPop === 'function') closeDiagPop();
     }
 
     if (!currentFile || isBinary(currentFile)) return;
@@ -316,18 +479,138 @@
     return true;
   }
 
-  diagBadge.onclick = async () => {
-    if (!currentDiagnostics.length) return;
-    const ordered = [
-      ...currentDiagnostics.filter(d => d.severity === 'error'),
-      ...currentDiagnostics.filter(d => d.severity === 'warning')
-    ];
-    const d = ordered[diagCycleIdx % ordered.length];
-    diagCycleIdx = (diagCycleIdx + 1) % ordered.length;
-    const jumped = await jumpToSource(d.file, d.line, true);
-    document.getElementById('diagToastMsg').textContent = `${d.file}:${d.line} — ${d.message}${jumped ? '' : ' (file not in project)'}`;
-    diagToast.className = 'diag-toast show' + (d.severity === 'warning' ? ' warn' : '');
+  const escDiag = (s) => String(s || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const diagPop = document.createElement('div');
+  diagPop.id = 'diagPop';
+  diagPop.innerHTML = `
+    <div class="dp-head">
+      <div><b style="font-size:12.8px;">Compiler Problems</b> <span id="dpCounts" style="font-size:11px;color:var(--muted);margin-left:5px;"></span></div>
+      <button id="dpCloseBtn" type="button" class="icon-btn" style="width:22px;height:22px;">&#10005;</button>
+    </div>
+    <div class="dp-tabs">
+      <button type="button" class="dp-tab active" data-filter="all">All</button>
+      <button type="button" class="dp-tab" data-filter="error">Errors</button>
+      <button type="button" class="dp-tab" data-filter="warning">Warnings</button>
+    </div>
+    <div id="dpList" class="dp-list"></div>
+    <div class="dp-foot">
+      <span style="font-size:11px;color:var(--muted);">Click an item to jump to line</span>
+      <button id="dpOpenLogBtn" type="button" class="ghost-btn" style="height:26px;padding:0 10px;font-size:11.3px;">Open Full Log</button>
+    </div>
+  `;
+  document.body.appendChild(diagPop);
+
+  let diagFilter = 'all';
+  function closeDiagPop() { diagPop.classList.remove('open'); }
+
+  function renderDiagPop() {
+    const listEl = document.getElementById('dpList');
+    const countsEl = document.getElementById('dpCounts');
+    const errs = currentDiagnostics.filter(d => d.severity === 'error');
+    const warns = currentDiagnostics.filter(d => d.severity === 'warning');
+    countsEl.textContent = `${errs.length} err · ${warns.length} warn`;
+
+    diagPop.querySelectorAll('.dp-tab').forEach(t => {
+      t.classList.toggle('active', t.dataset.filter === diagFilter);
+    });
+
+    const filtered = currentDiagnostics.filter(d => diagFilter === 'all' || d.severity === diagFilter);
+    if (!filtered.length) {
+      listEl.innerHTML = `<div style="padding:18px 10px;text-align:center;color:var(--muted);font-size:11.8px;">No ${diagFilter === 'all' ? 'problems' : diagFilter + 's'} found.</div>`;
+      return;
+    }
+
+    const groups = new Map();
+    for (const d of filtered) {
+      const key = d.file || 'main.tex';
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(d);
+    }
+
+    listEl.innerHTML = '';
+    for (const [file, items] of groups.entries()) {
+      items.sort((a, b) => {
+        const sA = a.severity === 'error' ? 0 : 1;
+        const sB = b.severity === 'error' ? 0 : 1;
+        return sA - sB || (a.line || 0) - (b.line || 0);
+      });
+
+      const hdr = document.createElement('div');
+      hdr.className = 'dp-file-hdr';
+      hdr.title = file;
+      hdr.textContent = `${file} (${items.length})`;
+      listEl.appendChild(hdr);
+
+      for (const d of items) {
+        const row = document.createElement('div');
+        row.className = 'dp-item';
+        const isErr = d.severity === 'error';
+        row.innerHTML = `
+          <span class="dp-sev ${isErr ? 'err' : 'warn'}">${isErr ? 'ERR' : 'WARN'}</span>
+          <div class="dp-body"><span class="dp-line">L${Number(d.line) || 1}</span>${escDiag(d.message)}</div>
+          <button type="button" class="dp-ask-btn" title="Ask Gemini AI to fix this">Ask AI</button>
+        `;
+        row.onclick = async () => {
+          closeDiagPop();
+          const jumped = await jumpToSource(d.file, d.line, true);
+          document.getElementById('diagToastMsg').textContent = `${d.file}:${d.line} — ${d.message}${jumped ? '' : ' (file not in project)'}`;
+          diagToast.className = 'diag-toast show' + (isErr ? '' : ' warn');
+        };
+        row.querySelector('.dp-ask-btn').onclick = async (e) => {
+          e.stopPropagation();
+          closeDiagPop();
+          await jumpToSource(d.file, d.line, true);
+          const prompt = `Fix this LaTeX ${d.severity} in ${d.file} at line ${d.line}:\n${d.message}`;
+          if (typeof window.askAiWithPrompt === 'function') {
+            window.askAiWithPrompt(prompt, true);
+          } else {
+            const aiSide = document.getElementById('aiSidebar');
+            if (aiSide) aiSide.classList.remove('hidden');
+            const aiInput = document.getElementById('aiPrompt');
+            if (aiInput) aiInput.value = prompt;
+          }
+        };
+        listEl.appendChild(row);
+      }
+    }
+  }
+
+  diagPop.querySelectorAll('.dp-tab').forEach(btn => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      diagFilter = btn.dataset.filter || 'all';
+      renderDiagPop();
+    };
+  });
+  document.getElementById('dpCloseBtn').onclick = closeDiagPop;
+  document.getElementById('dpOpenLogBtn').onclick = () => {
+    closeDiagPop();
+    document.getElementById('logDrawer').classList.add('open');
   };
+
+  diagBadge.onclick = (e) => {
+    e.stopPropagation();
+    if (!currentDiagnostics.length) { closeDiagPop(); return; }
+    if (diagPop.classList.contains('open')) { closeDiagPop(); return; }
+    renderDiagPop();
+    diagPop.classList.add('open');
+    const r = diagBadge.getBoundingClientRect();
+    const pw = diagPop.offsetWidth || 410;
+    const ph = diagPop.offsetHeight || 300;
+    diagPop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pw - 10)) + 'px';
+    let top = r.top - ph - 8;
+    if (top < 8) top = Math.min(window.innerHeight - ph - 10, r.bottom + 8);
+    diagPop.style.top = Math.max(8, top) + 'px';
+  };
+
+  document.addEventListener('click', (e) => {
+    if (diagPop.classList.contains('open') && !diagPop.contains(e.target) && e.target !== diagBadge && !diagBadge.contains(e.target)) {
+      closeDiagPop();
+    }
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && diagPop.classList.contains('open')) closeDiagPop();
+  }, true);
 
   let lastDiagProject = null;
   function clearStaleDiagnosticsIfProjectChanged() {
@@ -335,6 +618,7 @@
       lastDiagProject = currentProject;
       currentDiagnostics = [];
       diagCycleIdx = 0;
+      closeDiagPop();
       applyDiagnosticsToEditor();
     }
   }
@@ -344,6 +628,7 @@
       lastDiagProject = projSel1.value || currentProject;
       currentDiagnostics = [];
       diagCycleIdx = 0;
+      closeDiagPop();
       applyDiagnosticsToEditor();
     });
   }
@@ -572,6 +857,20 @@
   let compilingNow = false;
   let queuedAuto = false;
   let autoTimer = null;
+  let activeCompileAbort = null;
+  let compileTickTimer = null;
+
+  cancelCompileBtn.onclick = () => {
+    if (!compilingNow) return;
+    cancelCompileBtn.disabled = true;
+    setStatus('Stopping compile...', 'busy');
+    if (currentProject) {
+      fetch(`/api/projects/${encodeURIComponent(currentProject)}/compile/cancel`, { method: 'POST' }).catch(() => {});
+    }
+    if (activeCompileAbort) {
+      try { activeCompileAbort.abort(); } catch {}
+    }
+  };
 
   window.saveAndCompile = async function(isAuto = false) {
     if (!currentProject) return;
@@ -581,16 +880,31 @@
     }
     compilingNow = true;
     compileBtn.disabled = true;
-    setStatus(isAuto ? 'Auto-compiling...' : 'Compiling...', 'busy');
+    cancelCompileBtn.disabled = false;
+    cancelCompileBtn.classList.add('show');
+    activeCompileAbort = typeof AbortController === 'function' ? new AbortController() : null;
+
+    const compileStartMs = Date.now();
+    const baseLabel = isAuto ? 'Auto-compiling' : 'Compiling';
+    const updateElapsed = () => {
+      const secs = Math.max(0, Math.floor((Date.now() - compileStartMs) / 1000));
+      setStatus(secs > 0 ? `${baseLabel}… ${secs}s` : `${baseLabel}…`, 'busy');
+    };
+    updateElapsed();
+    clearInterval(compileTickTimer);
+    compileTickTimer = setInterval(updateElapsed, 1000);
 
     try {
       await saveCurrentFile();
       const mainFile = document.getElementById('mainFileSelect').value || 'main.tex';
-      const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/compile`, {
+      const fetchOpts = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mainFile })
-      });
+      };
+      if (activeCompileAbort) fetchOpts.signal = activeCompileAbort.signal;
+
+      const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/compile`, fetchOpts);
       const data = await res.json();
       lastCompilerLog = data.log || '';
       currentDiagnostics = Array.isArray(data.diagnostics) ? data.diagnostics : [];
@@ -598,6 +912,11 @@
 
       renderClickableLog(lastCompilerLog);
       applyDiagnosticsToEditor();
+
+      if (data && data.cancelled) {
+        setStatus('Compile cancelled', '');
+        return;
+      }
 
       if (data.ok && data.pdfUrl) {
         currentPdfUrl = data.pdfUrl;
@@ -614,13 +933,22 @@
         if (!isAuto) document.getElementById('logDrawer').classList.add('open');
       }
     } catch (err) {
-      setStatus('Error', 'err');
-      lastCompilerLog = err.message;
-      renderClickableLog(err.message);
-      if (!isAuto) document.getElementById('logDrawer').classList.add('open');
+      if (err && err.name === 'AbortError') {
+        setStatus('Compile cancelled', '');
+      } else {
+        setStatus('Error', 'err');
+        lastCompilerLog = err.message;
+        renderClickableLog(err.message);
+        if (!isAuto) document.getElementById('logDrawer').classList.add('open');
+      }
     } finally {
+      clearInterval(compileTickTimer);
+      compileTickTimer = null;
+      activeCompileAbort = null;
       compilingNow = false;
       compileBtn.disabled = false;
+      cancelCompileBtn.classList.remove('show');
+      cancelCompileBtn.disabled = false;
       if (queuedAuto) {
         queuedAuto = false;
         clearTimeout(autoTimer);

@@ -690,14 +690,17 @@
       attributeFilter: ['class']
     });
     window.addEventListener('resize', syncGlider);
-    setTimeout(syncGlider, 150);
-    setTimeout(syncGlider, 600);
+    requestAnimationFrame(syncGlider);
   }
 
   // Initialize cleanly after all earlier packs mount
-  setTimeout(() => {
+  const runPack17Init = () => {
     scanAndUpgradeSelects(document);
     wireTabGlider();
-  }, 180);
-  setTimeout(() => scanAndUpgradeSelects(document), 900);
+  };
+  if (window.LSBus && typeof window.LSBus.onReady === 'function') {
+    window.LSBus.onReady(runPack17Init, 55);
+  } else {
+    setTimeout(runPack17Init, 180);
+  }
 })();

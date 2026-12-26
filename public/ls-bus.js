@@ -53,12 +53,49 @@
     return current;
   }
 
+  let uiReady = false;
+  let readyEmitted = false;
+
+  async function signalReady() {
+    if (readyEmitted) return;
+    readyEmitted = true;
+    uiReady = true;
+    await emit('ui-ready', {});
+  }
+
+  function onReady(fn, priority = 50) {
+    if (typeof fn !== 'function') return () => {};
+    if (uiReady) {
+      Promise.resolve().then(() => {
+        try {
+          fn({});
+        } catch (err) {
+          if (typeof console !== 'undefined' && console.warn) {
+            console.warn('[LSBus] ui-ready', err);
+          }
+        }
+      });
+      return () => {};
+    }
+    return addEntry(listeners, 'ui-ready', fn, priority);
+  }
+
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => {
+        setTimeout(() => { if (!readyEmitted) signalReady(); }, 0);
+      }, { once: true });
+    }
+  }
+
   const LSBus = {
     _installed: true,
     rawFetch,
     on: (event, fn, priority = 50) => addEntry(listeners, event, fn, priority),
     off: (event, fn) => removeEntry(listeners, event, fn),
     emit,
+    onReady,
+    signalReady,
     intercept: (name, fn, priority = 50) => addEntry(interceptors, name, fn, priority),
     unintercept: (name, fn) => removeEntry(interceptors, name, fn),
     runInterceptors

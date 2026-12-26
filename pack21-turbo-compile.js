@@ -23,6 +23,57 @@ const compileCache = new Map();
 const projectState = new Map();
 const activeProcesses = new Map();
 const lastRenderedKey = new Map();
+
+function terminateActiveEntry(entry) {
+  if (!entry) return false;
+  const proc = entry.proc || entry;
+  const ctx = entry.ctx || null;
+  if (ctx) ctx.cancelled = true;
+  if (proc && !proc.killed && typeof proc.kill === 'function') {
+    try { proc.kill('SIGTERM'); } catch {}
+    const killTimer = setTimeout(() => {
+      try {
+        if (proc && !proc.killed && proc.exitCode === null) proc.kill('SIGKILL');
+      } catch {}
+    }, 1500);
+    if (typeof killTimer.unref === 'function') killTimer.unref();
+  }
+  if (ctx && ctx.shadowWrap) {
+    try { finalizeShadowBuild(ctx.shadowWrap, false, ctx.projDir); } catch (err) { dbg('finalizeShadowBuild on cancel failed', err); }
+  }
+  return true;
+}
+
+function cancelProjectCompile(project) {
+  const key = deps && deps.safeName ? deps.safeName(project) : String(project || '');
+  const entry = activeProcesses.get(key) || activeProcesses.get(project);
+  if (!entry) return false;
+  activeProcesses.delete(key);
+  activeProcesses.delete(project);
+  return terminateActiveEntry(entry);
+}
+
+function killAllActiveProcesses() {
+  let count = 0;
+  for (const key of [...activeProcesses.keys()]) {
+    if (cancelProjectCompile(key)) count++;
+  }
+  return count;
+}
+
+function clearProjectCompileCache(project, projDir = null) {
+  const safeProj = deps && deps.safeName ? deps.safeName(project) : String(project || '');
+  for (const k of [...compileCache.keys()]) {
+    if (k.startsWith(safeProj + '|')) compileCache.delete(k);
+  }
+  if (projDir) {
+    const pState = getOrCreateProjState(safeProj, projDir);
+    pState.lastGoodStructSig = null;
+    pState.preferTectonic = false;
+    saveDiskState(projDir, pState);
+  }
+}
+
 let pack26 = null;
 try { pack26 = require('./pack26-book-studio'); } catch (err) { dbg('pack26-book-studio unavailable', err); }
 
@@ -692,7 +743,7 @@ function patchChildProcess() {
       const baseArgs = a || [];
 
       const prev = activeProcesses.get(ctx.project);
-      if (prev && !prev.killed) { try { prev.kill('SIGTERM'); } catch {} }
+      if (prev) terminateActiveEntry(prev);
 
       const proxy = new EventEmitter();
       proxy.stdout = new PassThrough();
@@ -702,16 +753,17 @@ function patchChildProcess() {
 
       proxy.kill = (sig) => {
         killedManually = true;
+        ctx.cancelled = true;
         if (activeHandle && typeof activeHandle.kill === 'function') { try { activeHandle.kill(sig); } catch {} }
       };
       Object.defineProperty(proxy, 'killed', { get: () => killedManually });
-      activeProcesses.set(ctx.project, proxy);
+      activeProcesses.set(ctx.project, { proc: proxy, ctx });
 
       const emitDone = (code, outText, errText) => {
-        if (activeProcesses.get(ctx.project) === proxy) activeProcesses.delete(ctx.project);
-        if (ctx.shadowWrap) finalizeShadowBuild(ctx.shadowWrap, code === 0, ctx.projDir);
+        if (activeProcesses.get(ctx.project)?.proc === proxy) activeProcesses.delete(ctx.project);
+        if (ctx.shadowWrap) finalizeShadowBuild(ctx.shadowWrap, code === 0 && !ctx.cancelled, ctx.projDir);
 
-        if (code === 0) {
+        if (code === 0 && !ctx.cancelled) {
           const notes = [];
           notes.push(`engine=${ctx.actualEngine}`);
           if (ctx.appliedSinglePass) notes.push('1-pass');
@@ -742,7 +794,7 @@ function patchChildProcess() {
         if (child.stderr) child.stderr.on('data', d => errChunks.push(Buffer.isBuffer(d) ? d : Buffer.from(String(d))));
 
         child.on('error', (err) => {
-          if (activeProcesses.get(ctx.project) === proxy) activeProcesses.delete(ctx.project);
+          if (activeProcesses.get(ctx.project)?.proc === proxy) activeProcesses.delete(ctx.project);
           if (ctx.shadowWrap) finalizeShadowBuild(ctx.shadowWrap, false, ctx.projDir);
           proxy.stdout.end();
           proxy.stderr.end();
@@ -758,7 +810,7 @@ function patchChildProcess() {
           const dlHits = combined.match(/note:\s+downloading\s+/gi);
           ctx.downloadedPkgs = (ctx.downloadedPkgs || 0) + (dlHits ? dlHits.length : 0);
 
-          if (code !== 0 && !killedManually && attempt < 3) {
+          if (code !== 0 && !killedManually && !ctx.cancelled && attempt < 3) {
             const retryKind = decideRetryAction(ctx, combined);
             if (retryKind) return runTectonicAttempt(attempt + 1);
           }
@@ -769,7 +821,7 @@ function patchChildProcess() {
       if (ctx.tryPdflatexFirst) {
         ctx.actualEngine = 'pdflatex';
         activeHandle = runPdflatexSequence(ctx, baseArgs, opts, origSpawn, (code, outStr) => {
-          if (code === 0 || killedManually) return emitDone(code, outStr, '');
+          if (code === 0 || killedManually || ctx.cancelled) return emitDone(code, outStr, '');
           // Missing package / font / unicode error in Termux TeX Live -> seamlessly fall back to Tectonic!
           if (/File [`'][^']+['] not found|Font .* not loadable|Unicode character|not found/i.test(outStr)) {
             ctx.pdflatexFallback = true;
@@ -801,7 +853,7 @@ function patchChildProcess() {
       }
 
       const prev = activeProcesses.get(ctx.project);
-      if (prev && !prev.killed) { try { prev.kill('SIGTERM'); } catch {} }
+      if (prev) terminateActiveEntry(prev);
 
       let activeHandle = null;
 
@@ -819,16 +871,16 @@ function patchChildProcess() {
           const dlHits = combined.match(/note:\s+downloading\s+/gi);
           ctx.downloadedPkgs = (ctx.downloadedPkgs || 0) + (dlHits ? dlHits.length : 0);
 
-          if (err && attempt < 3) {
+          if (err && !ctx.cancelled && attempt < 3) {
             const retryKind = decideRetryAction(ctx, combined);
             if (retryKind) return runTectonicExec(attempt + 1);
           }
 
-          if (activeProcesses.get(ctx.project) === activeHandle) activeProcesses.delete(ctx.project);
-          if (ctx.shadowWrap) finalizeShadowBuild(ctx.shadowWrap, !err, ctx.projDir);
+          if (activeProcesses.get(ctx.project)?.proc === activeHandle) activeProcesses.delete(ctx.project);
+          if (ctx.shadowWrap) finalizeShadowBuild(ctx.shadowWrap, !err && !ctx.cancelled, ctx.projDir);
 
           const notes = [];
-          if (!err) {
+          if (!err && !ctx.cancelled) {
             notes.push(`engine=${ctx.actualEngine}`);
             if (ctx.appliedSinglePass) notes.push('1-pass');
             if (ctx.appliedOfflineCache) notes.push('offline-cache');
@@ -838,15 +890,20 @@ function patchChildProcess() {
           const prefixNote = notes.length ? `note: Turbo (${notes.join(' | ')})\n` : '';
           if (typeof cb === 'function') cb(err, prefixNote + remapShadowLog(outRaw, ctx), remapShadowLog(errRaw, ctx));
         });
-        activeProcesses.set(ctx.project, activeHandle);
+        activeProcesses.set(ctx.project, { proc: activeHandle, ctx });
       };
 
       if (ctx.tryPdflatexFirst) {
         ctx.actualEngine = 'pdflatex';
         activeHandle = runPdflatexSequence(ctx, a, opts, origSpawn, (code, outStr) => {
-          if (code === 0) {
+          if (activeProcesses.get(ctx.project)?.proc === activeHandle) activeProcesses.delete(ctx.project);
+          if (code === 0 && !ctx.cancelled) {
             if (ctx.shadowWrap) finalizeShadowBuild(ctx.shadowWrap, true, ctx.projDir);
             return typeof cb === 'function' && cb(null, remapShadowLog(outStr, ctx), '');
+          }
+          if (ctx.cancelled) {
+            if (ctx.shadowWrap) finalizeShadowBuild(ctx.shadowWrap, false, ctx.projDir);
+            return typeof cb === 'function' && cb(new Error('Compilation cancelled by user.'), remapShadowLog(outStr, ctx), '');
           }
           if (/File [`'][^']+['] not found|Font .* not loadable|Unicode character|not found/i.test(outStr)) {
             ctx.pdflatexFallback = true;
@@ -855,7 +912,7 @@ function patchChildProcess() {
           if (ctx.shadowWrap) finalizeShadowBuild(ctx.shadowWrap, false, ctx.projDir);
           if (typeof cb === 'function') cb(new Error('pdflatex exited with code ' + code), remapShadowLog(outStr, ctx), '');
         });
-        activeProcesses.set(ctx.project, activeHandle);
+        activeProcesses.set(ctx.project, { proc: activeHandle, ctx });
       } else {
         runTectonicExec(0);
       }
@@ -960,8 +1017,9 @@ function createTurboMiddleware() {
     };
 
     const prevProc = activeProcesses.get(project);
-    if (prevProc && !prevProc.killed) {
-      try { prevProc.kill('SIGTERM'); } catch {}
+    if (prevProc) {
+      activeProcesses.delete(project);
+      terminateActiveEntry(prevProc);
     }
 
     prepareShadowBuild(ctx);
@@ -984,7 +1042,17 @@ function createTurboMiddleware() {
       const ms = Math.max(1, Date.now() - t0);
       if (ctx.shadowWrap) finalizeShadowBuild(ctx.shadowWrap, false, ctx.projDir);
 
+      if (ctx.cancelled && payload && typeof payload === 'object') {
+        payload.ok = false;
+        payload.cancelled = true;
+        const logStr = String(payload.log || '');
+        if (!/cancelled by user/i.test(logStr)) {
+          payload.log = (logStr ? logStr + '\n' : '') + 'Compilation cancelled by user.';
+        }
+      }
+
       const isOk = Boolean(
+        !ctx.cancelled &&
         payload &&
         typeof payload === 'object' &&
         (payload.ok === true || payload.success === true || (!payload.error && res.statusCode < 400)) &&
@@ -1025,7 +1093,7 @@ function createTurboMiddleware() {
           isChapterOnly: Boolean(ctx.isChapterOnly),
           ts: Date.now()
         });
-      } else if (ctx.appliedOfflineCache) {
+      } else if (ctx.appliedOfflineCache && !ctx.cancelled) {
         pState.lastGoodPkgSig = null;
         saveDiskState(projDir, pState);
       }
@@ -1055,6 +1123,12 @@ function createTurboMiddleware() {
 function initPack21(app, injectedDeps) {
   deps = injectedDeps;
   probeTectonicCaps();
+
+  app.post('/api/projects/:project/compile/cancel', (req, res) => {
+    const project = deps.safeName(req.params.project);
+    const cancelled = cancelProjectCompile(project);
+    res.json({ ok: true, cancelled });
+  });
 
   app.get('/api/projects/:project/turbo-stats', (req, res) => {
     const project = deps.safeName(req.params.project);
@@ -1105,15 +1179,17 @@ function initPack21(app, injectedDeps) {
   app.post('/api/projects/:project/turbo-clear-cache', (req, res) => {
     const project = deps.safeName(req.params.project);
     const projDir = path.join(deps.PROJECTS_DIR, project);
-    for (const k of [...compileCache.keys()]) {
-      if (k.startsWith(project + '|')) compileCache.delete(k);
-    }
-    const pState = getOrCreateProjState(project, projDir);
-    pState.lastGoodStructSig = null;
-    pState.preferTectonic = false;
-    saveDiskState(projDir, pState);
+    clearProjectCompileCache(project, projDir);
     res.json({ ok: true });
   });
 }
 
-module.exports = { patchChildProcess, createTurboMiddleware, initPack21, remapShadowLog };
+module.exports = {
+  patchChildProcess,
+  createTurboMiddleware,
+  initPack21,
+  remapShadowLog,
+  cancelProjectCompile,
+  killAllActiveProcesses,
+  clearProjectCompileCache
+};

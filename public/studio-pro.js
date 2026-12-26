@@ -799,6 +799,20 @@
               </select>
             </div>
           </div>
+          <div style="border-top:1px solid var(--border);margin-top:8px;padding-top:10px;display:flex;flex-direction:column;gap:8px;">
+            <div style="font-size:12px;font-weight:650;color:var(--text);">Project Storage &amp; Caches</div>
+            <div id="gsetStorageStats" style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;font-size:11.3px;color:var(--muted);">
+              <div style="padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--bg);display:flex;justify-content:space-between;"><span>Build Aux</span><b id="stAuxSize" style="color:var(--text);">–</b></div>
+              <div style="padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--bg);display:flex;justify-content:space-between;"><span>Draft BG Cache</span><b id="stDraftBgSize" style="color:var(--text);">–</b></div>
+              <div style="padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--bg);display:flex;justify-content:space-between;"><span>TikZ Sandbox</span><b id="stTikzSize" style="color:var(--text);">–</b></div>
+              <div style="padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--bg);display:flex;justify-content:space-between;"><span>Version History</span><b id="stHistSize" style="color:var(--text);">–</b></div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="gsetClearCachesBtn" type="button" class="ghost-btn" style="height:30px;font-size:11.8px;">Clear Build &amp; Draft Caches</button>
+              <button id="gsetClearHistoryBtn" type="button" class="ghost-btn" style="height:30px;font-size:11.8px;color:var(--danger);">Clear History</button>
+            </div>
+            <span id="gsetStorageStatus" style="font-size:11.3px;color:var(--muted);min-height:14px;"></span>
+          </div>
         </div>
 
         <div class="gset-pane" data-pane="ai">
@@ -807,10 +821,12 @@
             <div class="gset-ctrl"><input id="gsetApiKey" type="password" placeholder="AIza..." style="width:190px;height:32px;" /></div>
           </div>
           <div class="gset-item">
-            <div class="gset-label"><b>Model ID</b><span>Recommended: gemini-3.5-flash-lite</span></div>
-            <div class="gset-ctrl"><input id="gsetAiModel" placeholder="gemini-3.5-flash-lite" style="width:190px;height:32px;" /></div>
+            <div class="gset-label"><b>Model ID</b><span>Recommended: gemini-2.5-flash-lite</span></div>
+            <div class="gset-ctrl"><input id="gsetAiModel" list="geminiModelPresets" placeholder="gemini-2.5-flash-lite" style="width:190px;height:32px;" /></div>
           </div>
-          <div style="display:flex;justify-content:flex-end;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span id="gsetAiTestStatus" style="font-size:11.5px;color:var(--muted);flex:1;min-width:0;"></span>
+            <button id="gsetTestAiBtn" type="button" class="ghost-btn">Test Key</button>
             <button id="gsetSaveAiBtn" class="primary">Save AI Config</button>
           </div>
         </div>
@@ -902,6 +918,115 @@
     if (wantLight !== isLight && toggle) toggle.click();
   });
 
+  const fmtBytes = (b) => {
+    const n = Number(b) || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / (1024 * 1024)).toFixed(2) + ' MB';
+  };
+
+  async function refreshStorageStats() {
+    const stEl = document.getElementById('gsetStorageStatus');
+    const proj = typeof currentProject !== 'undefined' ? currentProject : null;
+    if (!proj) {
+      ['stAuxSize', 'stDraftBgSize', 'stTikzSize', 'stHistSize'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = '–';
+      });
+      if (stEl) stEl.textContent = 'Open a project to inspect storage usage.';
+      return;
+    }
+    try {
+      const r = await fetch(`/api/projects/${encodeURIComponent(proj)}/storage-stats`);
+      if (!r.ok) return;
+      const d = await r.json();
+      document.getElementById('stAuxSize').textContent = fmtBytes(d.aux?.bytes);
+      document.getElementById('stDraftBgSize').textContent = fmtBytes(d.draftBgCache?.bytes);
+      document.getElementById('stTikzSize').textContent = fmtBytes(d.tikzSandbox?.bytes);
+      document.getElementById('stHistSize').textContent = fmtBytes(d.totalHistoryBytes);
+      if (stEl) stEl.textContent = '';
+    } catch {}
+  }
+
+  document.getElementById('gsetClearCachesBtn').onclick = async () => {
+    const proj = typeof currentProject !== 'undefined' ? currentProject : null;
+    if (!proj) return;
+    const stEl = document.getElementById('gsetStorageStatus');
+    stEl.style.color = 'var(--muted)';
+    stEl.textContent = 'Clearing build & draft caches...';
+    try {
+      const r = await fetch(`/api/projects/${encodeURIComponent(proj)}/clear-caches`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ aux: true, draftBg: true, tikz: true })
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.error || 'Failed to clear caches');
+      stEl.style.color = 'var(--success)';
+      stEl.textContent = `Cleared ${d.removedFiles || 0} files (${fmtBytes(d.freedBytes)} freed).`;
+      await refreshStorageStats();
+    } catch (err) {
+      stEl.style.color = 'var(--danger)';
+      stEl.textContent = err.message;
+    }
+  };
+
+  document.getElementById('gsetClearHistoryBtn').onclick = async () => {
+    const proj = typeof currentProject !== 'undefined' ? currentProject : null;
+    if (!proj) return;
+    const ok = await window.lsConfirm(`Delete saved version history and collab history for "${proj}"? This cannot be undone.`);
+    if (!ok) return;
+    const stEl = document.getElementById('gsetStorageStatus');
+    stEl.style.color = 'var(--muted)';
+    stEl.textContent = 'Clearing history...';
+    try {
+      const r = await fetch(`/api/projects/${encodeURIComponent(proj)}/clear-caches`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ aux: false, draftBg: false, tikz: false, history: true, collabHistory: true })
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.error || 'Failed to clear history');
+      stEl.style.color = 'var(--success)';
+      stEl.textContent = `Cleared ${d.removedFiles || 0} history files (${fmtBytes(d.freedBytes)} freed).`;
+      await refreshStorageStats();
+    } catch (err) {
+      stEl.style.color = 'var(--danger)';
+      stEl.textContent = err.message;
+    }
+  };
+
+  document.getElementById('gsetTestAiBtn').onclick = async () => {
+    const stEl = document.getElementById('gsetAiTestStatus');
+    const btn = document.getElementById('gsetTestAiBtn');
+    btn.disabled = true;
+    stEl.style.color = 'var(--muted)';
+    stEl.textContent = 'Testing...';
+    try {
+      const r = await fetch('/api/config/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          apiKey: document.getElementById('gsetApiKey').value,
+          model: document.getElementById('gsetAiModel').value
+        })
+      });
+      const d = await r.json();
+      if (r.ok && d.ok) {
+        stEl.style.color = 'var(--success)';
+        stEl.textContent = `OK: ${d.displayName || d.model}`;
+      } else {
+        stEl.style.color = 'var(--danger)';
+        stEl.textContent = d.error || 'Test failed';
+      }
+    } catch (err) {
+      stEl.style.color = 'var(--danger)';
+      stEl.textContent = err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
   document.getElementById('gsetSaveAiBtn').onclick = async () => {
     await fetch('/api/config', {
       method: 'POST',
@@ -927,9 +1052,12 @@
 
   function openGeneralSettings() {
     syncSettingsUi();
+    const stAi = document.getElementById('gsetAiTestStatus');
+    if (stAi) stAi.textContent = '';
     fetch('/api/config').then(r => r.json()).then(cfg => {
-      document.getElementById('gsetAiModel').value = cfg.model || 'gemini-3.5-flash-lite';
+      document.getElementById('gsetAiModel').value = cfg.model || 'gemini-2.5-flash-lite';
     }).catch(() => {});
+    refreshStorageStats();
     gModalBg.classList.add('open');
   }
   genBtn.onclick = openGeneralSettings;

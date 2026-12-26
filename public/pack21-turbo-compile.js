@@ -472,5 +472,9 @@
   });
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') pop.classList.remove('open'); }, true);
 
-  setTimeout(mountUnifiedModePill, 220);
+  if (window.LSBus && typeof window.LSBus.onReady === 'function') {
+    window.LSBus.onReady(mountUnifiedModePill, 25);
+  } else {
+    setTimeout(mountUnifiedModePill, 220);
+  }
 })();

@@ -450,7 +450,11 @@
     showHiddenNotations = false;
     setTimeout(() => fetchAnalysis(true), 350);
   });
-  setTimeout(() => fetchAnalysis(true), 900);
+  if (window.LSBus && typeof window.LSBus.onReady === 'function') {
+    window.LSBus.onReady(() => fetchAnalysis(true), 75);
+  } else {
+    setTimeout(() => fetchAnalysis(true), 900);
+  }
 
   // Unified Math Research Suite Modal
   const modalBg = document.createElement('div');

@@ -835,5 +835,9 @@
     }).observe(homeOverlay, { attributes: true, attributeFilter: ['class'] });
   }
 
-  setTimeout(refreshEnrichment, 240);
+  if (window.LSBus && typeof window.LSBus.onReady === 'function') {
+    window.LSBus.onReady(refreshEnrichment, 70);
+  } else {
+    setTimeout(refreshEnrichment, 240);
+  }
 })();

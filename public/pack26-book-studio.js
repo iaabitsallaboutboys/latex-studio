@@ -518,5 +518,9 @@
   }, true);
 
   window.openBookMerger = openBookMerger;
-  setTimeout(mountMergeMenuItem, 280);
+  if (window.LSBus && typeof window.LSBus.onReady === 'function') {
+    window.LSBus.onReady(mountMergeMenuItem, 30);
+  } else {
+    setTimeout(mountMergeMenuItem, 280);
+  }
 })();

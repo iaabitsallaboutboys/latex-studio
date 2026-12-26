@@ -40,6 +40,11 @@
       border-left: 1px solid var(--border);
     }
     .ft-folder.collapsed > .ft-folder-body { display: none; }
+    .CodeMirror.p13-drop-active {
+      outline: 2px dashed var(--accent, #6366f1);
+      outline-offset: -4px;
+      background: rgba(99, 102, 241, 0.06);
+    }
 
     #fileList .file-item .ft-item-acts {
       display: none; align-items: center; gap: 1px; margin-left: auto; flex-shrink: 0;
@@ -704,6 +709,7 @@
           <span class="ft-folder-name">${esc(d.name)}</span>
           <span class="ft-folder-acts">
             <button class="ft-mini-btn f-add" title="New file in ${esc(d.fullPath)}/">+</button>
+            <button class="ft-mini-btn f-up" title="Upload files into ${esc(d.fullPath)}/"><svg class="ic" style="width:11px;height:11px;" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></button>
             <button class="ft-mini-btn f-ren" title="Rename folder">&#9998;</button>
             <button class="ft-mini-btn del f-del" title="Delete folder">&#10005;</button>
           </span>
@@ -717,6 +723,7 @@
           saveCollapse(m);
         };
         head.querySelector('.f-add').onclick = (e) => { e.stopPropagation(); promptNewFileInFolder(d.fullPath); };
+        head.querySelector('.f-up').onclick = (e) => { e.stopPropagation(); promptUploadToFolder(d.fullPath); };
         head.querySelector('.f-ren').onclick = (e) => { e.stopPropagation(); promptRenamePath(d.fullPath, true); };
         head.querySelector('.f-del').onclick = async (e) => {
           e.stopPropagation();
@@ -746,12 +753,151 @@
     listEl.appendChild(frag);
   }
 
+  // Hidden file input for uploading directly into a chosen folder
+  const folderUploadInput = document.createElement('input');
+  folderUploadInput.id = 'p13FolderUploadInput';
+  folderUploadInput.type = 'file';
+  folderUploadInput.multiple = true;
+  folderUploadInput.style.display = 'none';
+  document.body.appendChild(folderUploadInput);
+
+  let pendingUploadFolder = '';
+  function promptUploadToFolder(folderPath) {
+    if (!currentProject) return;
+    pendingUploadFolder = folderPath || '';
+    folderUploadInput.value = '';
+    folderUploadInput.click();
+  }
+  folderUploadInput.onchange = async (e) => {
+    const files = e.target.files;
+    if (!files || !files.length || !currentProject) return;
+    const fd = new FormData();
+    for (const f of files) fd.append('files', f);
+    const qs = pendingUploadFolder ? `?folder=${encodeURIComponent(pendingUploadFolder)}` : '';
+    setStatus(`Uploading to ${pendingUploadFolder || 'root'}...`, 'busy');
+    try {
+      const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/upload${qs}`, { method: 'POST', body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) throw new Error(data.error || 'Upload failed');
+      await loadFiles();
+      setStatus(`Uploaded ${files.length} file${files.length > 1 ? 's' : ''}`, 'ok');
+    } catch (err) {
+      setStatus(err.message || 'Upload failed', 'err');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  // Clipboard image paste & drag-and-drop onto CodeMirror
+  const IMG_EXT_RE = /\.(png|jpe?g|gif|webp|svg)$/i;
+  const isImageFileObj = (f) => Boolean(f && ((f.type && f.type.startsWith('image/')) || IMG_EXT_RE.test(f.name || '')));
+  const canInsertEditorImage = () => {
+    if (!currentProject || !currentFile || isBinary(currentFile)) return false;
+    const isGuest = Boolean(document.getElementById('guestScopePill'));
+    const isReadOnly = typeof cm !== 'undefined' && cm && typeof cm.getOption === 'function' && Boolean(cm.getOption('readOnly'));
+    return !(isGuest && isReadOnly);
+  };
+  const makePasteImageName = (file) => {
+    const rawName = (file.name || '').trim();
+    if (rawName && !/^image\.(png|jpe?g|gif|webp|svg)$/i.test(rawName)) return rawName;
+    const now = new Date();
+    const p2 = (n) => String(n).padStart(2, '0');
+    const stamp = `${now.getFullYear()}${p2(now.getMonth() + 1)}${p2(now.getDate())}-${p2(now.getHours())}${p2(now.getMinutes())}${p2(now.getSeconds())}`;
+    const mime = String(file.type || '').toLowerCase();
+    const ext = mime.includes('jpeg') || mime.includes('jpg') ? 'jpg'
+      : mime.includes('gif') ? 'gif'
+      : mime.includes('webp') ? 'webp'
+      : mime.includes('svg') ? 'svg'
+      : 'png';
+    return `paste-${stamp}.${ext}`;
+  };
+  async function uploadAndInsertImages(fileList) {
+    const images = [...(fileList || [])].filter(isImageFileObj);
+    if (!images.length || !canInsertEditorImage()) return false;
+    const fd = new FormData();
+    for (const f of images) {
+      fd.append('files', f, makePasteImageName(f));
+    }
+    setStatus(`Uploading ${images.length} image${images.length > 1 ? 's' : ''}...`, 'busy');
+    try {
+      const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/upload?folder=images&unique=1`, {
+        method: 'POST',
+        body: fd
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) throw new Error(data.error || 'Image upload failed');
+      const uploaded = Array.isArray(data.uploaded) ? data.uploaded : [];
+      if (uploaded.length && typeof cm !== 'undefined') {
+        const snippet = uploaded.map(rel => `\\includegraphics[width=0.8\\linewidth]{${rel}}`).join('\n');
+        cm.replaceSelection(snippet);
+        cm.focus();
+      }
+      await loadFiles();
+      setStatus(`Inserted ${uploaded.length} image${uploaded.length > 1 ? 's' : ''}`, 'ok');
+      return true;
+    } catch (err) {
+      setStatus(err.message || 'Image upload failed', 'err');
+      return false;
+    }
+  }
+
+  if (typeof cm !== 'undefined' && cm && typeof cm.getWrapperElement === 'function') {
+    const cmWrap = cm.getWrapperElement();
+    cmWrap.addEventListener('paste', (e) => {
+      const dt = e.clipboardData;
+      if (!dt) return;
+      let imgFiles = [];
+      if (dt.files && dt.files.length) {
+        imgFiles = [...dt.files].filter(isImageFileObj);
+      } else if (dt.items && dt.items.length) {
+        imgFiles = [...dt.items]
+          .filter(it => it.kind === 'file' && String(it.type || '').startsWith('image/'))
+          .map(it => it.getAsFile())
+          .filter(Boolean);
+      }
+      if (!imgFiles.length) return;
+      if (!canInsertEditorImage()) return;
+      e.preventDefault();
+      uploadAndInsertImages(imgFiles);
+    });
+
+    let dragDepth = 0;
+    const hasDraggedFiles = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+    cmWrap.addEventListener('dragenter', (e) => {
+      if (!hasDraggedFiles(e) || !canInsertEditorImage()) return;
+      dragDepth++;
+      cmWrap.classList.add('p13-drop-active');
+    });
+    cmWrap.addEventListener('dragover', (e) => {
+      if (!hasDraggedFiles(e) || !canInsertEditorImage()) return;
+      e.preventDefault();
+      cmWrap.classList.add('p13-drop-active');
+    });
+    cmWrap.addEventListener('dragleave', () => {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) cmWrap.classList.remove('p13-drop-active');
+    });
+    cmWrap.addEventListener('drop', (e) => {
+      dragDepth = 0;
+      cmWrap.classList.remove('p13-drop-active');
+      const dt = e.dataTransfer;
+      if (!dt || !dt.files || !dt.files.length) return;
+      const imgFiles = [...dt.files].filter(isImageFileObj);
+      if (!imgFiles.length || !canInsertEditorImage()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      uploadAndInsertImages(imgFiles);
+    });
+  }
+
   if (window.LSBus) {
     window.LSBus.on('files-loaded', async () => {
       await buildCollapsibleFolderTree();
     }, 20);
   }
-  setTimeout(() => { if (currentProject) buildCollapsibleFolderTree(); }, 500);
+  const runInitialTree = () => { if (currentProject) buildCollapsibleFolderTree(); };
+  if (window.LSBus && typeof window.LSBus.onReady === 'function') window.LSBus.onReady(runInitialTree, 35);
+  else setTimeout(runInitialTree, 500);
 
   // =========================================================================
   // 2. CUSTOM SNIPPET MANAGER (Persistent + $0 / $SEL + Quick Bar Sync)
@@ -1225,7 +1371,11 @@
 
     refreshSavedTemplates();
   }
-  setTimeout(wireCreateStudioMyTemplates, 250);
+  if (window.LSBus && typeof window.LSBus.onReady === 'function') {
+    window.LSBus.onReady(wireCreateStudioMyTemplates, 30);
+  } else {
+    setTimeout(wireCreateStudioMyTemplates, 250);
+  }
 
   // Add "Save as Smart Template" icon button on every Home Dashboard Project Card
   const homeBody = document.getElementById('homeBody');
@@ -1246,7 +1396,11 @@
   }
   if (homeBody) {
     new MutationObserver(() => decorateCardsWithTemplateBtn()).observe(homeBody, { childList: true });
-    setTimeout(decorateCardsWithTemplateBtn, 300);
+    if (window.LSBus && typeof window.LSBus.onReady === 'function') {
+      window.LSBus.onReady(decorateCardsWithTemplateBtn, 35);
+    } else {
+      setTimeout(decorateCardsWithTemplateBtn, 300);
+    }
   }
 
   // =========================================================================

@@ -574,10 +574,15 @@
     }, 40);
   }
 
-  setTimeout(async () => {
+  const runPack24Init = async () => {
     mountSmartLintPill();
     if (typeof cm !== 'undefined') cm.on('change', scheduleSmartLint);
     await refreshProjectLintContext(true);
     runSmartLint();
-  }, 320);
+  };
+  if (window.LSBus && typeof window.LSBus.onReady === 'function') {
+    window.LSBus.onReady(runPack24Init, 50);
+  } else {
+    setTimeout(runPack24Init, 320);
+  }
 })();

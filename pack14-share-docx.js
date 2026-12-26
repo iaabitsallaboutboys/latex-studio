@@ -2155,6 +2155,9 @@ function createLanMiddleware() {
       if (subPath === '/collab-history/restore') {
         return res.status(403).json({ error: 'Only the host owner can restore versions.' });
       }
+      if (/^\/(?:storage-stats|clear-caches)(?:\/|$)/.test(subPath)) {
+        return res.status(403).json({ error: 'Host-only endpoint.' });
+      }
       if (share.role === 'viewer' && ['POST', 'PUT', 'DELETE', 'PATCH'].includes(req.method)) {
         const viewerAllowed = /^\/(?:export-docx|export-docx-pages|synctex\/|math-analyze)$/.test(subPath);
         if (!viewerAllowed) return res.status(403).json({ error: 'Read-only Viewer permission.' });
@@ -2165,7 +2168,7 @@ function createLanMiddleware() {
         if ((subPath === '/file' || subPath === '/file-meta' || subPath === '/collab-history' || subPath === '/download') && !isFileAllowedByShare(share, req.query.name || req.query.file)) {
           return res.status(403).json({ error: 'This file is not included in the shared link.' });
         }
-        if (/^\/(?:mkdir|rename|rmdir|duplicate-file|upload|zip|export-zip|history|duplicate|clean|root-tex)/.test(subPath)) {
+        if (/^\/(?:mkdir|rename|rmdir|duplicate-file|upload|zip|export-zip|history|duplicate|clean|root-tex|compile\/cancel)/.test(subPath)) {
           return res.status(403).json({ error: 'Action restricted in single-file share mode.' });
         }
       }

@@ -415,7 +415,11 @@
       if (currentFile && currentFile.toLowerCase().endsWith('.bib')) refreshBibCache(true);
     }, 20);
   }
-  setTimeout(() => refreshBibCache(true), 600);
+  if (window.LSBus && typeof window.LSBus.onReady === 'function') {
+    window.LSBus.onReady(() => refreshBibCache(true), 75);
+  } else {
+    setTimeout(() => refreshBibCache(true), 600);
+  }
 
   // Citation Autocomplete Popup
   const bibPopup = document.createElement('div');

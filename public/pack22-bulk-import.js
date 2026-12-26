@@ -787,5 +787,9 @@
     }, true);
   }
 
-  setTimeout(wireBulkImportTab, 280);
+  if (window.LSBus && typeof window.LSBus.onReady === 'function') {
+    window.LSBus.onReady(wireBulkImportTab, 35);
+  } else {
+    setTimeout(wireBulkImportTab, 280);
+  }
 })();

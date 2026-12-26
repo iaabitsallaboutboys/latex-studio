@@ -58,7 +58,7 @@ function readConfig() {
   } catch (err) {
     dbg('readConfig failed', err);
   }
-  return { apiKey: '', model: 'gemini-3.5-flash-lite' };
+  return { apiKey: '', model: 'gemini-2.5-flash-lite' };
 }
 
 function writeConfig(cfg) {
@@ -184,19 +184,59 @@ app.get('/api/projects/:project/download', (req, res) => {
   res.download(filePath, path.basename(filePath));
 });
 
-// Multi-file upload
+// Multi-file upload (supports optional ?folder=sub/dir and ?unique=1)
+function resolveUploadFolder(project, rawFolder) {
+  const cleaned = String(rawFolder || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  if (!cleaned) {
+    const dir = path.resolve(PROJECTS_DIR, safeName(project));
+    return { relFolder: '', destDir: dir };
+  }
+  const destDir = resolveInProject(project, cleaned);
+  if (!destDir) return null;
+  const projDir = path.resolve(PROJECTS_DIR, safeName(project));
+  return { relFolder: path.relative(projDir, destDir).replace(/\\/g, '/'), destDir };
+}
+
+function makeUniqueFilename(dir, rawName) {
+  const base = safeName(rawName || 'file');
+  if (!fs.existsSync(path.join(dir, base))) return base;
+  const ext = path.extname(base);
+  const stem = ext ? base.slice(0, -ext.length) : base;
+  let i = 2;
+  while (fs.existsSync(path.join(dir, `${stem}-${i}${ext}`))) i++;
+  return `${stem}-${i}${ext}`;
+}
+
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    const dir = path.join(PROJECTS_DIR, safeName(req.params.project));
-    fs.mkdirSync(dir, { recursive: true });
-    cb(null, dir);
+    const target = resolveUploadFolder(req.params.project, req.query.folder);
+    if (!target) return cb(new Error('Invalid folder path'));
+    try {
+      fs.mkdirSync(target.destDir, { recursive: true });
+      req._uploadTarget = target;
+      cb(null, target.destDir);
+    } catch (err) {
+      cb(err);
+    }
   },
-  filename: (req, file, cb) => cb(null, safeName(file.originalname))
+  filename: (req, file, cb) => {
+    const target = req._uploadTarget || resolveUploadFolder(req.params.project, req.query.folder);
+    const base = safeName(file.originalname);
+    if (req.query.unique === '1' && target && target.destDir) {
+      return cb(null, makeUniqueFilename(target.destDir, base));
+    }
+    cb(null, base);
+  }
 });
 const upload = multer({ storage });
 
-app.post('/api/projects/:project/upload', upload.array('files'), (req, res) => {
-  res.json({ uploaded: req.files.map(f => f.filename) });
+app.post('/api/projects/:project/upload', (req, res) => {
+  upload.array('files')(req, res, (err) => {
+    if (err) return res.status(400).json({ error: err.message || 'Upload failed' });
+    const relFolder = req._uploadTarget ? req._uploadTarget.relFolder : '';
+    const uploaded = (req.files || []).map(f => relFolder ? `${relFolder}/${f.filename}` : f.filename);
+    res.json({ uploaded });
+  });
 });
 
 // Import Overleaf / Prism .zip into current project
@@ -391,10 +431,142 @@ app.post('/api/projects/:project/clean', (req, res) => {
   res.json({ ok: true, removed });
 });
 
+// Storage stats & cache cleanup helpers
+function measureDir(dirPath) {
+  let files = 0;
+  let bytes = 0;
+  if (!dirPath || !fs.existsSync(dirPath)) return { files, bytes };
+  const walk = (d) => {
+    let entries = [];
+    try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const full = path.join(d, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile()) {
+        try {
+          bytes += fs.statSync(full).size;
+          files++;
+        } catch {}
+      }
+    }
+  };
+  walk(dirPath);
+  return { files, bytes };
+}
+
+function measureAuxFiles(projDir) {
+  let files = 0;
+  let bytes = 0;
+  if (!projDir || !fs.existsSync(projDir)) return { files, bytes };
+  const walk = (d) => {
+    let entries = [];
+    try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (entry.name === '.draft_bg_cache' || entry.name === '.tikz_sandbox') continue;
+      const full = path.join(d, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile() && (HIDDEN_BUILD_RE.test(entry.name) || entry.name.startsWith('_turbo_'))) {
+        try {
+          bytes += fs.statSync(full).size;
+          files++;
+        } catch {}
+      }
+    }
+  };
+  walk(projDir);
+  return { files, bytes };
+}
+
+function removeAuxFiles(projDir) {
+  let removedFiles = 0;
+  let freedBytes = 0;
+  if (!projDir || !fs.existsSync(projDir)) return { removedFiles, freedBytes };
+  const walk = (d) => {
+    let entries = [];
+    try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (entry.name === '.draft_bg_cache' || entry.name === '.tikz_sandbox') continue;
+      const full = path.join(d, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile() && (HIDDEN_BUILD_RE.test(entry.name) || entry.name.startsWith('_turbo_'))) {
+        try {
+          freedBytes += fs.statSync(full).size;
+          fs.unlinkSync(full);
+          removedFiles++;
+        } catch (err) { dbg(`removeAuxFiles unlink failed: ${full}`, err); }
+      }
+    }
+  };
+  walk(projDir);
+  return { removedFiles, freedBytes };
+}
+
+function removeCacheDir(dirPath) {
+  const stats = measureDir(dirPath);
+  if (fs.existsSync(dirPath)) {
+    try { fs.rmSync(dirPath, { recursive: true, force: true }); } catch (err) { dbg(`removeCacheDir failed: ${dirPath}`, err); return { removedFiles: 0, freedBytes: 0 }; }
+  }
+  return { removedFiles: stats.files, freedBytes: stats.bytes };
+}
+
+app.get('/api/projects/:project/storage-stats', (req, res) => {
+  const project = safeName(req.params.project);
+  const projDir = path.join(PROJECTS_DIR, project);
+  if (!fs.existsSync(projDir)) return res.status(404).json({ error: 'Project not found' });
+  const aux = measureAuxFiles(projDir);
+  const draftBgCache = measureDir(path.join(projDir, '.draft_bg_cache'));
+  const tikzSandbox = measureDir(path.join(projDir, '.tikz_sandbox'));
+  const history = measureDir(path.join(__dirname, 'history', project));
+  const collabHistory = measureDir(path.join(__dirname, 'collab-history', project));
+  res.json({
+    ok: true,
+    aux,
+    draftBgCache,
+    tikzSandbox,
+    history,
+    collabHistory,
+    totalCacheBytes: aux.bytes + draftBgCache.bytes + tikzSandbox.bytes,
+    totalHistoryBytes: history.bytes + collabHistory.bytes
+  });
+});
+
+app.post('/api/projects/:project/clear-caches', (req, res) => {
+  const project = safeName(req.params.project);
+  const projDir = path.join(PROJECTS_DIR, project);
+  if (!fs.existsSync(projDir)) return res.status(404).json({ error: 'Project not found' });
+  const body = req.body || {};
+  const clearAux = body.aux !== undefined ? Boolean(body.aux) : true;
+  const clearDraftBg = body.draftBg !== undefined ? Boolean(body.draftBg) : true;
+  const clearTikz = body.tikz !== undefined ? Boolean(body.tikz) : true;
+  const clearHistory = Boolean(body.history);
+  const clearCollabHistory = Boolean(body.collabHistory);
+
+  let removedFiles = 0;
+  let freedBytes = 0;
+  const add = (r) => { removedFiles += r.removedFiles; freedBytes += r.freedBytes; };
+
+  if (clearAux) add(removeAuxFiles(projDir));
+  if (clearDraftBg) add(removeCacheDir(path.join(projDir, '.draft_bg_cache')));
+  if (clearTikz) add(removeCacheDir(path.join(projDir, '.tikz_sandbox')));
+  if (clearHistory) add(removeCacheDir(path.join(__dirname, 'history', project)));
+  if (clearCollabHistory) add(removeCacheDir(path.join(__dirname, 'collab-history', project)));
+
+  if (clearAux || clearDraftBg) {
+    try {
+      const p21 = require('./pack21-turbo-compile');
+      if (typeof p21.clearProjectCompileCache === 'function') {
+        p21.clearProjectCompileCache(project, projDir);
+      }
+    } catch (err) { dbg('clearProjectCompileCache failed', err); }
+  }
+
+  res.json({ ok: true, removedFiles, freedBytes });
+});
+
 // Gemini AI Settings
 app.get('/api/config', (req, res) => {
   const cfg = readConfig();
-  res.json({ hasKey: Boolean(cfg.apiKey), model: cfg.model || 'gemini-3.5-flash-lite' });
+  res.json({ hasKey: Boolean(cfg.apiKey), model: cfg.model || 'gemini-2.5-flash-lite' });
 });
 
 app.post('/api/config', (req, res) => {
@@ -409,6 +581,29 @@ app.post('/api/config', (req, res) => {
   res.json({ ok: true, hasKey: Boolean(cfg.apiKey), model: cfg.model });
 });
 
+app.post('/api/config/test', async (req, res) => {
+  const cfg = readConfig();
+  const apiKey = String((req.body && req.body.apiKey) || '').trim() || String(cfg.apiKey || '').trim();
+  const model = String((req.body && req.body.model) || '').trim() || cfg.model || 'gemini-2.5-flash-lite';
+  if (!apiKey) {
+    return res.status(400).json({ ok: false, error: 'No API key provided or saved.' });
+  }
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}?key=${encodeURIComponent(apiKey)}`;
+    const apiRes = await fetch(url, { method: 'GET' });
+    const data = await apiRes.json().catch(() => ({}));
+    if (!apiRes.ok) {
+      return res.status(apiRes.status).json({
+        ok: false,
+        error: (data && data.error && data.error.message) || ('HTTP ' + apiRes.status)
+      });
+    }
+    res.json({ ok: true, model, displayName: data.displayName || model });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Network error: ' + err.message });
+  }
+});
+
 // Gemini AI Assistant Endpoint
 app.post('/api/ai', async (req, res) => {
   const cfg = readConfig();
@@ -417,7 +612,7 @@ app.post('/api/ai', async (req, res) => {
   }
 
   const { prompt, currentFile, fileContent, compilerLog, includeFile, history } = req.body;
-  const model = cfg.model || 'gemini-3.5-flash-lite';
+  const model = cfg.model || 'gemini-2.5-flash-lite';
 
   const systemText = [
     'You are an expert LaTeX, Beamer, TikZ, and mathematics assistant embedded inside a local Tectonic (XeTeX) LaTeX editor.',
@@ -564,3 +759,30 @@ const httpServer = app.listen(PORT, '0.0.0.0', () => {
 });
 httpServer.requestTimeout = 0;
 attachPack14Ws(httpServer, { PROJECTS_DIR, safeName, resolveInProject });
+
+process.on('uncaughtException', (err) => {
+  console.error('[server] uncaughtException:', err && err.stack ? err.stack : err);
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[server] unhandledRejection:', reason && reason.stack ? reason.stack : reason);
+});
+
+let shuttingDown = false;
+function gracefulShutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`\n[server] Received ${signal}, shutting down...`);
+  try {
+    const p21 = require('./pack21-turbo-compile');
+    if (typeof p21.killAllActiveProcesses === 'function') p21.killAllActiveProcesses();
+  } catch (err) {
+    dbg('killAllActiveProcesses failed', err);
+  }
+  const safety = setTimeout(() => process.exit(0), 3000);
+  if (typeof safety.unref === 'function') safety.unref();
+  httpServer.close(() => process.exit(0));
+}
+
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
