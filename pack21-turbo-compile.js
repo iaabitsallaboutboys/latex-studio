@@ -1,0 +1,1036 @@
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const cp = require('child_process');
+const { EventEmitter } = require('events');
+const { PassThrough } = require('stream');
+const { AsyncLocalStorage } = require('async_hooks');
+const { applyCompatShims, extractMissingFontFromLog, resolveTexIncludePath } = require('./pack23-compat');
+
+let resolveCompileTarget = null;
+try {
+  ({ resolveCompileTarget } = require('./pack9-root-detect'));
+} catch {}
+
+const turboAls = new AsyncLocalStorage();
+const compileCache = new Map();
+const projectState = new Map();
+const activeProcesses = new Map();
+const lastRenderedKey = new Map();
+let pack26 = null;
+try { pack26 = require('./pack26-book-studio'); } catch {}
+
+let deps = null;
+let cliCaps = {
+  probed: false,
+  onlyCached: false,
+  keepIntermediates: false,
+  reruns: false,
+  continueOnErrors: false,
+  hasPdflatex: false,
+  hasBibtex: false
+};
+let cpPatched = false;
+
+const TRACKED_EXT_RE = /\.(tex|bib|cls|sty|bst|def|cfg|png|jpg|jpeg|svg|eps|ttf|otf)$/i;
+const TURBO_PREFIX = '_turbo_';
+const STATE_FILE = '.turbo_state.json';
+const AUX_EXTS = ['.aux', '.toc', '.nav', '.snm', '.out', '.bbl', '.blg', '.vrb', '.lof', '.lot'];
+
+function probeTectonicCaps() {
+  if (cliCaps.probed) return cliCaps;
+  cliCaps.probed = true;
+  try {
+    const out = cp.execFileSync('tectonic', ['--help'], { timeout: 3000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    cliCaps.onlyCached = /--only-cached|\-C\b/.test(out);
+    cliCaps.keepIntermediates = /--keep-intermediates|\-k\b/.test(out);
+    cliCaps.reruns = /--reruns|\-r\b/.test(out);
+  } catch {}
+  try {
+    const zout = cp.execFileSync('tectonic', ['-Z', 'help'], { timeout: 3000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    cliCaps.continueOnErrors = /continue-on-errors/i.test(zout);
+  } catch {}
+  try {
+    cp.execFileSync('pdflatex', ['--version'], { timeout: 2500, stdio: 'ignore' });
+    cliCaps.hasPdflatex = true;
+  } catch {}
+  try {
+    cp.execFileSync('bibtex', ['--version'], { timeout: 2000, stdio: 'ignore' });
+    cliCaps.hasBibtex = true;
+  } catch {}
+  return cliCaps;
+}
+
+let detectedCacheDir = null;
+let verifiedCacheWarm = false;
+
+function hasWarmTectonicCache() {
+  if (verifiedCacheWarm) return true;
+  const cands = [
+    detectedCacheDir,
+    path.join(os.homedir(), '.cache', 'Tectonic'),
+    path.join(os.homedir(), '.cache', 'tectonic'),
+    process.env.XDG_CACHE_HOME ? path.join(process.env.XDG_CACHE_HOME, 'Tectonic') : '',
+    process.env.XDG_CACHE_HOME ? path.join(process.env.XDG_CACHE_HOME, 'tectonic') : '',
+    path.join(os.homedir(), '.local', 'share', 'Tectonic')
+  ].filter(Boolean);
+
+  if (!detectedCacheDir) {
+    try {
+      const cliDir = cp.execFileSync('tectonic', ['-X', 'show', 'user-cache-dir'], {
+        timeout: 2000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']
+      }).trim();
+      if (cliDir) { detectedCacheDir = cliDir; cands.unshift(cliDir); }
+    } catch {}
+  }
+
+  for (const d of cands) {
+    try {
+      if (fs.existsSync(d) && fs.readdirSync(d).length > 0) {
+        detectedCacheDir = d;
+        verifiedCacheWarm = true;
+        return true;
+      }
+    } catch {}
+  }
+  return false;
+}
+
+function stripComments(src) {
+  return String(src || '').split(/\r?\n/).map(line => {
+    let esc = false;
+    for (let i = 0; i < line.length; i++) {
+      if (line[i] === '\\') { esc = !esc; continue; }
+      if (line[i] === '%' && !esc) return line.slice(0, i);
+      esc = false;
+    }
+    return line;
+  }).join('\n');
+}
+
+function computeProjectFingerprint(projDir, listFilesRecursive) {
+  const files = listFilesRecursive(projDir)
+    .filter(f => {
+      const b = path.basename(f);
+      return !b.startsWith(TURBO_PREFIX) && !b.startsWith('.') && TRACKED_EXT_RE.test(f);
+    })
+    .sort();
+  const h = crypto.createHash('sha1');
+  for (const rel of files) {
+    try {
+      const st = fs.statSync(path.join(projDir, rel));
+      h.update(`${rel}:${st.size}:${Math.round(st.mtimeMs)}|`);
+    } catch {}
+  }
+  return h.digest('hex').slice(0, 20);
+}
+
+function extractSignatures(projDir, rootFile, listFilesRecursive) {
+  let pkgLines = [];
+  let structLines = [];
+  const texFiles = listFilesRecursive(projDir)
+    .filter(f => {
+      const b = path.basename(f);
+      return f.toLowerCase().endsWith('.tex') && !b.startsWith(TURBO_PREFIX) && !b.startsWith('.');
+    })
+    .sort();
+
+  for (const rel of texFiles) {
+    let src = '';
+    try { src = stripComments(fs.readFileSync(path.join(projDir, rel), 'utf8')); } catch { continue; }
+    if (rel === rootFile) {
+      const m = src.match(/\\(?:documentclass|usepackage|usetheme|usecolortheme|usetikzlibrary|RequirePackage|babelfont|setmainfont|setsansfont|setmonofont)(?:\[[^\]]*\])?\{[^}]+\}/g);
+      if (m) pkgLines = pkgLines.concat(m);
+    }
+    const sm = src.match(/\\(?:chapter|section|subsection|subsubsection|label|cite[a-z]*|bibitem|bibliography|tableofcontents|listoffigures|listoftables|input|include|subfile|pagenumbering|newtcbtheorem)\*?(?:\[[^\]]*\])?\{[^}]+\}/g);
+    if (sm) structLines.push(rel + ':' + sm.join('|'));
+  }
+
+  return {
+    pkgSig: crypto.createHash('sha1').update(pkgLines.join('|')).digest('hex').slice(0, 16),
+    structSig: crypto.createHash('sha1').update(structLines.join('\n')).digest('hex').slice(0, 16)
+  };
+}
+
+function normalizeTexRef(str) {
+  return String(str || '').trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\.tex$/i, '').toLowerCase();
+}
+
+function canUsePdflatexForSource(rawTex) {
+  const clean = stripComments(rawTex);
+  // If document has an explicit \ifPDFTeX branch (e.g. IMRAD template), pdflatex IS supported!
+  if (/\\ifPDFTeX\b|\\ifpdftex\b/i.test(clean)) return true;
+  // Reject XeTeX/LuaTeX-only packages
+  if (/\\usepackage(?:\[[^\]]*\])?\{[^}]*\b(?:fontspec|polyglossia|xeCJK|luacode|luaotfload|unicode-math|bidi)\b/.test(clean)) return false;
+  if (/\\(?:setmainfont|setsansfont|setmonofont|babelfont)\b/.test(clean)) return false;
+  // Reject literal Unicode math symbols (e.g. ℤ, ∈, ≤) which XeTeX handles natively
+  if (/[\u2100-\u2BFF\u{1D400}-\u{1D7FF}]/u.test(clean)) return false;
+  return true;
+}
+
+function injectBeamerHandout(texSrc) {
+  let applied = false;
+  const out = texSrc.replace(/\\documentclass\s*(\[[^\]]*\])?\s*\{beamer\}/, (match, opt) => {
+    if (opt && /\bhandout\b/.test(opt)) return match;
+    applied = true;
+    if (opt) return `\\documentclass[handout,${opt.slice(1, -1)}]{beamer}`;
+    return '\\documentclass[handout]{beamer}';
+  });
+  return { content: out, applied };
+}
+
+function generateChapterOnlySource(projDir, rootRel, activeRel) {
+  if (!rootRel || !activeRel) return null;
+  if (normalizeTexRef(rootRel) === normalizeTexRef(activeRel)) return null;
+
+  const rootFull = path.join(projDir, rootRel);
+  const activeFull = path.join(projDir, activeRel);
+  if (!fs.existsSync(rootFull) || !fs.existsSync(activeFull)) return null;
+
+  const rawRoot = fs.readFileSync(rootFull, 'utf8');
+  const cleanRoot = stripComments(rawRoot);
+  const bdM = cleanRoot.match(/\\begin\s*\{document\}/);
+  if (!bdM) return null;
+
+  const preamble = rawRoot.slice(0, rawRoot.search(/\\begin\s*\{document\}/));
+  const body = cleanRoot.slice(bdM.index + bdM[0].length);
+  const targetNorm = normalizeTexRef(activeRel);
+
+  const incRe = /\\(include|input)\s*\{([^}]+)\}/g;
+  let m, matched = null;
+  const precedingFiles = [];
+  while ((m = incRe.exec(body))) {
+    const cmd = m[1], arg = m[2].trim();
+    const norm = normalizeTexRef(arg);
+    const rootDirPosix = path.posix.dirname(rootRel);
+    const joinedNorm = rootDirPosix && rootDirPosix !== '.' ? normalizeTexRef(path.posix.join(rootDirPosix, arg)) : norm;
+    const dashNorm = norm.replace(/\//g, '-');
+    const underNorm = norm.replace(/\//g, '_');
+    if (norm === targetNorm || joinedNorm === targetNorm || dashNorm === targetNorm || underNorm === targetNorm) {
+      matched = { cmd, arg, idx: m.index };
+      break;
+    }
+    precedingFiles.push({ arg });
+  }
+  if (!matched) return null;
+
+  let chapCount = 0;
+  const rootDir = path.dirname(rootFull);
+  const beforeRootBody = body.slice(0, matched.idx);
+  const directCh = beforeRootBody.match(/\\chapter\s*(?:\[[^\]]*\])?\{/g);
+  if (directCh) chapCount += directCh.length;
+
+  for (const pf of precedingFiles) {
+    const cands = [
+      path.join(projDir, pf.arg),
+      path.join(projDir, pf.arg + '.tex'),
+      path.join(rootDir, pf.arg),
+      path.join(rootDir, pf.arg + '.tex'),
+      path.join(projDir, pf.arg.replace(/\//g, '-') + '.tex')
+    ];
+    const hit = cands.find(p => fs.existsSync(p) && !fs.statSync(p).isDirectory());
+    if (hit) {
+      try {
+        const s = stripComments(fs.readFileSync(hit, 'utf8'));
+        const cm = s.match(/\\chapter\s*(?:\[[^\]]*\])?\{/g);
+        if (cm) chapCount += cm.length;
+      } catch {}
+    }
+  }
+
+  return [
+    preamble.trimEnd(),
+    '',
+    '\\begin{document}',
+    chapCount > 0 ? `\\setcounter{chapter}{${chapCount}}` : '',
+    `\\input{${matched.arg}}`,
+    '\\end{document}',
+    ''
+  ].join('\n');
+}
+
+function loadDiskState(projDir) {
+  try {
+    const p = path.join(projDir, STATE_FILE);
+    if (fs.existsSync(p)) return JSON.parse(fs.readFileSync(p, 'utf8')) || {};
+  } catch {}
+  return {};
+}
+
+function saveDiskState(projDir, stateObj) {
+  try {
+    const p = path.join(projDir, STATE_FILE);
+    fs.writeFileSync(p, JSON.stringify({
+      lastGoodPkgSig: stateObj.lastGoodPkgSig || null,
+      lastGoodStructSig: stateObj.lastGoodStructSig || null,
+      preferTectonic: Boolean(stateObj.preferTectonic),
+      lastEngine: stateObj.lastEngine || null,
+      updatedAt: Date.now()
+    }), 'utf8');
+  } catch {}
+}
+
+function getOrCreateProjState(project, projDir) {
+  if (!projectState.has(project)) {
+    const disk = projDir ? loadDiskState(projDir) : {};
+    projectState.set(project, {
+      lastGoodPkgSig: disk.lastGoodPkgSig || null,
+      lastGoodStructSig: disk.lastGoodStructSig || null,
+      preferTectonic: Boolean(disk.preferTectonic),
+      lastEngine: disk.lastEngine || null,
+      stats: { totalBuilds: 0, cacheHits: 0, lastMs: 0, bestMs: 0, avgMs: 0, lastMode: 'Smart', lastEngine: disk.lastEngine || 'tectonic', lastCompatFixes: [], recent: [] }
+    });
+  }
+  return projectState.get(project);
+}
+
+function prepareShadowBuild(ctx) {
+  const { projDir, targetFile, activeFile, compileMode, compatEnabled, failedFonts } = ctx;
+  const rootFull = path.join(projDir, targetFile);
+  if (!fs.existsSync(rootFull)) return null;
+
+  let baseSource = null;
+  let isChapterOnly = false;
+  if (compileMode === 'draft' && activeFile && normalizeTexRef(activeFile) !== normalizeTexRef(targetFile)) {
+    const chSrc = generateChapterOnlySource(projDir, targetFile, activeFile);
+    if (chSrc) {
+      baseSource = chSrc;
+      isChapterOnly = true;
+    }
+  }
+  if (baseSource === null) {
+    baseSource = fs.readFileSync(rootFull, 'utf8');
+  }
+
+  let draftNotes = [];
+  let draftIsoLabel = '';
+  if (compileMode === 'draft') {
+    if (!isChapterOnly && pack26 && ctx.cursorLine > 0) {
+      const iso = pack26.isolateDraftAtCursor(baseSource, ctx.cursorLine);
+      if (iso) {
+        baseSource = iso.content;
+        draftIsoLabel = iso.label;
+        draftNotes.push(iso.note);
+      }
+    }
+    const bh = injectBeamerHandout(baseSource);
+    if (bh.applied) {
+      baseSource = bh.content;
+      draftNotes.push('Beamer handout (overlays collapsed)');
+    }
+  }
+  ctx.draftIsoLabel = draftIsoLabel;
+
+  let finalSource = baseSource;
+  let fixes = [];
+  if (compatEnabled) {
+    const projFiles = deps ? deps.listFilesRecursive(projDir).filter(f => {
+      const b = path.basename(f);
+      return !b.startsWith(TURBO_PREFIX) && !b.startsWith('.');
+    }) : [];
+    const res = applyCompatShims(baseSource, failedFonts, {
+      projDir,
+      rootRel: targetFile,
+      projectFiles: projFiles,
+      shadowPrefix: TURBO_PREFIX
+    });
+    finalSource = res.content;
+    fixes = res.fixes;
+  }
+
+  ctx.isChapterOnly = isChapterOnly;
+  ctx.draftNotes = draftNotes;
+  ctx.compatFixes = fixes;
+  ctx.finalSource = finalSource;
+
+  const hasSpaces = /\s/.test(path.basename(targetFile));
+  const needsShadow = isChapterOnly || draftNotes.length > 0 || fixes.length > 0 || failedFonts.size > 0 || hasSpaces || finalSource !== baseSource;
+  if (!needsShadow) {
+    ctx.shadowWrap = null;
+    return null;
+  }
+
+  const rootDirPosix = path.posix.dirname(targetFile);
+  const wrapperName = `${TURBO_PREFIX}build.tex`;
+  const wrapperRel = rootDirPosix === '.' ? wrapperName : path.posix.join(rootDirPosix, wrapperName);
+  const wrapperFull = path.join(projDir, wrapperRel);
+  const rootBase = targetFile.replace(/\.tex$/i, '');
+  const wrapperBase = wrapperRel.replace(/\.tex$/i, '');
+
+  fs.writeFileSync(wrapperFull, finalSource, 'utf8');
+
+  // CRITICAL SPEED FIX: Seed ALL warm TeX auxiliary files (.aux, .toc, .nav, .snm, .out, .bbl, .vrb...) so Tectonic/pdfLaTeX doesn't force 3 reruns!
+  for (const ext of AUX_EXTS) {
+    const src = path.join(projDir, rootBase + ext);
+    const dst = path.join(projDir, wrapperBase + ext);
+    if (fs.existsSync(src)) {
+      try { fs.copyFileSync(src, dst); } catch {}
+    }
+  }
+
+  const wrap = {
+    rootRel: targetFile,
+    rootFull,
+    rootBase,
+    wrapperRel,
+    wrapperFull,
+    wrapperBase,
+    wrapperDir: path.dirname(wrapperFull),
+    isChapterOnly,
+    isDraft: compileMode === 'draft',
+    origPdf: path.join(projDir, rootBase + '.pdf'),
+    turboPdf: path.join(projDir, wrapperBase + '.pdf'),
+    origSynctex: path.join(projDir, rootBase + '.synctex.gz'),
+    turboSynctex: path.join(projDir, wrapperBase + '.synctex.gz'),
+    finalized: false
+  };
+  ctx.shadowWrap = wrap;
+  return wrap;
+}
+
+function finalizeShadowBuild(wrap, succeeded, projDir) {
+  if (!wrap || wrap.finalized) return;
+  wrap.finalized = true;
+  try {
+    if (succeeded && fs.existsSync(wrap.turboPdf)) {
+      fs.copyFileSync(wrap.turboPdf, wrap.origPdf);
+      if (fs.existsSync(wrap.turboSynctex)) {
+        try { fs.copyFileSync(wrap.turboSynctex, wrap.origSynctex); } catch {}
+      }
+      // Persist ALL warm auxiliary files back to the real project jobname for non-draft full builds!
+      if (!wrap.isChapterOnly && !wrap.isDraft && projDir) {
+        for (const ext of AUX_EXTS) {
+          const src = path.join(projDir, wrap.wrapperBase + ext);
+          const dst = path.join(projDir, wrap.rootBase + ext);
+          if (fs.existsSync(src)) {
+            try { fs.copyFileSync(src, dst); } catch {}
+          }
+        }
+      }
+    }
+  } catch {}
+  try {
+    if (fs.existsSync(wrap.wrapperDir)) {
+      for (const name of fs.readdirSync(wrap.wrapperDir)) {
+        if (name.startsWith(TURBO_PREFIX)) {
+          fs.unlink(path.join(wrap.wrapperDir, name), () => {});
+        }
+      }
+    }
+  } catch {}
+}
+
+function optimizeTectonicArgs(rawArgs, ctx) {
+  const args = Array.isArray(rawArgs) ? [...rawArgs] : [];
+  if (!ctx) return args;
+
+  const caps = probeTectonicCaps();
+  const isV2 = args[0] === '-X' && args[1] === 'compile';
+  const insertPos = isV2 ? 2 : 0;
+
+  const cleaned = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '-r' || a === '--reruns') { i++; continue; }
+    if (a.startsWith('--reruns=')) continue;
+    if (a === '-Z' && args[i + 1] === 'continue-on-errors') { i++; continue; }
+    if (a === '-C' || a === '--only-cached' || a === '-k' || a === '--keep-intermediates') continue;
+    if (ctx.skipSynctex && (a === '--synctex' || a === '-Z' && args[i + 1] === 'synctex')) { if (a === '-Z') i++; continue; }
+    cleaned.push(a);
+  }
+
+  if (ctx.shadowWrap) {
+    const { rootRel, rootFull, wrapperRel, wrapperFull } = ctx.shadowWrap;
+    const rootBase = path.basename(rootRel);
+    for (let i = cleaned.length - 1; i >= 0; i--) {
+      const a = cleaned[i];
+      if (!a || a.startsWith('-')) continue;
+      if (a === rootRel || path.basename(a) === rootBase || path.resolve(ctx.projDir, a) === path.resolve(rootFull)) {
+        cleaned[i] = path.isAbsolute(a) ? wrapperFull : (a.includes('/') ? wrapperRel : path.basename(wrapperRel));
+        break;
+      }
+    }
+  }
+
+  const extra = [];
+  if (caps.keepIntermediates) extra.push('--keep-intermediates');
+  if (ctx.useOfflineCache && caps.onlyCached) {
+    extra.push('--only-cached');
+    ctx.appliedOfflineCache = true;
+  } else {
+    ctx.appliedOfflineCache = false;
+  }
+  if (ctx.maxReruns !== null && ctx.maxReruns !== undefined && caps.reruns) {
+    extra.push('--reruns', String(ctx.maxReruns));
+    ctx.appliedSinglePass = ctx.maxReruns === 0;
+  } else {
+    ctx.appliedSinglePass = false;
+  }
+  if (ctx.useContinueOnErrors && caps.continueOnErrors) {
+    extra.push('-Z', 'continue-on-errors');
+    ctx.appliedContinueOnErrors = true;
+  }
+
+  cleaned.splice(insertPos, 0, ...extra);
+  return cleaned;
+}
+
+function extractOutDirFromArgs(args, defaultDir) {
+  for (let i = 0; i < args.length; i++) {
+    if ((args[i] === '-o' || args[i] === '--outdir') && args[i + 1]) return args[i + 1];
+    if (args[i].startsWith('--outdir=')) return args[i].slice(9);
+  }
+  return defaultDir;
+}
+
+function decideRetryAction(ctx, logText) {
+  const caps = probeTectonicCaps();
+  if (ctx.appliedOfflineCache && /cached|offline|not found|bundle|cannot open|not in cache|failed to open/i.test(logText)) {
+    ctx.useOfflineCache = false;
+    ctx.appliedOfflineCache = false;
+    return 'online-retry';
+  }
+  if (ctx.compatEnabled) {
+    const missingFont = extractMissingFontFromLog(logText);
+    if (missingFont && !ctx.failedFonts.has(missingFont)) {
+      ctx.failedFonts.add(missingFont);
+      prepareShadowBuild(ctx);
+      return 'font-retry';
+    }
+  }
+  if (ctx.compatEnabled && !ctx.useContinueOnErrors && caps.continueOnErrors && /halted on potentially-recoverable error/i.test(logText) && !/Unable to load picture|Image inclusion failed/i.test(logText)) {
+    ctx.useContinueOnErrors = true;
+    ctx.compatFixes = [...new Set([...(ctx.compatFixes || []), 'engine: enabled recoverable-error tolerance'])];
+    return 'tolerant-retry';
+  }
+  return null;
+}
+
+function runPdflatexSequence(ctx, baseArgs, opts, origSpawn, onDone) {
+  const cwd = (opts && opts.cwd) || ctx.projDir;
+  const outDir = extractOutDirFromArgs(baseArgs, cwd);
+  const texArg = ctx.shadowWrap
+    ? (ctx.shadowWrap.wrapperRel.includes('/') ? ctx.shadowWrap.wrapperRel : path.basename(ctx.shadowWrap.wrapperRel))
+    : ctx.targetFile;
+  const pdfArgs = ['-interaction=nonstopmode', '-file-line-error', '-synctex=1', `-output-directory=${outDir}`, texArg];
+
+  const logs = [];
+  let killed = false;
+  let currentChild = null;
+  let passes = 0;
+
+  const runOne = (cmd, args, cb) => {
+    if (killed) return cb(1, '');
+    const child = origSpawn.call(cp, cmd, args, opts);
+    currentChild = child;
+    const chunks = [];
+    if (child.stdout) child.stdout.on('data', d => chunks.push(Buffer.isBuffer(d) ? d : Buffer.from(String(d))));
+    if (child.stderr) child.stderr.on('data', d => chunks.push(Buffer.isBuffer(d) ? d : Buffer.from(String(d))));
+    child.on('error', err => cb(1, String(err.message || err)));
+    child.on('close', code => cb(code, Buffer.concat(chunks).toString('utf8')));
+  };
+
+  const finish = (code) => {
+    ctx.passesRun = passes;
+    onDone(code, logs.join('\n'));
+  };
+
+  // Pass 1
+  passes++;
+  runOne('pdflatex', pdfArgs, (code1, out1) => {
+    logs.push(out1);
+    if (code1 !== 0 || killed) return finish(code1);
+
+    const jobBase = texArg.replace(/\.tex$/i, '');
+    const auxPath = path.resolve(outDir, path.basename(jobBase) + '.aux');
+    const bblPath = path.resolve(outDir, path.basename(jobBase) + '.bbl');
+    let needsBib = false;
+    try {
+      if (cliCaps.hasBibtex && fs.existsSync(auxPath)) {
+        const auxTxt = fs.readFileSync(auxPath, 'utf8');
+        if (/\\bibdata\{/.test(auxTxt) && (!fs.existsSync(bblPath) || ctx.compileMode === 'full')) {
+          needsBib = true;
+        }
+      }
+    } catch {}
+
+    const needsRerun = !ctx.useSinglePass && (/Rerun to get|Label\(s\) may have changed|Rerun LaTeX/i.test(out1) || ctx.auxWasCold || ctx.compileMode === 'full');
+
+    const doPass2 = (afterBib) => {
+      passes++;
+      runOne('pdflatex', pdfArgs, (code2, out2) => {
+        logs.push(out2);
+        if (code2 !== 0 || killed) return finish(code2);
+        if (afterBib && /Rerun to get|Label\(s\) may have changed/i.test(out2)) {
+          passes++;
+          return runOne('pdflatex', pdfArgs, (code3, out3) => {
+            logs.push(out3);
+            finish(code3);
+          });
+        }
+        finish(0);
+      });
+    };
+
+    if (needsBib) {
+      runOne('bibtex', [path.basename(jobBase)], () => doPass2(true));
+    } else if (needsRerun) {
+      doPass2(false);
+    } else {
+      finish(0);
+    }
+  });
+
+  return {
+    kill(sig) {
+      killed = true;
+      if (currentChild && !currentChild.killed) { try { currentChild.kill(sig); } catch {} }
+    }
+  };
+}
+
+function patchChildProcess() {
+  if (cpPatched) return;
+  cpPatched = true;
+  probeTectonicCaps();
+
+  const origSpawn = cp.spawn;
+  const origExecFile = cp.execFile;
+
+  cp.spawn = function patchedSpawn(command, args, options) {
+    const ctx = turboAls.getStore();
+    if (ctx && path.basename(String(command || '')) === 'tectonic') {
+      let a = args, opts = options;
+      if (a && !Array.isArray(a)) { opts = a; a = []; }
+      const baseArgs = a || [];
+
+      const prev = activeProcesses.get(ctx.project);
+      if (prev && !prev.killed) { try { prev.kill('SIGTERM'); } catch {} }
+
+      const proxy = new EventEmitter();
+      proxy.stdout = new PassThrough();
+      proxy.stderr = new PassThrough();
+      let activeHandle = null;
+      let killedManually = false;
+
+      proxy.kill = (sig) => {
+        killedManually = true;
+        if (activeHandle && typeof activeHandle.kill === 'function') { try { activeHandle.kill(sig); } catch {} }
+      };
+      Object.defineProperty(proxy, 'killed', { get: () => killedManually });
+      activeProcesses.set(ctx.project, proxy);
+
+      const emitDone = (code, outText, errText) => {
+        if (activeProcesses.get(ctx.project) === proxy) activeProcesses.delete(ctx.project);
+        if (ctx.shadowWrap) finalizeShadowBuild(ctx.shadowWrap, code === 0, ctx.projDir);
+
+        if (code === 0) {
+          const notes = [];
+          notes.push(`engine=${ctx.actualEngine}`);
+          if (ctx.appliedSinglePass) notes.push('1-pass');
+          if (ctx.appliedOfflineCache) notes.push('offline-cache');
+          if (ctx.draftNotes && ctx.draftNotes.length) notes.push(...ctx.draftNotes);
+          if (ctx.compatFixes && ctx.compatFixes.length) notes.push(...ctx.compatFixes);
+          proxy.stdout.write(`note: Turbo (${notes.join(' | ')})\n`);
+        }
+        if (outText) proxy.stdout.write(outText);
+        if (errText) proxy.stderr.write(errText);
+        proxy.stdout.end();
+        proxy.stderr.end();
+        setImmediate(() => {
+          proxy.emit('exit', code, null);
+          proxy.emit('close', code, null);
+        });
+      };
+
+      const runTectonicAttempt = (attempt) => {
+        ctx.actualEngine = 'tectonic';
+        const optArgs = optimizeTectonicArgs(baseArgs, ctx);
+        const child = origSpawn.call(cp, command, optArgs, opts);
+        activeHandle = child;
+
+        const outChunks = [];
+        const errChunks = [];
+        if (child.stdout) child.stdout.on('data', d => outChunks.push(Buffer.isBuffer(d) ? d : Buffer.from(String(d))));
+        if (child.stderr) child.stderr.on('data', d => errChunks.push(Buffer.isBuffer(d) ? d : Buffer.from(String(d))));
+
+        child.on('error', (err) => {
+          if (activeProcesses.get(ctx.project) === proxy) activeProcesses.delete(ctx.project);
+          if (ctx.shadowWrap) finalizeShadowBuild(ctx.shadowWrap, false, ctx.projDir);
+          proxy.stdout.end();
+          proxy.stderr.end();
+          proxy.emit('error', err);
+        });
+
+        child.on('close', (code) => {
+          const outStr = Buffer.concat(outChunks).toString('utf8');
+          const errStr = Buffer.concat(errChunks).toString('utf8');
+          const combined = outStr + '\n' + errStr;
+          const runHits = combined.match(/(?:Running|Rerunning) TeX/g);
+          ctx.passesRun = runHits ? runHits.length : (ctx.appliedSinglePass ? 1 : 2);
+          const dlHits = combined.match(/note:\s+downloading\s+/gi);
+          ctx.downloadedPkgs = (ctx.downloadedPkgs || 0) + (dlHits ? dlHits.length : 0);
+
+          if (code !== 0 && !killedManually && attempt < 3) {
+            const retryKind = decideRetryAction(ctx, combined);
+            if (retryKind) return runTectonicAttempt(attempt + 1);
+          }
+          emitDone(code, outStr, errStr);
+        });
+      };
+
+      if (ctx.tryPdflatexFirst) {
+        ctx.actualEngine = 'pdflatex';
+        activeHandle = runPdflatexSequence(ctx, baseArgs, opts, origSpawn, (code, outStr) => {
+          if (code === 0 || killedManually) return emitDone(code, outStr, '');
+          // Missing package / font / unicode error in Termux TeX Live -> seamlessly fall back to Tectonic!
+          if (/File [`'][^']+['] not found|Font .* not loadable|Unicode character|not found/i.test(outStr)) {
+            ctx.pdflatexFallback = true;
+            return runTectonicAttempt(0);
+          }
+          emitDone(code, outStr, '');
+        });
+      } else {
+        runTectonicAttempt(0);
+      }
+
+      return proxy;
+    }
+    return origSpawn.apply(this, arguments);
+  };
+
+  cp.execFile = function patchedExecFile(file, args, options, callback) {
+    const ctx = turboAls.getStore();
+    if (ctx && path.basename(String(file || '')) === 'tectonic') {
+      let a = [], opts = {}, cb = null;
+      if (typeof args === 'function') cb = args;
+      else if (Array.isArray(args)) {
+        a = args;
+        if (typeof options === 'function') cb = options;
+        else { opts = options || {}; cb = callback; }
+      } else if (args && typeof args === 'object') {
+        opts = args;
+        if (typeof options === 'function') cb = options;
+      }
+
+      const prev = activeProcesses.get(ctx.project);
+      if (prev && !prev.killed) { try { prev.kill('SIGTERM'); } catch {} }
+
+      let activeHandle = null;
+
+      const runTectonicExec = (attempt) => {
+        ctx.actualEngine = 'tectonic';
+        const optArgs = optimizeTectonicArgs(a, ctx);
+        activeHandle = origExecFile.call(cp, file, optArgs, opts, (err, stdout, stderr) => {
+          const outRaw = String(stdout || '');
+          const errRaw = String(stderr || '');
+          const combined = outRaw + '\n' + errRaw;
+
+          // Accurate pass & package-download telemetry for execFile builds
+          const runHits = combined.match(/(?:Running|Rerunning) TeX/g);
+          ctx.passesRun = runHits ? runHits.length : (ctx.appliedSinglePass ? 1 : 2);
+          const dlHits = combined.match(/note:\s+downloading\s+/gi);
+          ctx.downloadedPkgs = (ctx.downloadedPkgs || 0) + (dlHits ? dlHits.length : 0);
+
+          if (err && attempt < 3) {
+            const retryKind = decideRetryAction(ctx, combined);
+            if (retryKind) return runTectonicExec(attempt + 1);
+          }
+
+          if (activeProcesses.get(ctx.project) === activeHandle) activeProcesses.delete(ctx.project);
+          if (ctx.shadowWrap) finalizeShadowBuild(ctx.shadowWrap, !err, ctx.projDir);
+
+          // Remap _turbo_build.tex back to the real root filename so clickable error diagnostics jump to the real file!
+          const remapLog = (txt) => {
+            if (!ctx.shadowWrap || !txt) return txt;
+            const realName = ctx.targetFile;
+            return txt
+              .replace(/_turbo_build\.tex/g, realName)
+              .replace(/_turbo_build\.aux/g, realName.replace(/\.tex$/i, '.aux'))
+              .replace(/_turbo_build\.log/g, realName.replace(/\.tex$/i, '.log'));
+          };
+
+          const notes = [];
+          if (!err) {
+            notes.push(`engine=${ctx.actualEngine}`);
+            if (ctx.appliedSinglePass) notes.push('1-pass');
+            if (ctx.appliedOfflineCache) notes.push('offline-cache');
+            if (ctx.draftNotes && ctx.draftNotes.length) notes.push(...ctx.draftNotes);
+            if (ctx.compatFixes && ctx.compatFixes.length) notes.push(...ctx.compatFixes);
+          }
+          const prefixNote = notes.length ? `note: Turbo (${notes.join(' | ')})\n` : '';
+          if (typeof cb === 'function') cb(err, prefixNote + remapLog(outRaw), remapLog(errRaw));
+        });
+        activeProcesses.set(ctx.project, activeHandle);
+      };
+
+      if (ctx.tryPdflatexFirst) {
+        ctx.actualEngine = 'pdflatex';
+        activeHandle = runPdflatexSequence(ctx, a, opts, origSpawn, (code, outStr) => {
+          if (code === 0) {
+            if (ctx.shadowWrap) finalizeShadowBuild(ctx.shadowWrap, true, ctx.projDir);
+            return typeof cb === 'function' && cb(null, outStr, '');
+          }
+          if (/File [`'][^']+['] not found|Font .* not loadable|Unicode character|not found/i.test(outStr)) {
+            ctx.pdflatexFallback = true;
+            return runTectonicExec(0);
+          }
+          if (ctx.shadowWrap) finalizeShadowBuild(ctx.shadowWrap, false, ctx.projDir);
+          if (typeof cb === 'function') cb(new Error('pdflatex exited with code ' + code), outStr, '');
+        });
+        activeProcesses.set(ctx.project, activeHandle);
+      } else {
+        runTectonicExec(0);
+      }
+      return activeHandle;
+    }
+    return origExecFile.apply(this, arguments);
+  };
+}
+
+function createTurboMiddleware() {
+  return async function turboCompileMiddleware(req, res, next) {
+    if (req.method !== 'POST' || !deps) return next();
+    const m = req.path.match(/^\/api\/projects\/([^/]+)\/compile$/);
+    if (!m) return next();
+
+    const { PROJECTS_DIR, safeName, listFilesRecursive } = deps;
+    const project = safeName(decodeURIComponent(m[1]));
+    const projDir = path.join(PROJECTS_DIR, project);
+    if (!fs.existsSync(projDir)) return next();
+
+    const t0 = Date.now();
+    const body = req.body || {};
+    const forceFull = Boolean(body.forceFull);
+    const compileMode = forceFull ? 'full' : (['smart', 'draft', 'full'].includes(body.compileMode) ? body.compileMode : (body.chapterOnly ? 'draft' : 'smart'));
+    const enginePref = ['auto', 'pdflatex', 'tectonic'].includes(body.enginePref) ? body.enginePref : 'auto';
+    const allowOffline = body.offlineCache !== false;
+    const compatEnabled = body.autoCompat !== false;
+    const activeFile = String(body.activeFile || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    const cursorLine = parseInt(body.cursorLine, 10) || 0;
+    let targetFile = String(body.mainFile || 'main.tex').replace(/\\/g, '/').replace(/^\/+/, '');
+
+    if (resolveCompileTarget) {
+      try {
+        const r = resolveCompileTarget(projDir, targetFile, listFilesRecursive);
+        if (r && r.targetFile) targetFile = r.targetFile;
+      } catch {}
+    }
+
+    const pState = getOrCreateProjState(project, projDir);
+    const fingerprint = computeProjectFingerprint(projDir, listFilesRecursive);
+    const isSubActive = Boolean(activeFile && normalizeTexRef(activeFile) !== normalizeTexRef(targetFile));
+    const draftSlot = (compileMode === 'draft' && !isSubActive && pack26 && cursorLine > 0) ? pack26.detectDraftCursorSlot(projDir, targetFile, cursorLine) : '';
+    const cacheKey = `${project}|${targetFile}|${compileMode}|${compileMode === 'draft' && isSubActive ? activeFile : (draftSlot || 'ALL')}|${enginePref}|${compatEnabled ? 'C1' : 'C0'}`;
+    const targetPdfFull = path.join(projDir, targetFile.replace(/\.tex$/i, '.pdf'));
+    const targetAuxFull = path.join(projDir, targetFile.replace(/\.tex$/i, '.aux'));
+
+    // 1. ZERO-CHANGE INSTANT CACHE HIT (~5ms)
+    if (!forceFull && compileMode !== 'full') {
+      const hit = compileCache.get(cacheKey);
+      if (hit && hit.fingerprint === fingerprint && lastRenderedKey.get(project) === cacheKey && fs.existsSync(targetPdfFull)) {
+        const ms = Math.max(1, Date.now() - t0);
+        pState.stats.cacheHits++;
+        pState.stats.lastMs = ms;
+        pState.stats.lastMode = 'Cached';
+        return res.json({
+          ...hit.response,
+          turbo: {
+            durationMs: ms, cacheHit: true, modeLabel: 'Cached',
+            compileMode, engine: pState.lastEngine || 'tectonic',
+            chapterOnly: Boolean(hit.isChapterOnly), singlePass: false, offlineCached: true,
+            compatFixes: hit.compatFixes || []
+          }
+        });
+      }
+    }
+
+    const { pkgSig, structSig } = extractSignatures(projDir, targetFile, listFilesRecursive);
+    const warmAux = fs.existsSync(targetAuxFull);
+    const samePkgs = Boolean(pState.lastGoodPkgSig && pState.lastGoodPkgSig === pkgSig);
+    const sameStruct = Boolean(pState.lastGoodStructSig && pState.lastGoodStructSig === structSig);
+
+    const ctx = {
+      project,
+      projDir,
+      targetFile,
+      activeFile,
+      cursorLine,
+      draftIsoLabel: '',
+      compileMode,
+      compatEnabled,
+      failedFonts: new Set(),
+      compatFixes: [],
+      draftNotes: [],
+      isChapterOnly: false,
+      shadowWrap: null,
+      auxWasCold: !warmAux,
+      // Try offline cache first whenever enabled (decideRetryAction auto-retries online seamlessly if a package isn't cached yet!)
+      useOfflineCache: !forceFull && allowOffline && (hasWarmTectonicCache() || samePkgs),
+      // Smart: 1 pass when warm & structure unchanged, max 2 passes (--reruns 1) on cold/structural edits; Draft: 1 pass + skip synctex; Full: uncapped
+      useSinglePass: compileMode === 'draft' || (compileMode === 'smart' && warmAux && sameStruct),
+      maxReruns: compileMode === 'draft' ? 0 : (compileMode === 'smart' ? (warmAux && sameStruct ? 0 : 1) : null),
+      skipSynctex: compileMode === 'draft',
+      passesRun: 0,
+      downloadedPkgs: 0,
+      useContinueOnErrors: false,
+      appliedOfflineCache: false,
+      appliedSinglePass: false,
+      appliedContinueOnErrors: false,
+      tryPdflatexFirst: false,
+      pdflatexFallback: false,
+      actualEngine: 'tectonic'
+    };
+
+    prepareShadowBuild(ctx);
+    if (compileMode === 'draft' && ctx.shadowWrap && pack26) {
+      try { await pack26.optimizeDraftPdfBackgrounds(ctx, listFilesRecursive); } catch {}
+    }
+
+    // Auto-select pdflatex if installed in Termux and compatible with this document!
+    const caps = probeTectonicCaps();
+    if (caps.hasPdflatex && enginePref !== 'tectonic') {
+      const compatForPdf = canUsePdflatexForSource(ctx.finalSource || '');
+      if (enginePref === 'pdflatex' || (compatForPdf && !pState.preferTectonic)) {
+        ctx.tryPdflatexFirst = true;
+      }
+    }
+
+    const origJson = res.json.bind(res);
+    res.json = (payload) => {
+      const ms = Math.max(1, Date.now() - t0);
+      if (ctx.shadowWrap) finalizeShadowBuild(ctx.shadowWrap, false, ctx.projDir);
+
+      const isOk = Boolean(
+        payload &&
+        typeof payload === 'object' &&
+        (payload.ok === true || payload.success === true || (!payload.error && res.statusCode < 400)) &&
+        fs.existsSync(targetPdfFull)
+      );
+
+      const modeLabel = ctx.isChapterOnly
+        ? 'Draft · Ch'
+        : (compileMode === 'draft'
+            ? (ctx.draftIsoLabel ? `Draft · ${ctx.draftIsoLabel}` : 'Draft')
+            : (ctx.appliedSinglePass ? '1-Pass' : (compileMode === 'full' ? 'Full' : 'Smart')));
+
+      if (isOk) {
+        verifiedCacheWarm = true;
+        pState.lastGoodPkgSig = pkgSig;
+        if (!ctx.isChapterOnly && compileMode !== 'draft') pState.lastGoodStructSig = structSig;
+        if (ctx.pdflatexFallback) pState.preferTectonic = true;
+        pState.lastEngine = ctx.actualEngine;
+        saveDiskState(projDir, pState);
+
+        const st = pState.stats;
+        st.totalBuilds++;
+        st.lastMs = ms;
+        st.lastMode = modeLabel;
+        st.lastEngine = ctx.actualEngine;
+        st.lastCompatFixes = [...(ctx.compatFixes || [])];
+        st.bestMs = st.bestMs ? Math.min(st.bestMs, ms) : ms;
+        st.recent.unshift({ ms, mode: modeLabel, engine: ctx.actualEngine, passes: ctx.passesRun || 1, dl: ctx.downloadedPkgs || 0, ts: Date.now() });
+        if (st.recent.length > 8) st.recent.pop();
+        st.avgMs = Math.round(st.recent.reduce((a, b) => a + b.ms, 0) / st.recent.length);
+
+        lastRenderedKey.set(project, cacheKey);
+        compileCache.set(cacheKey, {
+          fingerprint,
+          response: { ...payload },
+          compatFixes: [...(ctx.compatFixes || [])],
+          isChapterOnly: Boolean(ctx.isChapterOnly),
+          ts: Date.now()
+        });
+      } else if (ctx.appliedOfflineCache) {
+        pState.lastGoodPkgSig = null;
+        saveDiskState(projDir, pState);
+      }
+
+      if (payload && typeof payload === 'object') {
+        payload.turbo = {
+          durationMs: ms,
+          cacheHit: false,
+          modeLabel,
+          compileMode,
+          engine: ctx.actualEngine,
+          chapterOnly: Boolean(ctx.isChapterOnly),
+          singlePass: Boolean(ctx.appliedSinglePass),
+          offlineCached: Boolean(ctx.appliedOfflineCache),
+          passes: ctx.passesRun || (ctx.appliedSinglePass ? 1 : 2),
+          downloadedPkgs: ctx.downloadedPkgs || 0,
+          compatFixes: [...(ctx.compatFixes || [])]
+        };
+      }
+      return origJson(payload);
+    };
+
+    turboAls.run(ctx, () => next());
+  };
+}
+
+function initPack21(app, injectedDeps) {
+  deps = injectedDeps;
+  probeTectonicCaps();
+
+  app.get('/api/projects/:project/turbo-stats', (req, res) => {
+    const project = deps.safeName(req.params.project);
+    const projDir = path.join(deps.PROJECTS_DIR, project);
+    const st = getOrCreateProjState(project, projDir).stats;
+    res.json({
+      caps: cliCaps,
+      warmBundleCache: hasWarmTectonicCache(),
+      stats: st
+    });
+  });
+
+  app.post('/api/projects/:project/repair-prism-paths', (req, res) => {
+    const project = deps.safeName(req.params.project);
+    const projDir = path.join(deps.PROJECTS_DIR, project);
+    if (!fs.existsSync(projDir)) return res.status(404).json({ error: 'Project not found' });
+
+    const files = deps.listFilesRecursive(projDir).filter(f => !path.basename(f).startsWith(TURBO_PREFIX));
+    const texFiles = files.filter(f => f.toLowerCase().endsWith('.tex'));
+    const moved = [];
+
+    for (const tf of texFiles) {
+      let src = '';
+      try { src = stripComments(fs.readFileSync(path.join(projDir, tf), 'utf8')); } catch { continue; }
+      const re = /\\(include|input|subfile)\s*\{([^}]+)\}/g;
+      let m;
+      while ((m = re.exec(src))) {
+        const arg = m[2].trim().replace(/\\/g, '/').replace(/^\.\//, '');
+        if (!arg.includes('/')) continue;
+        const desiredRel = arg.toLowerCase().endsWith('.tex') ? arg : arg + '.tex';
+        const desiredFull = deps.resolveInProject(project, desiredRel);
+        if (!desiredFull || fs.existsSync(desiredFull)) continue;
+
+        const hit = resolveTexIncludePath(arg, tf, files);
+        if (hit && hit.flattened) {
+          const srcFull = path.join(projDir, hit.rel);
+          if (fs.existsSync(srcFull)) {
+            fs.mkdirSync(path.dirname(desiredFull), { recursive: true });
+            fs.renameSync(srcFull, desiredFull);
+            moved.push({ from: hit.rel, to: desiredRel });
+          }
+        }
+      }
+    }
+    res.json({ ok: true, moved });
+  });
+
+  app.post('/api/projects/:project/turbo-clear-cache', (req, res) => {
+    const project = deps.safeName(req.params.project);
+    const projDir = path.join(deps.PROJECTS_DIR, project);
+    for (const k of [...compileCache.keys()]) {
+      if (k.startsWith(project + '|')) compileCache.delete(k);
+    }
+    const pState = getOrCreateProjState(project, projDir);
+    pState.lastGoodStructSig = null;
+    pState.preferTectonic = false;
+    saveDiskState(projDir, pState);
+    res.json({ ok: true });
+  });
+}
+
+module.exports = { patchChildProcess, createTurboMiddleware, initPack21 };

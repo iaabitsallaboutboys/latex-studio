@@ -1,0 +1,10 @@
+node_modules/
+projects/
+projects_backup_*/
+history/
+collab-history/
+.bak*/
+config.json
+shares.json
+server.log
+*.zip

@@ -1,0 +1,1556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>LaTeX Studio</title>
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="theme-color" content="#0d0f15" />
+<link rel="stylesheet" href="/vendor/codemirror.min.css" />
+<link rel="stylesheet" href="/vendor/foldgutter.min.css" />
+<link rel="stylesheet" href="/vendor/katex/katex.min.css" />
+<style>
+  :root {
+    --bg: #0c0e14;
+    --panel: #10131c;
+    --panel-2: #171b27;
+    --panel-3: #202638;
+    --border: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text: #edf2fa;
+    --muted: #9aa5be;
+    --faint: #67728b;
+    --accent: #6366f1;
+    --accent-hover: #7579ff;
+    --accent-soft: rgba(99, 102, 241, 0.18);
+    --ai: #8b5cf6;
+    --success: #34d399;
+    --danger: #f87171;
+    --warn: #fbbf24;
+    --radius: 8px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.25); }
+
+  body {
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  svg.ic {
+    width: 15px;
+    height: 15px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex-shrink: 0;
+  }
+  svg.ic-sm { width: 13px; height: 13px; }
+
+  /* Top Bar */
+  header {
+    height: 50px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    flex-shrink: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  header::-webkit-scrollbar { display: none; }
+
+  .brand-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding-right: 4px;
+    user-select: none;
+  }
+  .brand-mark {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.18) inset, 0 4px 12px rgba(99,102,241,0.35);
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 800;
+    color: #fff;
+    letter-spacing: -0.5px;
+  }
+  .brand { font-weight: 600; font-size: 13.5px; color: #fff; white-space: nowrap; }
+
+  .seg-group {
+    display: inline-flex;
+    align-items: center;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 2px;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+  .seg-group select {
+    background: transparent;
+    border: none;
+    padding: 4px 8px;
+    height: 28px;
+    font-size: 12.5px;
+    color: var(--text);
+    border-radius: 6px;
+    max-width: 155px;
+  }
+  .seg-group select:hover { background: rgba(255,255,255,0.05); }
+  .seg-group select option { background: #171b27; color: var(--text); }
+  .seg-sep { width: 1px; height: 16px; background: var(--border); margin: 0 1px; }
+
+  .toolbar-right { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+  select, button, input, textarea {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 6px 10px;
+    font-size: 12.5px;
+    outline: none;
+    font-family: inherit;
+    transition: background 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s;
+  }
+  input:focus, textarea:focus, select:focus {
+    border-color: rgba(117, 121, 255, 0.75);
+    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.22);
+  }
+
+  button {
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-weight: 500;
+    white-space: nowrap;
+    height: 30px;
+    padding: 0 10px;
+  }
+  button:hover { background: var(--panel-3); border-color: var(--border-strong); }
+  button.icon-btn {
+    width: 30px;
+    padding: 0;
+    background: transparent;
+    border-color: transparent;
+    color: var(--muted);
+  }
+  button.icon-btn:hover { background: var(--panel-2); color: var(--text); border-color: var(--border); }
+  button.seg-btn {
+    height: 28px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 0 8px;
+    border-radius: 6px;
+  }
+  button.seg-btn:hover { background: var(--panel-3); color: var(--text); }
+  button.ghost-btn { background: transparent; border-color: var(--border); color: var(--muted); }
+  button.ghost-btn:hover { background: var(--panel-2); color: var(--text); border-color: var(--border-strong); }
+
+  button.primary {
+    background: linear-gradient(180deg, #6d77f3 0%, #5861d8 100%);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #fff;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.4), 0 0 14px rgba(99,102,241,0.28);
+  }
+  button.primary:hover {
+    background: linear-gradient(180deg, #7b84f7 0%, #636ce2 100%);
+    border-color: rgba(255,255,255,0.24);
+  }
+  button.primary:disabled { opacity: 0.55; cursor: wait; }
+  .seg-group button.primary { height: 28px; border-radius: 6px; padding: 0 11px; }
+
+  button.ai-btn {
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.24), rgba(99, 102, 241, 0.24));
+    border: 1px solid rgba(167, 139, 250, 0.45);
+    color: #ede9fe;
+  }
+  button.ai-btn:hover {
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.38), rgba(99, 102, 241, 0.38));
+    border-color: rgba(196, 181, 253, 0.65);
+    color: #fff;
+  }
+
+  .spacer { flex: 1; min-width: 6px; }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 9px;
+    height: 26px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border);
+    font-size: 11.5px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); flex-shrink: 0; }
+  .status-pill.ok { color: #a7f3d0; border-color: rgba(52, 211, 153, 0.3); background: rgba(52, 211, 153, 0.08); }
+  .status-pill.ok .status-dot { background: var(--success); box-shadow: 0 0 8px var(--success); }
+  .status-pill.err { color: #fecaca; border-color: rgba(248, 113, 113, 0.34); background: rgba(248, 113, 113, 0.1); }
+  .status-pill.err .status-dot { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+  .status-pill.busy { color: #c7d2fe; border-color: rgba(99, 102, 241, 0.4); }
+  .status-pill.busy .status-dot { background: #818cf8; animation: pulse 1s infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  /* Workspace */
+  .workspace { flex: 1; display: flex; min-height: 0; position: relative; }
+
+  /* Left Hover Hotzone (active when sidebar is collapsed) */
+  .sidebar-hotzone {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 14px;
+    z-index: 34;
+    display: none;
+  }
+  .sidebar-hotzone.active { display: block; }
+  .sidebar-hotzone::after {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 3px;
+    height: 44px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.14);
+    transition: background 0.15s;
+  }
+  .sidebar-hotzone:hover::after { background: var(--accent-hover); }
+
+  /* File Sidebar (Pinned OR Collapsed + Edge-Hover Peek) */
+  aside.files-side {
+    width: 232px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    z-index: 38;
+  }
+  aside.files-side.collapsed {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    transform: translateX(-104%);
+    pointer-events: none;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+    box-shadow: none;
+  }
+  aside.files-side.collapsed.peek {
+    transform: translateX(0);
+    pointer-events: auto;
+    box-shadow: 14px 0 40px rgba(0, 0, 0, 0.72);
+    border-right-color: var(--border-strong);
+  }
+
+  .side-title {
+    height: 36px;
+    padding: 0 10px 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+  }
+  .file-count-badge {
+    font-size: 10.5px;
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: var(--panel-2);
+    color: var(--muted);
+    letter-spacing: 0;
+  }
+  .side-actions {
+    padding: 8px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+    border-bottom: 1px solid var(--border);
+  }
+  .side-actions button {
+    height: 29px;
+    font-size: 11.5px;
+    padding: 0 7px;
+    background: var(--panel-2);
+    color: var(--muted);
+    border-color: var(--border);
+    justify-content: flex-start;
+  }
+  .side-actions button:hover { color: var(--text); background: var(--panel-3); }
+
+  .file-list { flex: 1; overflow-y: auto; padding: 6px; }
+  .file-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-bottom: 2px;
+    transition: background 0.12s, color 0.12s;
+  }
+  .file-item:hover { background: rgba(255,255,255,0.05); color: var(--text); }
+  .file-item.active { background: var(--accent-soft); color: #fff; font-weight: 500; }
+  .file-item.active::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 6px;
+    bottom: 6px;
+    width: 2.5px;
+    border-radius: 99px;
+    background: var(--accent-hover);
+  }
+  .file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fi-tex { color: #7aa2f7; }
+  .fi-pdf { color: #f7768e; }
+  .fi-bib { color: #e0af68; }
+  .fi-img { color: #9ece6a; }
+  .fi-sty { color: #bb9af7; }
+  .fi-misc { color: #7b86a1; }
+
+  .file-del {
+    opacity: 0;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    border-radius: 5px;
+    flex-shrink: 0;
+  }
+  .file-del:hover { background: rgba(248, 113, 113, 0.18); color: var(--danger); }
+  .file-item:hover .file-del, .file-item.active .file-del { opacity: 0.9; }
+
+  /* Editor Pane + High-Legibility LaTeX Syntax Palette */
+  .editor-pane {
+    position: relative;
+    flex: 1;
+    min-width: 180px;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    overflow: hidden;
+  }
+  .CodeMirror {
+    height: 100% !important;
+    background: #0c0e14;
+    color: #e6edf7;
+    font-family: "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
+    font-size: 14px;
+    line-height: 1.65;
+    padding-top: 6px;
+  }
+  .CodeMirror-gutters {
+    background: #0c0e14;
+    border-right: 1px solid rgba(255, 255, 255, 0.06);
+    padding-right: 4px;
+  }
+  .CodeMirror-linenumber { color: #525d78; font-size: 12px; }
+  .CodeMirror-cursor { border-left: 2px solid #7aa2f7; }
+  .CodeMirror-selected { background: rgba(122, 162, 247, 0.28) !important; }
+  .CodeMirror-focused .CodeMirror-selected { background: rgba(122, 162, 247, 0.34) !important; }
+
+  /* Override ALL CodeMirror default light-theme tokens */
+  .cm-s-default .cm-keyword,
+  .cm-s-default .cm-tag { color: #7aa2f7; font-weight: 500; }
+  .cm-s-default .cm-atom { color: #bb9af7; }
+  .cm-s-default .cm-bracket { color: #e0af68; }
+  .cm-s-default .cm-variable { color: #e6edf7; }
+  .cm-s-default .cm-variable-2 { color: #7dcfff; }
+  .cm-s-default .cm-variable-3,
+  .cm-s-default .cm-type { color: #2ac3de; }
+  .cm-s-default .cm-number { color: #ff9e64; }
+  .cm-s-default .cm-string,
+  .cm-s-default .cm-string-2 { color: #9ece6a; }
+  .cm-s-default .cm-comment { color: #67738f; font-style: italic; }
+  .cm-s-default .cm-def,
+  .cm-s-default .cm-builtin { color: #c099ff; }
+  .cm-s-default .cm-operator,
+  .cm-s-default .cm-meta { color: #89ddff; }
+  .cm-s-default .cm-qualifier,
+  .cm-s-default .cm-property,
+  .cm-s-default .cm-attribute { color: #73daca; }
+  .cm-s-default .cm-error { color: #f7768e; text-decoration: underline wavy #f7768e; }
+
+  .image-preview {
+    flex: 1;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    overflow: auto;
+    background: radial-gradient(rgba(255,255,255,0.06) 1px, transparent 1px), #0b0d13;
+    background-size: 20px 20px;
+  }
+  .image-preview img {
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: 10px;
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+  }
+
+  /* Resizer */
+  .resizer {
+    width: 6px;
+    background: var(--bg);
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    cursor: col-resize;
+    flex-shrink: 0;
+    touch-action: none;
+    position: relative;
+  }
+  .resizer::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 2px;
+    height: 28px;
+    border-radius: 99px;
+    background: rgba(255,255,255,0.16);
+  }
+  .resizer:hover, .resizer.dragging { background: rgba(99, 102, 241, 0.25); }
+  .resizer:hover::after, .resizer.dragging::after { background: var(--accent-hover); }
+
+  /* PDF Pane */
+  .pdf-pane {
+    width: 45%;
+    min-width: 220px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background-color: #0d1017;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.065) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+  .pdf-container {
+    flex: 1;
+    overflow: auto;
+    padding: 20px 18px 80px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+  .pdf-container canvas {
+    background: #fff;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    border-radius: 4px;
+  }
+  .empty-state {
+    margin-top: 80px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: center;
+    padding: 0 24px;
+  }
+  .empty-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    display: grid;
+    place-items: center;
+    color: var(--faint);
+  }
+
+  .pdf-floating-bar {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 8px;
+    border-radius: 999px;
+    background: rgba(16, 19, 28, 0.82);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+    z-index: 15;
+    font-size: 12px;
+  }
+  .pdf-floating-bar button {
+    height: 26px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: transparent;
+    border: none;
+    color: var(--text);
+    font-size: 12px;
+  }
+  .pdf-floating-bar button:hover { background: rgba(255, 255, 255, 0.12); }
+  #zoomLabel { min-width: 42px; text-align: center; font-variant-numeric: tabular-nums; font-size: 11.5px; font-weight: 500; }
+  .pill-sep { width: 1px; height: 14px; background: rgba(255, 255, 255, 0.15); margin: 0 3px; }
+  #pageCount { padding: 0 6px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+
+  /* Compact Floating AI Error-Fixer Drawer (doesn't squash editor/PDF) */
+  aside.ai-side {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    bottom: 10px;
+    width: 318px;
+    max-width: calc(100% - 20px);
+    background: rgba(16, 19, 28, 0.96);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.72);
+    display: flex;
+    flex-direction: column;
+    z-index: 45;
+    overflow: hidden;
+  }
+  aside.hidden,
+  aside.ai-side.hidden { display: none !important; }
+
+  .ai-head {
+    height: 42px;
+    padding: 0 8px 0 12px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(90deg, rgba(139, 92, 246, 0.12), transparent 75%);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 600;
+    font-size: 13px;
+  }
+  .ai-head-icon { color: #a78bfa; display: inline-flex; }
+  .ai-chips {
+    padding: 8px 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    border-bottom: 1px solid var(--border);
+  }
+  .ai-chips button {
+    height: 26px;
+    font-size: 11.5px;
+    padding: 0 9px;
+    border-radius: 999px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .ai-chips button.chip-primary {
+    background: rgba(248, 113, 113, 0.14);
+    border-color: rgba(248, 113, 113, 0.4);
+    color: #fecaca;
+  }
+  .ai-chips button:hover { color: #fff; border-color: rgba(167, 139, 250, 0.55); background: rgba(139, 92, 246, 0.18); }
+
+  .ai-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    font-size: 12.5px;
+    line-height: 1.55;
+  }
+  .msg { padding: 9px 11px; border-radius: 10px; max-width: 100%; word-wrap: break-word; }
+  .msg.user {
+    background: linear-gradient(135deg, rgba(99, 102, 241, 0.26), rgba(139, 92, 246, 0.2));
+    border: 1px solid rgba(129, 140, 248, 0.34);
+    align-self: flex-end;
+    max-width: 90%;
+    color: #fff;
+  }
+  .msg.model { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); }
+  .msg.error { background: rgba(248, 113, 113, 0.12); border: 1px solid rgba(248, 113, 113, 0.38); color: #fecaca; }
+
+  .code-card { margin: 8px 0 3px; background: #090b10; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .code-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 8px;
+    background: #131722;
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--muted);
+    gap: 4px;
+  }
+  .code-card-actions { display: flex; gap: 4px; }
+  .code-card-actions button { height: 22px; padding: 0 7px; font-size: 11px; border-radius: 5px; }
+  .code-card pre {
+    padding: 8px 10px;
+    overflow-x: auto;
+    font-family: "JetBrains Mono", Menlo, Consolas, monospace;
+    font-size: 11.8px;
+    color: #e6edf7;
+    white-space: pre;
+  }
+
+  .ai-input-wrap {
+    padding: 9px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    background: rgba(255, 255, 255, 0.02);
+  }
+  .ai-opts { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--muted); }
+  .ai-opts label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .ai-opts input[type="checkbox"] { accent-color: var(--ai); width: 13px; height: 13px; }
+  .ai-row { display: flex; gap: 6px; align-items: flex-end; }
+  .ai-row textarea {
+    flex: 1;
+    resize: none;
+    height: 48px;
+    font-size: 12.5px;
+    padding: 7px 9px;
+    background: var(--bg);
+    border-color: var(--border-strong);
+  }
+  #sendAiBtn { height: 34px; padding: 0 11px; }
+
+  /* Log Drawer */
+  .log-drawer {
+    height: 175px;
+    background: #090b10;
+    border-top: 1px solid var(--border);
+    display: none;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+  .log-drawer.open { display: flex; }
+  .log-head {
+    height: 36px;
+    padding: 0 12px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .log-body {
+    flex: 1;
+    overflow: auto;
+    padding: 10px 14px;
+    font-family: "JetBrains Mono", Menlo, Consolas, monospace;
+    font-size: 11.8px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    color: #dbe4f5;
+  }
+
+  /* Modals */
+  .modal-bg {
+    position: fixed;
+    inset: 0;
+    background: rgba(4, 5, 9, 0.72);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 60;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    background: #141824;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    padding: 20px;
+    width: 360px;
+    max-width: 92vw;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .modal h3 { font-size: 15px; font-weight: 600; color: #fff; }
+  .modal small { color: var(--muted); font-size: 12px; line-height: 1.45; }
+  .modal code { background: var(--panel-3); padding: 1px 5px; border-radius: 4px; font-size: 11.5px; color: #c7d2fe; }
+  .modal input, .modal select { height: 36px; background: var(--bg); }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+  /* Seamless Theme Overrides for snippets.js & autocomplete.js */
+  body #toggleSnippetsBtn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    height: 30px;
+    padding: 0 10px;
+    border-radius: var(--radius);
+    font-size: 12.5px;
+  }
+  body #toggleSnippetsBtn:hover { background: var(--panel-2); color: var(--text); border-color: var(--border-strong); }
+  body #toggleSnippetsBtn.snip-active { background: var(--accent-soft); border-color: rgba(129, 140, 248, 0.48); color: #e0e7ff; }
+  body .snippet-bar { background: var(--panel); border-bottom: 1px solid var(--border); }
+  body .snippet-tabs { border-bottom: 1px solid var(--border); padding: 5px 10px; gap: 4px; }
+  body .snippet-tab { color: var(--muted); font-size: 11.5px; height: 24px; padding: 0 9px; border-radius: 6px; }
+  body .snippet-tab:hover { color: var(--text); background: var(--panel-2); }
+  body .snippet-tab.active { background: var(--accent-soft); color: #eef2ff; border-color: rgba(129, 140, 248, 0.4); }
+  body .snippet-items { padding: 6px 10px; gap: 6px; background: rgba(12, 14, 20, 0.65); }
+  body .snippet-chip {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: #dbe4f5;
+    font-size: 11.5px;
+    height: 26px;
+    padding: 0 9px;
+    border-radius: 6px;
+  }
+  body .snippet-chip:hover { border-color: rgba(129, 140, 248, 0.6); background: var(--panel-3); color: #fff; }
+
+  body .ac-popup {
+    background: rgba(18, 22, 33, 0.96);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.68);
+    padding: 5px;
+    width: 300px;
+  }
+  body .ac-item { padding: 6px 9px; border-radius: 6px; font-size: 12.5px; color: #e6edf7; }
+  body .ac-item.active, body .ac-item:hover { background: var(--accent); color: #fff; }
+  body .ac-hint { font-size: 10.5px; padding: 1px 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); color: var(--muted); }
+  body .ac-item.active .ac-hint, body .ac-item:hover .ac-hint { background: rgba(255, 255, 255, 0.2); color: #eef2ff; }
+</style>
+</head>
+<body>
+
+<header>
+  <button id="toggleSideBtn" class="icon-btn" title="Pin / Hide file sidebar">
+    <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+  </button>
+
+  <div class="brand-wrap">
+    <span class="brand-mark">TeX</span>
+    <span class="brand">LaTeX Studio</span>
+  </div>
+
+  <div class="seg-group">
+    <select id="projectSelect" title="Select project"></select>
+    <span class="seg-sep"></span>
+    <button id="newProjectBtn" class="seg-btn" title="New Project">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      <span>New</span>
+    </button>
+  </div>
+
+  <div class="seg-group">
+    <select id="mainFileSelect" title="Main file to compile"></select>
+    <button id="compileBtn" class="primary" title="Compile (Ctrl+S)">
+      <svg class="ic ic-sm" viewBox="0 0 24 24" style="fill:currentColor;stroke:none;"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+      <span>Compile</span>
+    </button>
+  </div>
+
+  <div id="statusPill" class="status-pill">
+    <span class="status-dot"></span>
+    <span id="statusText">Ready</span>
+  </div>
+
+  <div class="spacer"></div>
+
+  <div class="toolbar-right">
+    <button id="logsBtn" class="ghost-btn" title="Compiler logs">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+      <span>Logs</span>
+    </button>
+    <button id="downloadPdfBtn" class="ghost-btn" title="Download PDF">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      <span>PDF</span>
+    </button>
+    <button id="toggleAiBtn" class="ai-btn" title="AI Error Fixer">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
+      <span>Fix AI</span>
+    </button>
+  </div>
+</header>
+
+<div class="workspace">
+  <div id="sidebarHotzone" class="sidebar-hotzone" title="Hover to reveal files"></div>
+
+  <aside id="sidebar" class="files-side">
+    <div class="side-title">
+      <span>Explorer</span>
+      <span id="fileCountBadge" class="file-count-badge">0</span>
+      <div class="spacer"></div>
+      <button id="pinSideBtn" class="icon-btn" style="width:24px;height:24px;" title="Pin / Collapse sidebar">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+    </div>
+    <div class="side-actions">
+      <button id="newFileBtn" title="Create file">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+        <span>New File</span>
+      </button>
+      <button id="uploadBtn" title="Upload files">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span>Upload</span>
+      </button>
+      <button id="importZipBtn" title="Import Overleaf or Prism .zip">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
+        <span>Import .zip</span>
+      </button>
+      <button id="exportZipBtn" title="Export project as .zip">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>Export .zip</span>
+      </button>
+      <input type="file" id="uploadInput" multiple hidden />
+      <input type="file" id="zipInput" accept=".zip" hidden />
+    </div>
+    <div id="fileList" class="file-list"></div>
+  </aside>
+
+  <div class="editor-pane" id="editorPane">
+    <textarea id="codeEditor"></textarea>
+    <div id="imagePreview" class="image-preview"><img id="previewImg" /></div>
+  </div>
+
+  <div class="resizer" id="resizer"></div>
+
+  <div class="pdf-pane" id="pdfPane">
+    <div id="pdfContainer" class="pdf-container">
+      <div class="empty-state">
+        <div class="empty-icon">
+          <svg class="ic" style="width:20px;height:20px" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        </div>
+        <div>Press <b>Compile</b> (or <b>Ctrl+S</b>) to preview your PDF</div>
+      </div>
+    </div>
+
+    <div class="pdf-floating-bar">
+      <button id="zoomOutBtn" title="Zoom out">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <span id="zoomLabel">125%</span>
+      <button id="zoomInBtn" title="Zoom in">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <button id="fitWidthBtn" title="Fit width">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        <span>Fit</span>
+      </button>
+      <span class="pill-sep"></span>
+      <span id="pageCount">No PDF</span>
+    </div>
+  </div>
+
+  <aside id="aiSidebar" class="ai-side hidden">
+    <div class="ai-head">
+      <span class="ai-head-icon">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
+      </span>
+      <span>AI Error Fixer</span>
+      <div class="spacer"></div>
+      <button id="clearAiBtn" class="icon-btn" title="Clear chat">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+      </button>
+      <button id="aiSettingsBtn" class="icon-btn" title="API Key & Model">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+      <button id="closeAiBtn" class="icon-btn" title="Close (Esc)">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="ai-chips">
+      <button class="chip chip-primary" data-prompt="Fix the compile error in my current file based on the Tectonic log and return the corrected LaTeX code." data-log="1">Fix Compile Error</button>
+      <button class="chip" data-prompt="Explain what caused the latest Tectonic compile error in 2-3 short bullet points." data-log="1">Explain Error</button>
+      <button class="chip" data-prompt="Check my current file for mismatched braces, unclosed environments, or missing packages and return the fixed version." data-log="1">Check Syntax</button>
+    </div>
+    <div id="aiMessages" class="ai-messages">
+      <div class="msg model">Tap <b>Fix Compile Error</b> anytime a build fails. Tip: use <code>gemini-3.5-flash-lite</code> in settings (gear icon) for fast fixes without high-demand delays.</div>
+    </div>
+    <div class="ai-input-wrap">
+      <div class="ai-opts">
+        <label><input type="checkbox" id="includeFileChk" checked /> Include file &amp; log</label>
+        <span id="aiKeyBadge">Checking...</span>
+      </div>
+      <div class="ai-row">
+        <textarea id="aiPrompt" placeholder="Describe the error or ask for a fix..."></textarea>
+        <button id="sendAiBtn" class="ai-btn" title="Send">
+          <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        </button>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<div id="logDrawer" class="log-drawer">
+  <div class="log-head">
+    <svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+    <span>Compiler Output (Tectonic)</span>
+    <div class="spacer"></div>
+    <button id="fixErrorBtn" class="ai-btn" style="height:24px;padding:0 9px;font-size:11.5px;">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
+      <span>Ask AI to Fix</span>
+    </button>
+    <button id="closeLogsBtn" class="icon-btn" style="height:24px;width:24px;" title="Close logs">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <pre id="logBody" class="log-body">No logs yet.</pre>
+</div>
+
+<!-- New Project Modal -->
+<div id="newProjModal" class="modal-bg">
+  <div class="modal">
+    <h3>New Project</h3>
+    <input id="projNameInput" placeholder="Project name (e.g. Thesis_Slides)" />
+    <select id="projTemplateSelect">
+      <option value="beamer">Beamer Presentation</option>
+      <option value="article">Article / Paper</option>
+      <option value="blank">Blank Document</option>
+    </select>
+    <div class="modal-actions">
+      <button id="cancelProjBtn" class="ghost-btn">Cancel</button>
+      <button id="createProjBtn" class="primary">Create Project</button>
+    </div>
+  </div>
+</div>
+
+<!-- AI Settings Modal -->
+<div id="aiSettingsModal" class="modal-bg">
+  <div class="modal">
+    <h3>Gemini AI Settings</h3>
+    <small>Recommended for error fixing: <code>gemini-3.5-flash-lite</code> (fast and avoids high-demand queues). Your key stays locally in <code>config.json</code>.</small>
+    <input id="apiKeyInput" type="password" placeholder="Paste Gemini API key (leave blank to keep current)" />
+    <input id="modelInput" placeholder="Model (e.g. gemini-3.5-flash-lite)" />
+    <div class="modal-actions">
+      <button id="cancelAiSetBtn" class="ghost-btn">Cancel</button>
+      <button id="saveAiSetBtn" class="primary">Save Settings</button>
+    </div>
+  </div>
+</div>
+
+<script src="/vendor/codemirror.min.js"></script>
+<script src="/vendor/stex.min.js"></script>
+<script src="/vendor/pdf.min.js"></script>
+<script>
+  pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.js';
+
+  let currentProject = null;
+  let currentFile = null;
+  let currentPdfUrl = null;
+  let currentPdfDoc = null;
+  let currentScale = 1.25;
+  let isDirty = false;
+  let lastCompilerLog = '';
+  let aiHistory = [];
+  let aiCodeSnippets = [];
+
+  const cm = CodeMirror.fromTextArea(document.getElementById('codeEditor'), {
+    mode: 'stex',
+    lineNumbers: true,
+    lineWrapping: true,
+    indentUnit: 2,
+    tabSize: 2,
+    extraKeys: {
+      'Ctrl-S': () => saveAndCompile(),
+      'Cmd-S': () => saveAndCompile()
+    }
+  });
+  cm.on('change', () => { isDirty = true; });
+
+  const $ = (id) => document.getElementById(id);
+  const setStatus = (text, cls = '') => {
+    $('statusText').textContent = text;
+    $('statusPill').className = 'status-pill' + (cls ? ' ' + cls : '');
+  };
+  const encodePath = (p) => p.split('/').map(encodeURIComponent).join('/');
+  const isImage = (name) => /\.(png|jpe?g|gif|webp|svg)$/i.test(name);
+  const isBinary = (name) => /\.(pdf|png|jpe?g|gif|webp|zip|ttf|otf)$/i.test(name);
+
+  function fileIconSvg(name) {
+    if (/\.tex$/i.test(name)) {
+      return '<svg class="ic ic-sm fi-tex" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h8M8 17h5"/></svg>';
+    }
+    if (/\.pdf$/i.test(name)) {
+      return '<svg class="ic ic-sm fi-pdf" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><rect x="8" y="12" width="8" height="5" rx="1"/></svg>';
+    }
+    if (/\.bib$/i.test(name)) {
+      return '<svg class="ic ic-sm fi-bib" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>';
+    }
+    if (isImage(name)) {
+      return '<svg class="ic ic-sm fi-img" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>';
+    }
+    if (/\.(sty|cls)$/i.test(name)) {
+      return '<svg class="ic ic-sm fi-sty" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>';
+    }
+    return '<svg class="ic ic-sm fi-misc" viewBox="0 0 24 24"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>';
+  }
+
+  /* Collapsible Sidebar with Left-Edge Hover Reveal */
+  const sidebarEl = $('sidebar');
+  const hotzoneEl = $('sidebarHotzone');
+  let peekHideTimer = null;
+
+  function setSidebarCollapsed(collapsed) {
+    sidebarEl.classList.toggle('collapsed', collapsed);
+    sidebarEl.classList.remove('peek');
+    hotzoneEl.classList.toggle('active', collapsed);
+    $('pinSideBtn').title = collapsed ? 'Pin sidebar open' : 'Collapse sidebar';
+    $('pinSideBtn').innerHTML = collapsed
+      ? '<svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>'
+      : '<svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>';
+    localStorage.setItem('latex_side_collapsed', collapsed ? '1' : '0');
+    cm.refresh();
+  }
+
+  function showPeek() {
+    if (!sidebarEl.classList.contains('collapsed')) return;
+    clearTimeout(peekHideTimer);
+    sidebarEl.classList.add('peek');
+  }
+  function scheduleHidePeek() {
+    if (!sidebarEl.classList.contains('collapsed')) return;
+    clearTimeout(peekHideTimer);
+    peekHideTimer = setTimeout(() => sidebarEl.classList.remove('peek'), 260);
+  }
+
+  hotzoneEl.addEventListener('mouseenter', showPeek);
+  hotzoneEl.addEventListener('pointerdown', showPeek);
+  sidebarEl.addEventListener('mouseenter', () => clearTimeout(peekHideTimer));
+  sidebarEl.addEventListener('mouseleave', scheduleHidePeek);
+
+  $('toggleSideBtn').onclick = () => setSidebarCollapsed(!sidebarEl.classList.contains('collapsed'));
+  $('pinSideBtn').onclick = () => setSidebarCollapsed(!sidebarEl.classList.contains('collapsed'));
+  setSidebarCollapsed(localStorage.getItem('latex_side_collapsed') === '1');
+
+  async function loadConfig() {
+    const res = await fetch('/api/config');
+    const cfg = await res.json();
+    $('modelInput').value = cfg.model || 'gemini-3.5-flash-lite';
+    $('aiKeyBadge').textContent = cfg.hasKey ? cfg.model : 'No API key';
+    $('aiKeyBadge').style.color = cfg.hasKey ? 'var(--success)' : 'var(--warn)';
+  }
+
+  async function loadProjects(selectName = null) {
+    const res = await fetch('/api/projects');
+    const projects = await res.json();
+    const sel = $('projectSelect');
+    sel.innerHTML = projects.map(p => `<option value="${p}">${p}</option>`).join('');
+    if (projects.length) {
+      currentProject = selectName && projects.includes(selectName) ? selectName : projects[0];
+      sel.value = currentProject;
+      await loadFiles();
+    }
+  }
+
+  async function loadFiles() {
+    const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/files`);
+    const files = await res.json();
+    const list = $('fileList');
+    list.innerHTML = '';
+    $('fileCountBadge').textContent = files.length;
+
+    const texFiles = files.filter(f => f.endsWith('.tex'));
+    const mainSel = $('mainFileSelect');
+    const prevMain = mainSel.value;
+    mainSel.innerHTML = texFiles.map(f => `<option value="${f}">${f}</option>`).join('');
+    if (texFiles.includes(prevMain)) mainSel.value = prevMain;
+    else if (texFiles.includes('main.tex')) mainSel.value = 'main.tex';
+
+    files.forEach(name => {
+      const item = document.createElement('div');
+      item.className = 'file-item' + (name === currentFile ? ' active' : '');
+      item.dataset.name = name;
+      item.innerHTML = fileIconSvg(name);
+
+      const span = document.createElement('span');
+      span.className = 'file-name';
+      span.title = name;
+      span.textContent = name;
+
+      const del = document.createElement('button');
+      del.className = 'file-del';
+      del.title = 'Delete ' + name;
+      del.innerHTML = '<svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+
+      item.appendChild(span);
+      item.appendChild(del);
+
+      item.onclick = (e) => {
+        if (e.target.closest('.file-del')) return;
+        openFile(name);
+        if (sidebarEl.classList.contains('collapsed')) sidebarEl.classList.remove('peek');
+      };
+      del.onclick = async (e) => {
+        e.stopPropagation();
+        if (!(await (window.lsConfirm ? window.lsConfirm(`Delete file "${name}"?`) : confirm(`Delete ${name}?`)))) return;
+        await fetch(`/api/projects/${encodeURIComponent(currentProject)}/file?name=${encodeURIComponent(name)}`, { method: 'DELETE' });
+        if (currentFile === name) currentFile = null;
+        await loadFiles();
+      };
+      list.appendChild(item);
+    });
+
+    if (!currentFile || !files.includes(currentFile)) {
+      const first = texFiles[0] || files[0];
+      if (first) await openFile(first);
+    }
+  }
+
+  async function saveCurrentFile() {
+    if (!currentProject || !currentFile || isBinary(currentFile)) return;
+    await fetch(`/api/projects/${encodeURIComponent(currentProject)}/file`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: currentFile, content: cm.getValue() })
+    });
+    isDirty = false;
+  }
+
+  async function openFile(name) {
+    if (isDirty && currentFile && !isBinary(currentFile)) await saveCurrentFile();
+    currentFile = name;
+    document.querySelectorAll('.file-item').forEach(el => {
+      el.classList.toggle('active', el.dataset.name === name);
+    });
+
+    if (isImage(name)) {
+      cm.getWrapperElement().style.display = 'none';
+      $('imagePreview').style.display = 'flex';
+      $('previewImg').src = `/files/${encodeURIComponent(currentProject)}/${encodePath(name)}?t=${Date.now()}`;
+      return;
+    }
+
+    $('imagePreview').style.display = 'none';
+    cm.getWrapperElement().style.display = 'block';
+
+    if (name.endsWith('.pdf')) {
+      currentPdfUrl = `/files/${encodeURIComponent(currentProject)}/${encodePath(name)}?t=${Date.now()}`;
+      renderPdf(currentPdfUrl);
+      return;
+    }
+
+    const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/file?name=${encodeURIComponent(name)}`);
+    const data = await res.json();
+    cm.setValue(data.content || '');
+    isDirty = false;
+    cm.refresh();
+  }
+
+  async function saveAndCompile() {
+    if (!currentProject) return;
+    const btn = $('compileBtn');
+    btn.disabled = true;
+    setStatus('Compiling...', 'busy');
+    try {
+      await saveCurrentFile();
+      const mainFile = $('mainFileSelect').value || 'main.tex';
+      const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/compile`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mainFile })
+      });
+      const data = await res.json();
+      lastCompilerLog = data.log || '';
+      $('logBody').textContent = lastCompilerLog;
+      if (data.ok && data.pdfUrl) {
+        currentPdfUrl = data.pdfUrl;
+        setStatus('Compiled', 'ok');
+        await renderPdf(data.pdfUrl);
+        await loadFiles();
+      } else {
+        setStatus('Compile Error', 'err');
+        $('logDrawer').classList.add('open');
+      }
+    } catch (err) {
+      setStatus('Error', 'err');
+      lastCompilerLog = err.message;
+      $('logBody').textContent = err.message;
+      $('logDrawer').classList.add('open');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function renderPdf(url) {
+    const container = $('pdfContainer');
+    try {
+      currentPdfDoc = await pdfjsLib.getDocument(url).promise;
+      await drawPdfPages();
+    } catch (err) {
+      container.innerHTML = `<div class="empty-state">Failed to display PDF: ${err.message}</div>`;
+    }
+  }
+
+  async function drawPdfPages() {
+    if (!currentPdfDoc) return;
+    const container = $('pdfContainer');
+    container.innerHTML = '';
+    $('pageCount').textContent = `${currentPdfDoc.numPages} pg${currentPdfDoc.numPages > 1 ? 's' : ''}`;
+    $('zoomLabel').textContent = `${Math.round(currentScale * 100)}%`;
+
+    const dpr = window.devicePixelRatio || 1;
+    for (let i = 1; i <= currentPdfDoc.numPages; i++) {
+      const page = await currentPdfDoc.getPage(i);
+      const viewport = page.getViewport({ scale: currentScale });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.floor(viewport.width * dpr);
+      canvas.height = Math.floor(viewport.height * dpr);
+      canvas.style.width = Math.floor(viewport.width) + 'px';
+      canvas.style.height = Math.floor(viewport.height) + 'px';
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      container.appendChild(canvas);
+      await page.render({ canvasContext: ctx, viewport }).promise;
+    }
+  }
+
+  const escHtml = (s) => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+  function formatAiReply(text) {
+    const parts = text.split(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g);
+    let html = '';
+    for (let i = 0; i < parts.length; i += 3) {
+      const prose = parts[i] || '';
+      if (prose.trim()) {
+        html += '<div>' + escHtml(prose)
+          .replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')
+          .replace(/`([^`]+)`/g, '<code>$1</code>')
+          .replace(/\n/g, '<br>') + '</div>';
+      }
+      if (i + 2 < parts.length) {
+        const lang = parts[i + 1] || 'latex';
+        const code = parts[i + 2].replace(/\n$/, '');
+        const idx = aiCodeSnippets.push(code) - 1;
+        html += `
+          <div class="code-card">
+            <div class="code-card-head">
+              <span>${escHtml(lang)}</span>
+              <div class="code-card-actions">
+                <button onclick="copySnippet(${idx})">Copy</button>
+                <button onclick="insertSnippet(${idx})">Insert</button>
+                <button class="primary" onclick="replaceWithSnippet(${idx})">Replace</button>
+              </div>
+            </div>
+            <pre>${escHtml(code)}</pre>
+          </div>`;
+      }
+    }
+    return html;
+  }
+
+  window.copySnippet = (idx) => {
+    navigator.clipboard?.writeText(aiCodeSnippets[idx]);
+    setStatus('Copied snippet', 'ok');
+  };
+  window.insertSnippet = (idx) => {
+    if (!currentFile || isBinary(currentFile)) return (window.lsAlert ? window.lsAlert('Open a .tex file first.') : alert('Open a .tex file first.'));
+    cm.replaceSelection(aiCodeSnippets[idx]);
+    cm.focus();
+    setStatus('Inserted at cursor', 'ok');
+  };
+  window.replaceWithSnippet = async (idx) => {
+    if (!currentFile || isBinary(currentFile)) return (window.lsAlert ? window.lsAlert('Open a .tex file first.') : alert('Open a .tex file first.'));
+    if (!(await (window.lsConfirm ? window.lsConfirm(`Replace all of "${currentFile}" with this snippet?`, { title: 'Replace File Content?', okText: 'Replace' }) : confirm(`Replace all of ${currentFile} with this snippet?`)))) return;
+    cm.setValue(aiCodeSnippets[idx]);
+    await saveAndCompile();
+  };
+
+  async function sendAiMessage(customPrompt = null, includeLog = true) {
+    const prompt = (customPrompt ?? $('aiPrompt').value).trim();
+    if (!prompt) return;
+    if (!customPrompt) $('aiPrompt').value = '';
+
+    const box = $('aiMessages');
+    const userDiv = document.createElement('div');
+    userDiv.className = 'msg user';
+    userDiv.textContent = prompt;
+    box.appendChild(userDiv);
+
+    const loadingDiv = document.createElement('div');
+    loadingDiv.className = 'msg model';
+    loadingDiv.textContent = 'Analyzing...';
+    box.appendChild(loadingDiv);
+    box.scrollTop = box.scrollHeight;
+
+    $('sendAiBtn').disabled = true;
+    try {
+      const shareCtx = $('includeFileChk').checked;
+      const res = await fetch('/api/ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt,
+          currentFile,
+          fileContent: !isBinary(currentFile || '') ? cm.getValue() : '',
+          compilerLog: (includeLog || shareCtx) ? lastCompilerLog : '',
+          includeFile: shareCtx,
+          history: aiHistory
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        loadingDiv.className = 'msg error';
+        loadingDiv.textContent = data.error || 'AI request failed.';
+      } else {
+        loadingDiv.innerHTML = formatAiReply(data.reply);
+        aiHistory.push({ role: 'user', text: prompt }, { role: 'model', text: data.reply });
+      }
+    } catch (err) {
+      loadingDiv.className = 'msg error';
+      loadingDiv.textContent = err.message;
+    } finally {
+      $('sendAiBtn').disabled = false;
+      box.scrollTop = box.scrollHeight;
+    }
+  }
+
+  // Controls
+  $('toggleAiBtn').onclick = () => $('aiSidebar').classList.toggle('hidden');
+  $('closeAiBtn').onclick = () => $('aiSidebar').classList.add('hidden');
+  $('clearAiBtn').onclick = () => {
+    aiHistory = [];
+    $('aiMessages').innerHTML = '<div class="msg model">Chat cleared. Tap <b>Fix Compile Error</b> whenever you hit a build issue.</div>';
+  };
+  $('compileBtn').onclick = saveAndCompile;
+  $('logsBtn').onclick = () => $('logDrawer').classList.toggle('open');
+  $('closeLogsBtn').onclick = () => $('logDrawer').classList.remove('open');
+
+  $('fixErrorBtn').onclick = () => {
+    $('aiSidebar').classList.remove('hidden');
+    sendAiMessage('Fix the compile error in my current file based on the Tectonic log and return the complete corrected .tex file.', true);
+  };
+
+  $('sendAiBtn').onclick = () => sendAiMessage(null, true);
+  $('aiPrompt').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendAiMessage(null, true); }
+  });
+
+  document.querySelectorAll('.chip').forEach(btn => {
+    btn.onclick = () => sendAiMessage(btn.dataset.prompt, btn.dataset.log === '1');
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('aiSidebar').classList.contains('hidden')) {
+      const fr = document.getElementById('frBar');
+      if (fr && fr.classList.contains('open')) return;
+      $('aiSidebar').classList.add('hidden');
+    }
+  });
+
+  // AI Settings Modal
+  $('aiSettingsBtn').onclick = () => { $('apiKeyInput').value = ''; $('aiSettingsModal').classList.add('open'); };
+  $('cancelAiSetBtn').onclick = () => $('aiSettingsModal').classList.remove('open');
+  $('saveAiSetBtn').onclick = async () => {
+    await fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ apiKey: $('apiKeyInput').value, model: $('modelInput').value })
+    });
+    $('aiSettingsModal').classList.remove('open');
+    await loadConfig();
+    setStatus('AI settings saved', 'ok');
+  };
+
+  // PDF Download
+  $('downloadPdfBtn').onclick = () => {
+    if (!currentPdfUrl) return (window.lsAlert ? window.lsAlert('Compile your document first.') : alert('Compile your document first.'));
+    const a = document.createElement('a');
+    a.href = currentPdfUrl;
+    a.download = ($('mainFileSelect').value || 'document').split('/').pop().replace(/\.tex$/i, '.pdf');
+    a.click();
+  };
+
+  // Projects
+  $('projectSelect').onchange = async (e) => {
+    await saveCurrentFile();
+    currentProject = e.target.value;
+    currentFile = null;
+    currentPdfUrl = null;
+    currentPdfDoc = null;
+    $('pdfContainer').innerHTML = '<div class="empty-state">Press <b>Compile</b> to preview your PDF.</div>';
+    $('pageCount').textContent = 'No PDF';
+    await loadFiles();
+  };
+
+  $('newProjectBtn').onclick = () => { $('projNameInput').value = ''; $('newProjModal').classList.add('open'); };
+  $('cancelProjBtn').onclick = () => $('newProjModal').classList.remove('open');
+  $('createProjBtn').onclick = async () => {
+    const name = $('projNameInput').value.trim();
+    if (!name) return;
+    const res = await fetch('/api/projects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, template: $('projTemplateSelect').value })
+    });
+    const data = await res.json();
+    if (data.error) return alert(data.error);
+    $('newProjModal').classList.remove('open');
+    currentFile = null;
+    await loadProjects(data.name);
+  };
+
+  // Files & Zip Import/Export
+  $('newFileBtn').onclick = async () => {
+    const name = await (window.lsPrompt ? window.lsPrompt('New file name (supports folders, e.g. sections/intro.tex or refs.bib):') : prompt('New file name (supports folders, e.g. sections/intro.tex or refs.bib):'));
+    if (!name) return;
+    await fetch(`/api/projects/${encodeURIComponent(currentProject)}/file`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, content: '' })
+    });
+    await loadFiles();
+    await openFile(name);
+  };
+
+  $('uploadBtn').onclick = () => $('uploadInput').click();
+  $('uploadInput').onchange = async (e) => {
+    if (!e.target.files.length) return;
+    const fd = new FormData();
+    for (const f of e.target.files) fd.append('files', f);
+    setStatus('Uploading...', 'busy');
+    await fetch(`/api/projects/${encodeURIComponent(currentProject)}/upload`, { method: 'POST', body: fd });
+    e.target.value = '';
+    setStatus('Uploaded', 'ok');
+    await loadFiles();
+  };
+
+  $('importZipBtn').onclick = () => $('zipInput').click();
+  $('zipInput').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append('zip', file);
+    setStatus('Extracting...', 'busy');
+    const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/import-zip`, { method: 'POST', body: fd });
+    const data = await res.json();
+    e.target.value = '';
+    if (data.error) return alert(data.error);
+    setStatus(`Imported ${data.count} files`, 'ok');
+    await loadFiles();
+  };
+
+  $('exportZipBtn').onclick = () => {
+    if (!currentProject) return;
+    setStatus('Packing .zip...', 'busy');
+    window.location.href = `/api/projects/${encodeURIComponent(currentProject)}/export-zip`;
+    setTimeout(() => setStatus('Ready', 'ok'), 2200);
+  };
+
+  // Zoom controls
+  $('zoomInBtn').onclick = () => { currentScale = Math.min(3, currentScale + 0.2); drawPdfPages(); };
+  $('zoomOutBtn').onclick = () => { currentScale = Math.max(0.5, currentScale - 0.2); drawPdfPages(); };
+  $('fitWidthBtn').onclick = async () => {
+    if (!currentPdfDoc) return;
+    const page = await currentPdfDoc.getPage(1);
+    const vp = page.getViewport({ scale: 1 });
+    const avail = $('pdfContainer').clientWidth - 40;
+    currentScale = Math.max(0.5, avail / vp.width);
+    drawPdfPages();
+  };
+
+  // Draggable divider
+  const resizer = $('resizer');
+  let dragging = false;
+  resizer.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    resizer.classList.add('dragging');
+    resizer.setPointerCapture(e.pointerId);
+  });
+  resizer.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const paneRight = $('pdfPane').getBoundingClientRect().right;
+    const pdfWidth = Math.max(200, Math.min(window.innerWidth - 260, paneRight - e.clientX));
+    $('pdfPane').style.width = pdfWidth + 'px';
+  });
+  resizer.addEventListener('pointerup', () => {
+    dragging = false;
+    resizer.classList.remove('dragging');
+    cm.refresh();
+  });
+
+  loadConfig();
+  loadProjects();
+</script>
+<script src="/snippets.js"></script>
+<script src="/autocomplete.js"></script>
+<script src="/autopairs.js"></script>
+<script src="/findreplace.js"></script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');</script>
+<script src="/theme-polish.js"></script>
+<script src="/studio-pro.js"></script>
+<script src="/pack1-sync.js"></script>
+<script src="/pack2-present-layout.js"></script>
+<script src="/vendor/foldcode.min.js"></script>
+<script src="/vendor/foldgutter.min.js"></script>
+<script src="/vendor/matchbrackets.min.js"></script>
+<script src="/vendor/katex/katex.min.js"></script>
+<script src="/pack3-ide.js"></script>
+<script src="/pack4-history.js"></script>
+<script src="/pack5-start-import.js"></script>
+<script src="/pack6-crisp-ui.js"></script>
+<script src="/pack7-speed-splash.js"></script>
+<script src="/pack8-math-research.js"></script>
+<script src="/pack9-smart-root.js"></script>
+<script src="/pack10-micro-polish.js"></script>
+<script src="/pack11-portrait.js"></script>
+<script src="/pack12-tikz-studio.js"></script>
+<script src="/pack13-workspace.js"></script>
+<script src="/pack14-share-docx.js"></script>
+<script src="/pack15-ergonomics.js"></script>
+<script src="/pack16-polish-motion.js"></script>
+<script src="/pack17-glass-ui.js"></script>
+<script src="/pack18-home-polish.js"></script>
+<script src="/pack19-transitions-root.js"></script>
+<script src="/pack20-dialogs.js"></script>
+<script src="/pack21-turbo-compile.js"></script>
+<script src="/pack22-bulk-import.js"></script>
+<script src="/pack24-smart-lint.js"></script>
+<script src="/pack26-book-studio.js"></script>
+</body>
+</html>

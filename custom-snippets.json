@@ -1,0 +1,26 @@
+[
+  {
+    "id": "snip_thm_proof",
+    "title": "Theorem + Proof",
+    "category": "Environments",
+    "body": "\\begin{theorem}\\label{thm:$0}\n  $SEL\n\\end{theorem}\n\\begin{proof}\n  \n\\end{proof}\n"
+  },
+  {
+    "id": "snip_align",
+    "title": "Align*",
+    "category": "Math",
+    "body": "\\begin{align*}\n  $SEL$0 &= \\\\\n  &= \n\\end{align*}\n"
+  },
+  {
+    "id": "snip_cases",
+    "title": "Cases",
+    "category": "Math",
+    "body": "\\begin{cases}\n  $0 & \\text{if } , \\\\\n  & \\text{otherwise.}\n\\end{cases}"
+  },
+  {
+    "id": "snip_def",
+    "title": "Definition",
+    "category": "Environments",
+    "body": "\\begin{definition}\\label{def:$0}\n  $SEL\n\\end{definition}\n"
+  }
+]
