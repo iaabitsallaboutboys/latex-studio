@@ -92,7 +92,8 @@ jobs:
 
       - name: Pre-Warm Offline Tectonic Core Cache (Beamer + Math + TikZ + Book)
         run: |
-          python3 android/scripts/prewarm_tectonic_cache.py             android/app/src/main/assets/tectonic_cache.zip
+          python3 android/scripts/prewarm_tectonic_cache.py             android/app/src/main/assets/tectonic_cache.zip \
+            android/app/src/main/jniLibs/arm64-v8a/libtectonic_bin.so
 
       - name: Setup Java 17
         uses: actions/setup-java@v5

@@ -888,7 +888,7 @@
     const baseLabel = isAuto ? 'Auto-compiling' : 'Compiling';
     const updateElapsed = () => {
       const secs = Math.max(0, Math.floor((Date.now() - compileStartMs) / 1000));
-      setStatus(secs > 0 ? `${baseLabel}… ${secs}s` : `${baseLabel}…`, 'busy');
+      const phase = window.__lsCompilePhase || `${baseLabel}…`; setStatus(secs > 0 ? `${phase} · ${secs}s` : phase, 'busy');
     };
     updateElapsed();
     clearInterval(compileTickTimer);

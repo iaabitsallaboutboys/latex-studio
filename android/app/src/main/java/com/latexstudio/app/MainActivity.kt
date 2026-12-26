@@ -4,8 +4,11 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ContentValues
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -42,12 +45,12 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var serverManager: ServerManager
     private lateinit var webView: WebView
-    private lateinit var splashOverlay: LinearLayout
+    private lateinit var splashOverlay: FrameLayout
     private lateinit var splashStatus: TextView
     private lateinit var splashErrorBox: ScrollView
     private lateinit var splashErrorText: TextView
     private lateinit var retryBtn: Button
-    private lateinit var spinner: ProgressBar
+    private lateinit var progressBar: ProgressBar
 
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var loadedOnce = false
@@ -80,11 +83,11 @@ class MainActivity : AppCompatActivity() {
         serverManager = ServerManager(applicationContext)
 
         val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#0D0F15"))
+            setBackgroundColor(Color.parseColor("#08090E"))
         }
 
         webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#0D0F15"))
+            setBackgroundColor(Color.parseColor("#08090E"))
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
@@ -104,7 +107,6 @@ class MainActivity : AppCompatActivity() {
                 val uri = request?.url ?: return false
                 val host = uri.host ?: ""
                 if (host == "127.0.0.1" || host == "localhost") return false
-                // Open external links (GitHub, DOI, etc.) in default browser
                 return try {
                     startActivity(Intent(Intent.ACTION_VIEW, uri))
                     true
@@ -113,10 +115,19 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                // Prevent duplicate web splash right after our native splash
+                view?.evaluateJavascript(
+                    "try{sessionStorage.setItem('latex_splash_seen_session_v1','1');}catch(e){}",
+                    null
+                )
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 injectBlobDownloadHook()
-                splashOverlay.animate().alpha(0f).setDuration(220).withEndAction {
+                splashOverlay.animate().alpha(0f).setDuration(300).withEndAction {
                     splashOverlay.visibility = View.GONE
                 }.start()
             }
@@ -201,76 +212,149 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun buildSplashOverlay(): LinearLayout {
-        val pad = dp(28)
-        return LinearLayout(this).apply {
+    private fun buildSplashOverlay(): FrameLayout {
+        val overlay = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#08090E"))
+        }
+
+        // Soft centered purple radial glow (matching pack7 .ls-splash-glow)
+        val glowView = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                gradientType = GradientDrawable.RADIAL_GRADIENT
+                gradientRadius = dp(170).toFloat()
+                colors = intArrayOf(
+                    Color.parseColor("#4D6366F1"),
+                    Color.parseColor("#248B5CF6"),
+                    Color.TRANSPARENT
+                )
+            }
+        }
+        overlay.addView(
+            glowView,
+            FrameLayout.LayoutParams(dp(340), dp(340), Gravity.CENTER)
+        )
+
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#0D0F15"))
-            setPadding(pad, pad, pad, pad)
-
-            val badge = TextView(context).apply {
-                text = "TeX"
-                setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(18), dp(10), dp(18), dp(10))
-                setBackgroundColor(Color.parseColor("#6366F1"))
-            }
-            addView(badge)
-
-            val title = TextView(context).apply {
-                text = "LaTeX Studio"
-                setTextColor(Color.parseColor("#F8FAFC"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(0, dp(14), 0, dp(6))
-            }
-            addView(title)
-
-            spinner = ProgressBar(context).apply {
-                setPadding(0, dp(8), 0, dp(10))
-            }
-            addView(spinner)
-
-            splashStatus = TextView(context).apply {
-                text = "Starting local engine..."
-                setTextColor(Color.parseColor("#94A3B8"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-                gravity = Gravity.CENTER
-            }
-            addView(splashStatus)
-
-            splashErrorText = TextView(context).apply {
-                setTextColor(Color.parseColor("#FCA5A5"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-                typeface = Typeface.MONOSPACE
-                setPadding(dp(12), dp(12), dp(12), dp(12))
-            }
-            splashErrorBox = ScrollView(context).apply {
-                visibility = View.GONE
-                setBackgroundColor(Color.parseColor("#181C28"))
-                addView(splashErrorText)
-            }
-            addView(splashErrorBox, LinearLayout.LayoutParams(-1, dp(220)).apply {
-                topMargin = dp(16)
-            })
-
-            retryBtn = Button(context).apply {
-                text = "Retry Launch"
-                visibility = View.GONE
-                setOnClickListener { bootStudio() }
-            }
-            addView(retryBtn, LinearLayout.LayoutParams(-2, -2).apply {
-                topMargin = dp(14)
-            })
+            setPadding(dp(28), dp(28), dp(28), dp(28))
         }
+
+        // Centered 74dp x 74dp rounded purple-violet gradient TeX badge
+        val badgeBg = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.parseColor("#6366F1"), Color.parseColor("#8B5CF6"))
+        ).apply {
+            cornerRadius = dp(20).toFloat()
+            setStroke(dp(1), Color.parseColor("#3DFFFFFF"))
+        }
+        val badge = TextView(this).apply {
+            text = "TeX"
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            letterSpacing = -0.04f
+            background = badgeBg
+            elevation = dp(14).toFloat()
+        }
+        content.addView(badge, LinearLayout.LayoutParams(dp(74), dp(74)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+        })
+
+        // Centered "LaTeX Studio" title
+        val title = TextView(this).apply {
+            text = "LaTeX Studio"
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#F1F5F9"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            letterSpacing = -0.02f
+        }
+        content.addView(title, LinearLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(16)
+        })
+
+        // Uppercase subtle subtitle
+        val subtitle = TextView(this).apply {
+            text = "LOCAL ENGINE"
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#8B95AD"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            letterSpacing = 0.14f
+        }
+        content.addView(subtitle, LinearLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(4)
+        })
+
+        // Sleek horizontal indigo bar (replaces default green spinner)
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            indeterminateTintList = ColorStateList.valueOf(Color.parseColor("#818CF8"))
+        }
+        content.addView(progressBar, LinearLayout.LayoutParams(dp(128), dp(14)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(14)
+        })
+
+        splashStatus = TextView(this).apply {
+            text = "Starting local engine..."
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#64748B"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        }
+        content.addView(splashStatus, LinearLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(6)
+        })
+
+        splashErrorText = TextView(this).apply {
+            setTextColor(Color.parseColor("#FCA5A5"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            typeface = Typeface.MONOSPACE
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        splashErrorBox = ScrollView(this).apply {
+            visibility = View.GONE
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#141824"))
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), Color.parseColor("#33EF4444"))
+            }
+            addView(splashErrorText)
+        }
+        content.addView(splashErrorBox, LinearLayout.LayoutParams(dp(420).coerceAtMost(resources.displayMetrics.widthPixels - dp(48)), dp(190)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(16)
+        })
+
+        retryBtn = Button(this).apply {
+            text = "Retry Launch"
+            visibility = View.GONE
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#6366F1"))
+                cornerRadius = dp(10).toFloat()
+            }
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            setOnClickListener { bootStudio() }
+        }
+        content.addView(retryBtn, LinearLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(14)
+        })
+
+        overlay.addView(content, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+        return overlay
     }
 
     private fun bootStudio() {
         splashOverlay.visibility = View.VISIBLE
         splashOverlay.alpha = 1f
-        spinner.visibility = View.VISIBLE
+        progressBar.visibility = View.VISIBLE
         splashErrorBox.visibility = View.GONE
         retryBtn.visibility = View.GONE
         splashStatus.text = "Starting local engine..."
@@ -286,7 +370,7 @@ class MainActivity : AppCompatActivity() {
                 }
             },
             onError = { err ->
-                spinner.visibility = View.GONE
+                progressBar.visibility = View.GONE
                 splashStatus.text = "Could not start engine"
                 splashErrorText.text = err
                 splashErrorBox.visibility = View.VISIBLE
