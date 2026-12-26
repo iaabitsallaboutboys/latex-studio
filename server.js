@@ -983,6 +983,8 @@ require('./pack24-smart-lint')(app, { PROJECTS_DIR, safeName, listFilesRecursive
 
 require('./pack26-book-studio').registerPack26Routes(app, { PROJECTS_DIR, safeName, resolveInProject, listFilesRecursive });
 
+require('./pack28-power-suite').registerPack28Routes(app, { REPO_DIR: __dirname });
+
 const httpServer = app.listen(PORT, '0.0.0.0', () => {
   console.log(`\nLaTeX Studio is running at http://localhost:${PORT}\n`);
 });

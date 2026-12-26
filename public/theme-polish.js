@@ -153,8 +153,22 @@
       animation: none;
       mix-blend-mode: normal;
     }
-    ::view-transition-new(root) { z-index: 9999; }
-    ::view-transition-old(root) { z-index: 1; }
+    ::view-transition-new(root) {
+      z-index: 9999;
+      will-change: clip-path;
+      transform: translateZ(0);
+    }
+    ::view-transition-old(root) {
+      z-index: 1;
+      transform: translateZ(0);
+    }
+    /* Freeze child transitions while the GPU circle wipe runs so Chrome never re-rasterizes mid-wipe */
+    html.ls-theme-vt,
+    html.ls-theme-vt *,
+    html.ls-theme-vt *::before,
+    html.ls-theme-vt *::after {
+      transition: none !important;
+    }
 
     html.theme-animating,
     html.theme-animating body,
@@ -363,15 +377,24 @@
     }
   }
 
-  function applyThemeDom(theme, spin = false) {
+  function triggerThemeIconSpin() {
+    for (const btn of [themeBtn, document.getElementById('homeThemeBtn')]) {
+      if (!btn) continue;
+      btn.classList.remove('theme-icon-spin');
+      requestAnimationFrame(() => btn.classList.add('theme-icon-spin'));
+    }
+  }
+
+  function applyThemeDom(theme, spin = false, deferRefresh = false) {
     const isLight = theme === 'light';
     if (isLight) document.documentElement.setAttribute('data-theme', 'light');
     else document.documentElement.removeAttribute('data-theme');
-    syncThemeIcons(isLight, spin);
+    syncThemeIcons(isLight, false);
+    if (spin) triggerThemeIconSpin();
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', isLight ? '#f8fafc' : '#0d0f15');
     localStorage.setItem('latex_theme', isLight ? 'light' : 'dark');
-    if (typeof cm !== 'undefined') cm.refresh();
+    if (!deferRefresh && typeof cm !== 'undefined') cm.refresh();
   }
 
   function resolveOrigin(source) {
@@ -389,6 +412,7 @@
   }
 
   let themeAnimTimer = null;
+  let activeVt = null;
   window.setStudioTheme = function(theme, sourceElOrPoint = null) {
     const target = theme === 'light' ? 'light' : 'dark';
     const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
@@ -399,32 +423,52 @@
     const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const motionOk = !reduced && localStorage.getItem('latex_smooth_motion_v1') !== '0';
     if (!motionOk) {
-      applyThemeDom(target, false);
+      applyThemeDom(target, false, false);
       return;
     }
 
     if (typeof document.startViewTransition === 'function') {
-      const { x, y } = resolveOrigin(sourceElOrPoint);
-      const maxR = Math.hypot(
+      if (activeVt && typeof activeVt.skipTransition === 'function') {
+        try { activeVt.skipTransition(); } catch {}
+      }
+      const orig = resolveOrigin(sourceElOrPoint);
+      const x = Math.round(orig.x);
+      const y = Math.round(orig.y);
+      const maxR = Math.ceil(Math.hypot(
         Math.max(x, window.innerWidth - x),
         Math.max(y, window.innerHeight - y)
-      );
+      ));
+
       try {
+        document.documentElement.classList.add('ls-theme-vt');
         const vt = document.startViewTransition(() => {
-          applyThemeDom(target, true);
+          applyThemeDom(target, false, true);
         });
+        activeVt = vt;
+
         vt.ready.then(() => {
           document.documentElement.animate(
             { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${maxR}px at ${x}px ${y}px)`] },
-            { duration: 450, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', pseudoElement: '::view-transition-new(root)' }
+            { duration: 380, easing: 'cubic-bezier(0.25, 1, 0.5, 1)', pseudoElement: '::view-transition-new(root)' }
           );
         }).catch(() => {});
+
+        vt.finished.finally(() => {
+          if (activeVt === vt) activeVt = null;
+          document.documentElement.classList.remove('ls-theme-vt');
+          requestAnimationFrame(() => {
+            triggerThemeIconSpin();
+            if (typeof cm !== 'undefined') cm.refresh();
+          });
+        });
         return;
-      } catch {}
+      } catch {
+        document.documentElement.classList.remove('ls-theme-vt');
+      }
     }
 
     document.documentElement.classList.add('theme-animating');
-    applyThemeDom(target, true);
+    applyThemeDom(target, true, false);
     clearTimeout(themeAnimTimer);
     themeAnimTimer = setTimeout(() => {
       document.documentElement.classList.remove('theme-animating');
