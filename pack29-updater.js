@@ -4,6 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const AdmZip = require('adm-zip');
+const os = require('os');
+const { execFile } = require('child_process');
 
 const DEFAULT_REPO = 'iaabitsallaboutboys/latex-studio';
 const PRESERVE_TOP = new Set([
@@ -80,6 +82,70 @@ function registerPack29Routes(app, opts = {}) {
     limits: { fileSize: 80 * 1024 * 1024 }
   });
 
+
+  app.get('/api/studio/diag', (req, res) => {
+    if (!isLocalhostReq(req)) return res.status(403).json({ ok: false, error: 'Host only' });
+    const tecBin = process.env.TECTONIC_BIN || 'tectonic';
+    const runProbe = (args, cwd, timeout = 12000) => new Promise((resolve) => {
+      const t0 = Date.now();
+      execFile(tecBin, args, { cwd, timeout, maxBuffer: 2 * 1024 * 1024 }, (err, stdout, stderr) => {
+        resolve({
+          ok: !err,
+          ms: Date.now() - t0,
+          stdout: String(stdout || '').trim(),
+          stderr: String(stderr || '').trim(),
+          error: err ? String(err.message || err) : ''
+        });
+      });
+    });
+
+    (async () => {
+      const ver = await runProbe(['--version'], appDir, 8000);
+      const cacheDirRes = await runProbe(['-X', 'show', 'user-cache-dir'], appDir, 8000);
+      const cacheDir = cacheDirRes.stdout || path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'Tectonic');
+      let cachedFiles = 0;
+      let hasFormats = false;
+      try {
+        const filesDir = path.join(cacheDir, 'files');
+        if (fs.existsSync(filesDir)) {
+          const walk = (d) => {
+            for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+              if (e.isDirectory()) walk(path.join(d, e.name));
+              else cachedFiles++;
+            }
+          };
+          walk(filesDir);
+        }
+        const fmts = path.join(cacheDir, 'formats');
+        hasFormats = fs.existsSync(fmts) && fs.readdirSync(fmts).length > 0;
+      } catch {}
+
+      let testCompile = null;
+      if (req.query.test === '1') {
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ls-diag-'));
+        try {
+          fs.writeFileSync(path.join(tmp, 'test.tex'), '\\documentclass{article}\\begin{document}OK\\end{document}\n');
+          testCompile = await runProbe(['--only-cached', '--reruns', '0', 'test.tex'], tmp, 45000);
+        } finally {
+          try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
+        }
+      }
+
+      res.json({
+        ok: true,
+        appMode: process.env.STUDIO_APP_MODE || 'termux',
+        tectonicBin: tecBin,
+        tectonicVersion: ver.stdout || ver.stderr || ver.error,
+        tectonicOk: ver.ok,
+        cacheDir,
+        cachedFiles,
+        hasFormats,
+        sslCertExists: Boolean(process.env.SSL_CERT_FILE && fs.existsSync(process.env.SSL_CERT_FILE)),
+        testCompile
+      });
+    })().catch(err => res.status(500).json({ ok: false, error: err.message }));
+  });
+
   app.get('/api/studio/version', (_req, res) => {
     res.json({ ok: true, ...readCurrentMeta(appDir) });
   });
@@ -100,7 +166,7 @@ function registerPack29Routes(app, opts = {}) {
           feedUrl,
           reachable: false,
           privateOrMissing: true,
-          message: 'No public release found at this URL (if your GitHub repo is Private, either make it Public or use "Install from .zip" below).'
+          message: 'Online updates are not published yet. If you received an update file directly, tap Install Local Update (.zip) below.'
         });
       }
       if (!r.ok) throw new Error(`Update server responded HTTP ${r.status}`);

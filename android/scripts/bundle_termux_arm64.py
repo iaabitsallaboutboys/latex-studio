@@ -183,11 +183,24 @@ def main():
         if not node_src.exists() or not tec_src.exists():
             raise RuntimeError(f"Missing binaries! node={node_src.exists()} tectonic={tec_src.exists()}")
 
-        # Copy SSL CA bundle
-        cert_src = usr_root / "etc/tls/cert.pem"
-        if cert_src.exists():
-            shutil.copy2(cert_src.resolve(), assets_dir / "ssl/cert.pem")
-            print("[bundle] Copied CA bundle -> assets/ssl/cert.pem")
+        # Copy SSL CA bundle (handle Termux symlinks + Ubuntu fallback)
+        cert_dst = assets_dir / "ssl/cert.pem"
+        cert_candidates = [
+            usr_root / "etc/tls/cert.pem",
+            Path("/etc/ssl/certs/ca-certificates.crt"),
+        ]
+        copied_cert = False
+        for c in cert_candidates:
+            try:
+                if c.is_file() and c.stat().st_size > 20000:
+                    shutil.copy2(c, cert_dst)
+                    print(f"[bundle] Copied CA bundle ({c.stat().st_size // 1024} KB) <- {c}")
+                    copied_cert = True
+                    break
+            except Exception:
+                pass
+        if not copied_cert:
+            raise RuntimeError("Failed to bundle SSL CA certificate (cert.pem)")
 
         # Copy main executables
         node_dst = jni_dir / "libnode_bin.so"

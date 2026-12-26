@@ -22,6 +22,32 @@ const turboAls = new AsyncLocalStorage();
 const compileCache = new Map();
 const projectState = new Map();
 const activeProcesses = new Map();
+const activeProgress = new Map();
+
+function updateProgressFromChunk(project, chunkText) {
+  if (!project || !chunkText) return;
+  const cur = activeProgress.get(project) || { phase: 'Compiling...', downloads: 0, lastLine: '', startedAt: Date.now() };
+  const lines = String(chunkText).split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  for (const line of lines) {
+    cur.lastLine = line.slice(0, 140);
+    if (/downloading\s+/i.test(line)) {
+      cur.downloads = (cur.downloads || 0) + 1;
+      const m = line.match(/downloading\s+([^\s]+)/i);
+      cur.phase = m ? `Downloading ${m[1]} (${cur.downloads})...` : `Downloading packages (${cur.downloads})...`;
+    } else if (/generating format/i.test(line)) {
+      cur.phase = 'Building TeX format (first-time setup)...';
+    } else if (/running tex/i.test(line)) {
+      cur.phase = 'Typesetting TeX pass...';
+    } else if (/rerunning tex/i.test(line)) {
+      cur.phase = 'Updating cross-references...';
+    } else if (/running xdvipdfmx/i.test(line)) {
+      cur.phase = 'Writing PDF pages...';
+    } else if (/^error:/i.test(line)) {
+      cur.phase = line.slice(0, 100);
+    }
+  }
+  activeProgress.set(project, cur);
+}
 const lastRenderedKey = new Map();
 
 function terminateActiveEntry(entry) {
@@ -104,7 +130,7 @@ function probeTectonicCaps() {
   if (cliCaps.probed) return cliCaps;
   cliCaps.probed = true;
   try {
-    const out = cp.execFileSync(TECTONIC_BIN, ['--help'], { timeout: 3000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const out = cp.execFileSync(TECTONIC_BIN, ['--help'], { timeout: 8000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     cliCaps.onlyCached = /--only-cached|\-C\b/.test(out);
     cliCaps.keepIntermediates = /--keep-intermediates|\-k\b/.test(out);
     cliCaps.reruns = /--reruns|\-r\b/.test(out);
@@ -112,7 +138,7 @@ function probeTectonicCaps() {
     dbg('tectonic --help probe failed', err);
   }
   try {
-    const zout = cp.execFileSync(TECTONIC_BIN, ['-Z', 'help'], { timeout: 3000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const zout = cp.execFileSync(TECTONIC_BIN, ['-Z', 'help'], { timeout: 8000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     cliCaps.continueOnErrors = /continue-on-errors/i.test(zout);
   } catch (err) {
     dbg('tectonic -Z help probe failed', err);
@@ -145,7 +171,7 @@ function hasWarmTectonicCache() {
   if (!detectedCacheDir) {
     try {
       const cliDir = cp.execFileSync(TECTONIC_BIN, ['-X', 'show', 'user-cache-dir'], {
-        timeout: 2000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']
+        timeout: 5000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']
       }).trim();
       if (cliDir) { detectedCacheDir = cliDir; cands.unshift(cliDir); }
     } catch (err) {
@@ -884,7 +910,7 @@ function patchChildProcess() {
             if (retryKind) return runTectonicExec(attempt + 1);
           }
 
-          if (activeProcesses.get(ctx.project)?.proc === activeHandle) activeProcesses.delete(ctx.project);
+          if (activeProcesses.get(ctx.project)?.proc === activeHandle) { activeProcesses.delete(ctx.project); activeProgress.delete(ctx.project); }
           if (ctx.shadowWrap) finalizeShadowBuild(ctx.shadowWrap, !err && !ctx.cancelled, ctx.projDir);
 
           const notes = [];
@@ -898,6 +924,9 @@ function patchChildProcess() {
           const prefixNote = notes.length ? `note: Turbo (${notes.join(' | ')})\n` : '';
           if (typeof cb === 'function') cb(err, prefixNote + remapShadowLog(outRaw, ctx), remapShadowLog(errRaw, ctx));
         });
+        activeProgress.set(ctx.project, { phase: 'Starting Tectonic...', downloads: 0, lastLine: '', startedAt: Date.now() });
+        if (activeHandle && activeHandle.stdout) activeHandle.stdout.on('data', d => updateProgressFromChunk(ctx.project, d.toString()));
+        if (activeHandle && activeHandle.stderr) activeHandle.stderr.on('data', d => updateProgressFromChunk(ctx.project, d.toString()));
         activeProcesses.set(ctx.project, { proc: activeHandle, ctx });
       };
 
@@ -1136,6 +1165,13 @@ function initPack21(app, injectedDeps) {
     const project = deps.safeName(req.params.project);
     const cancelled = cancelProjectCompile(project);
     res.json({ ok: true, cancelled });
+  });
+
+  app.get('/api/projects/:project/compile-progress', (req, res) => {
+    const project = deps.safeName(req.params.project);
+    const active = activeProcesses.has(project);
+    const prog = activeProgress.get(project) || null;
+    res.json({ active, progress: prog });
   });
 
   app.get('/api/projects/:project/turbo-stats', (req, res) => {

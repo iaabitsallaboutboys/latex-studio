@@ -20,17 +20,21 @@ class ServerManager(private val context: Context) {
         private const val IDLE_SHUTDOWN_MS = 60_000L
         private val PRESERVE_TOP_NAMES = setOf(
             "projects", "history", "collab-history",
-            "config.json", "shares.json", "custom-snippets.json", "project-activity.json"
+            "config.json", "shares.json", "custom-snippets.json", "project-activity.json",
+            ".apk_bundle_id", ".bundle_id"
         )
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val logBuffer = ArrayDeque<String>(100)
+    private val logBuffer = ArrayDeque<String>(120)
     private var nodeProcess: Process? = null
     private var idleStopRunnable: Runnable? = null
 
     @Volatile
     private var starting = false
+
+    @Volatile
+    private var warmupStarted = false
 
     fun isRunning(): Boolean {
         val p = nodeProcess ?: return false
@@ -46,7 +50,7 @@ class ServerManager(private val context: Context) {
 
     private fun appendLog(line: String) {
         synchronized(logBuffer) {
-            if (logBuffer.size >= 100) logBuffer.removeFirst()
+            if (logBuffer.size >= 120) logBuffer.removeFirst()
             logBuffer.addLast(line)
         }
     }
@@ -73,6 +77,37 @@ class ServerManager(private val context: Context) {
         }
     }
 
+    private fun buildBaseEnv(sslCertFile: File, fontConfigFile: File): Map<String, String> {
+        val nativeDir = context.applicationInfo.nativeLibraryDir
+        val tectonicBin = File(nativeDir, "libtectonic_bin.so")
+        val homeDir = File(context.filesDir, "home").apply { mkdirs() }
+        val cacheDir = File(homeDir, ".cache").apply { mkdirs() }
+        val tmpDir = File(context.cacheDir, "tmp").apply { mkdirs() }
+
+        val env = HashMap<String, String>()
+        env["PORT"] = PORT.toString()
+        env["STUDIO_APP_MODE"] = "android"
+        env["STUDIO_VERSION_NAME"] = BuildConfig.VERSION_NAME
+        env["STUDIO_VERSION_CODE"] = BuildConfig.VERSION_CODE.toString()
+        env["STUDIO_BUNDLE_ID"] = BuildConfig.BUNDLE_ID
+        env["HOME"] = homeDir.absolutePath
+        env["XDG_CACHE_HOME"] = cacheDir.absolutePath
+        env["TMPDIR"] = tmpDir.absolutePath
+        env["TEMP"] = tmpDir.absolutePath
+        env["TECTONIC_BIN"] = tectonicBin.absolutePath
+        env["LD_LIBRARY_PATH"] = nativeDir
+        env["FONTCONFIG_FILE"] = fontConfigFile.absolutePath
+        env["FONTCONFIG_PATH"] = fontConfigFile.parentFile?.absolutePath ?: ""
+        if (sslCertFile.exists()) {
+            env["SSL_CERT_FILE"] = sslCertFile.absolutePath
+            env["CURL_CA_BUNDLE"] = sslCertFile.absolutePath
+            env["REQUESTS_CA_BUNDLE"] = sslCertFile.absolutePath
+            env["NODE_EXTRA_CA_CERTS"] = sslCertFile.absolutePath
+        }
+        env["PATH"] = "$nativeDir:/system/bin:/system/xbin"
+        return env
+    }
+
     fun ensureStarted(
         onStatus: (String) -> Unit,
         onReady: () -> Unit,
@@ -93,25 +128,34 @@ class ServerManager(private val context: Context) {
                 val currentBundleId = BuildConfig.BUNDLE_ID
 
                 if (!stampFile.exists() || stampFile.readText().trim() != currentBundleId) {
-                    mainHandler.post { onStatus("Preparing LaTeX Studio workspace (first launch)...") }
+                    mainHandler.post { onStatus("Preparing LaTeX Studio workspace...") }
                     extractAppBundle(appDir)
                     stampFile.writeText(currentBundleId)
                 }
 
                 val sslCertFile = extractSslCert()
                 val fontConfigFile = ensureFontConfig()
+                val baseEnv = buildBaseEnv(sslCertFile, fontConfigFile)
 
-                if (!isRunning()) {
-                    mainHandler.post { onStatus("Starting local Node & Tectonic engine...") }
-                    launchNodeProcess(appDir, sslCertFile, fontConfigFile)
+                val cacheStamp = File(context.filesDir, ".tectonic_cache_seed_id")
+                if (!cacheStamp.exists() || cacheStamp.readText().trim() != currentBundleId) {
+                    mainHandler.post { onStatus("Installing offline LaTeX & Beamer packages...") }
+                    extractTectonicCacheSeed(baseEnv)
+                    cacheStamp.writeText(currentBundleId)
                 }
 
-                mainHandler.post { onStatus("Waiting for studio server...") }
+                if (!isRunning()) {
+                    mainHandler.post { onStatus("Starting local LaTeX & Tectonic engine...") }
+                    launchNodeProcess(appDir, baseEnv)
+                }
+
+                mainHandler.post { onStatus("Opening LaTeX Studio...") }
                 val deadline = System.currentTimeMillis() + 25_000L
                 while (System.currentTimeMillis() < deadline) {
                     if (isServerResponding()) {
                         starting = false
                         mainHandler.post { onReady() }
+                        startBackgroundTectonicWarmup(baseEnv)
                         return@Thread
                     }
                     if (!isRunning()) {
@@ -137,7 +181,6 @@ class ServerManager(private val context: Context) {
 
     private fun extractAppBundle(appDir: File) {
         appDir.mkdirs()
-        // Remove old code directories before extracting fresh bundle, preserving user data
         listOf("public", "lib", "node_modules").forEach { sub ->
             val f = File(appDir, sub)
             if (f.exists()) f.deleteRecursively()
@@ -179,6 +222,85 @@ class ServerManager(private val context: Context) {
         }
     }
 
+    private fun resolveTectonicCacheDir(baseEnv: Map<String, String>): File {
+        val tectonicBin = baseEnv["TECTONIC_BIN"] ?: ""
+        if (tectonicBin.isNotEmpty() && File(tectonicBin).exists()) {
+            try {
+                val pb = ProcessBuilder(tectonicBin, "-X", "show", "user-cache-dir")
+                pb.environment().putAll(baseEnv)
+                pb.redirectErrorStream(false)
+                val p = pb.start()
+                val out = p.inputStream.bufferedReader().readText().trim()
+                p.waitFor()
+                if (out.isNotEmpty()) return File(out)
+            } catch (_: Exception) {}
+        }
+        val xdg = baseEnv["XDG_CACHE_HOME"] ?: File(context.filesDir, "home/.cache").absolutePath
+        return File(xdg, "Tectonic")
+    }
+
+    private fun extractTectonicCacheSeed(baseEnv: Map<String, String>) {
+        val cacheDir = resolveTectonicCacheDir(baseEnv).apply { mkdirs() }
+        try {
+            context.assets.open("tectonic_cache.zip").use { raw ->
+                ZipInputStream(BufferedInputStream(raw)).use { zis ->
+                    val buf = ByteArray(32 * 1024)
+                    val canonicalRoot = cacheDir.canonicalPath + File.separator
+                    var entry = zis.nextEntry
+                    while (entry != null) {
+                        val name = entry.name.replace('\\', '/').trimStart('/')
+                        if (name.isNotEmpty() && !name.startsWith("formats/")) {
+                            val outFile = File(cacheDir, name)
+                            if (outFile.canonicalPath.startsWith(canonicalRoot)) {
+                                if (entry.isDirectory) {
+                                    outFile.mkdirs()
+                                } else if (!outFile.exists()) {
+                                    outFile.parentFile?.mkdirs()
+                                    FileOutputStream(outFile).use { fos ->
+                                        var n: Int
+                                        while (zis.read(buf).also { n = it } != -1) {
+                                            fos.write(buf, 0, n)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        zis.closeEntry()
+                        entry = zis.nextEntry
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Optional asset when building locally without prewarm
+        }
+    }
+
+    private fun startBackgroundTectonicWarmup(baseEnv: Map<String, String>) {
+        if (warmupStarted) return
+        warmupStarted = true
+        val cacheDir = resolveTectonicCacheDir(baseEnv)
+        val formatsDir = File(cacheDir, "formats")
+        if (formatsDir.exists() && (formatsDir.listFiles()?.isNotEmpty() == true)) return
+
+        Thread {
+            try {
+                val tectonicBin = baseEnv["TECTONIC_BIN"] ?: return@Thread
+                if (!File(tectonicBin).exists()) return@Thread
+                val warmDir = File(context.cacheDir, "tectonic_warmup").apply { mkdirs() }
+                val tex = File(warmDir, "warm.tex")
+                tex.writeText("\\documentclass{article}\\begin{document}ok\\end{document}\n")
+                val pb = ProcessBuilder(tectonicBin, "--only-cached", "--reruns", "0", tex.name)
+                pb.directory(warmDir)
+                pb.environment().putAll(baseEnv)
+                pb.redirectErrorStream(true)
+                val p = pb.start()
+                p.inputStream.bufferedReader().readText()
+                p.waitFor()
+                warmDir.deleteRecursively()
+            } catch (_: Exception) {}
+        }.start()
+    }
+
     private fun extractSslCert(): File {
         val sslDir = File(context.filesDir, "ssl").apply { mkdirs() }
         val certFile = File(sslDir, "cert.pem")
@@ -195,56 +317,31 @@ class ServerManager(private val context: Context) {
         val userFonts = File(context.filesDir, "fonts").apply { mkdirs() }
         val fcCache = File(context.cacheDir, "fontconfig").apply { mkdirs() }
         val conf = File(etcFonts, "fonts.conf")
+        val extraDirs = StringBuilder()
+        if (File("/system/fonts").isDirectory) extraDirs.append("  <dir>/system/fonts</dir>\n")
+        extraDirs.append("  <dir>${userFonts.absolutePath}</dir>\n")
         conf.writeText(
             """
             <?xml version="1.0"?>
-            <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
             <fontconfig>
-              <dir>/system/fonts</dir>
-              <dir>/product/fonts</dir>
-              <dir>${userFonts.absolutePath}</dir>
-              <cachedir>${fcCache.absolutePath}</cachedir>
+            $extraDirs  <cachedir>${fcCache.absolutePath}</cachedir>
             </fontconfig>
             """.trimIndent()
         )
         return conf
     }
 
-    private fun launchNodeProcess(appDir: File, sslCertFile: File, fontConfigFile: File) {
+    private fun launchNodeProcess(appDir: File, baseEnv: Map<String, String>) {
         val nativeDir = context.applicationInfo.nativeLibraryDir
         val nodeBin = File(nativeDir, "libnode_bin.so")
-        val tectonicBin = File(nativeDir, "libtectonic_bin.so")
         if (!nodeBin.exists()) {
             throw IllegalStateException("Bundled Node runtime missing at ${nodeBin.absolutePath}")
         }
 
-        val homeDir = File(context.filesDir, "home").apply { mkdirs() }
-        val cacheDir = File(homeDir, ".cache").apply { mkdirs() }
-        val tmpDir = File(context.cacheDir, "tmp").apply { mkdirs() }
-
         val pb = ProcessBuilder(nodeBin.absolutePath, File(appDir, "server.js").absolutePath)
         pb.directory(appDir)
         pb.redirectErrorStream(true)
-
-        val env = pb.environment()
-        env["PORT"] = PORT.toString()
-        env["STUDIO_APP_MODE"] = "android"
-        env["STUDIO_VERSION_NAME"] = BuildConfig.VERSION_NAME
-        env["STUDIO_VERSION_CODE"] = BuildConfig.VERSION_CODE.toString()
-        env["STUDIO_BUNDLE_ID"] = BuildConfig.BUNDLE_ID
-        env["HOME"] = homeDir.absolutePath
-        env["XDG_CACHE_HOME"] = cacheDir.absolutePath
-        env["TMPDIR"] = tmpDir.absolutePath
-        env["TEMP"] = tmpDir.absolutePath
-        env["TECTONIC_BIN"] = tectonicBin.absolutePath
-        env["LD_LIBRARY_PATH"] = nativeDir
-        env["FONTCONFIG_FILE"] = fontConfigFile.absolutePath
-        if (sslCertFile.exists()) {
-            env["SSL_CERT_FILE"] = sslCertFile.absolutePath
-            env["CURL_CA_BUNDLE"] = sslCertFile.absolutePath
-            env["NODE_EXTRA_CA_CERTS"] = sslCertFile.absolutePath
-        }
-        env["PATH"] = "$nativeDir:/system/bin:/system/xbin"
+        pb.environment().putAll(baseEnv)
 
         synchronized(logBuffer) { logBuffer.clear() }
         val proc = pb.start()
