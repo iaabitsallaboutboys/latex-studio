@@ -33,15 +33,15 @@ function updateProgressFromChunk(project, chunkText) {
     if (/downloading\s+/i.test(line)) {
       cur.downloads = (cur.downloads || 0) + 1;
       const m = line.match(/downloading\s+([^\s]+)/i);
-      cur.phase = m ? `Downloading ${m[1]} (${cur.downloads})...` : `Downloading packages (${cur.downloads})...`;
+      cur.phase = `Fetching (${cur.downloads})`;
     } else if (/generating format/i.test(line)) {
-      cur.phase = 'Building TeX format (first-time setup)...';
+      cur.phase = 'Init format';
     } else if (/running tex/i.test(line)) {
-      cur.phase = 'Typesetting TeX pass...';
+      cur.phase = 'Typesetting';
     } else if (/rerunning tex/i.test(line)) {
-      cur.phase = 'Updating cross-references...';
+      cur.phase = 'Cross-refs';
     } else if (/running xdvipdfmx/i.test(line)) {
-      cur.phase = 'Writing PDF pages...';
+      cur.phase = 'Building PDF';
     } else if (/^error:/i.test(line)) {
       cur.phase = line.slice(0, 100);
     }
@@ -924,7 +924,7 @@ function patchChildProcess() {
           const prefixNote = notes.length ? `note: Turbo (${notes.join(' | ')})\n` : '';
           if (typeof cb === 'function') cb(err, prefixNote + remapShadowLog(outRaw, ctx), remapShadowLog(errRaw, ctx));
         });
-        activeProgress.set(ctx.project, { phase: 'Starting Tectonic...', downloads: 0, lastLine: '', startedAt: Date.now() });
+        activeProgress.set(ctx.project, { phase: 'Starting', downloads: 0, lastLine: '', startedAt: Date.now() });
         if (activeHandle && activeHandle.stdout) activeHandle.stdout.on('data', d => updateProgressFromChunk(ctx.project, d.toString()));
         if (activeHandle && activeHandle.stderr) activeHandle.stderr.on('data', d => updateProgressFromChunk(ctx.project, d.toString()));
         activeProcesses.set(ctx.project, { proc: activeHandle, ctx });

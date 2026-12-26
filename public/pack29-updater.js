@@ -4,11 +4,122 @@
 
   const FEED_KEY = 'ls_update_feed_v1';
   const SETUP_SKIP_KEY = 'ls_engine_setup_skipped_v1';
+  const UI_ZOOM_KEY = 'ls_ui_zoom_pct_v1';
   const esc = (s) => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   const style = document.createElement('style');
   style.id = 'pack29Styles';
   style.textContent = `
+    /* ---------- FIX #2: FIXED-WIDTH NON-PUSHING LIVE STATUS PILL ---------- */
+    #statusPill {
+      width: 146px !important;
+      min-width: 146px !important;
+      max-width: 146px !important;
+      flex: 0 0 146px !important;
+      overflow: hidden !important;
+      justify-content: flex-start !important;
+      box-sizing: border-box !important;
+    }
+    #statusText {
+      display: block !important;
+      flex: 1 1 auto !important;
+      min-width: 0 !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+      white-space: nowrap !important;
+    }
+    @media (max-width: 720px) {
+      #statusPill {
+        width: 108px !important;
+        min-width: 108px !important;
+        max-width: 108px !important;
+        flex: 0 0 108px !important;
+      }
+    }
+
+    /* ---------- FIX #3: FULL-SCREEN UI ZOOM SUPPORT ---------- */
+    html.ls-zoomed {
+      height: 100% !important;
+      width: 100% !important;
+    }
+    html.ls-zoomed body {
+      height: 100% !important;
+      min-height: 100% !important;
+    }
+    #p29ZoomToast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(8px);
+      z-index: 9998;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(15, 19, 30, 0.92);
+      border: 1px solid rgba(129, 140, 248, 0.4);
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+    [data-theme="light"] #p29ZoomToast {
+      background: rgba(255, 255, 255, 0.96);
+      color: #0f172a;
+      border-color: rgba(79, 70, 229, 0.28);
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+    }
+    #p29ZoomToast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ---------- FIX #4: DISTINGUISHABLE "UPDATES" BUTTON ON HOME ---------- */
+    #homeUpdaterBtn {
+      position: relative;
+      display: inline-flex !important;
+      align-items: center;
+      gap: 6px;
+      height: 30px !important;
+      padding: 0 11px !important;
+      border-radius: 999px !important;
+      border: 1px solid rgba(129, 140, 248, 0.34) !important;
+      background: rgba(99, 102, 241, 0.12) !important;
+      color: var(--accent-hover, #a5b4fc) !important;
+      font-size: 12px !important;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    }
+    #homeUpdaterBtn:hover {
+      background: rgba(99, 102, 241, 0.22) !important;
+      border-color: rgba(129, 140, 248, 0.55) !important;
+    }
+    [data-theme="light"] #homeUpdaterBtn {
+      background: rgba(79, 70, 229, 0.09) !important;
+      border-color: rgba(79, 70, 229, 0.28) !important;
+      color: #4338ca !important;
+    }
+    [data-theme="light"] #homeUpdaterBtn:hover {
+      background: rgba(79, 70, 229, 0.16) !important;
+    }
+    .p29-upd-dot {
+      display: none;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 8px #10b981;
+      margin-left: 1px;
+    }
+    #homeUpdaterBtn.has-update .p29-upd-dot {
+      display: inline-block;
+    }
+
+    /* ---------- MODALS (SETUP & SOFTWARE UPDATE) ---------- */
     #p29Modal, #p29SetupModal {
       position: fixed;
       inset: 0;
@@ -52,7 +163,23 @@
       justify-content: space-between;
       gap: 10px;
     }
-    .p29-head h3 { margin: 0; font-size: 15.2px; display: flex; align-items: center; gap: 8px; }
+    .p29-head h3 { margin: 0; font-size: 15.2px; display: flex; align-items: center; gap: 9px; }
+    .p29-head-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.24), rgba(139, 92, 246, 0.22));
+      border: 1px solid rgba(129, 140, 248, 0.35);
+      color: #a5b4fc;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    [data-theme="light"] .p29-head-icon {
+      background: rgba(79, 70, 229, 0.1);
+      color: #4338ca;
+    }
     .p29-body {
       padding: 15px 18px;
       display: flex;
@@ -86,7 +213,7 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       background: var(--bg);
-      padding: 11px 13px;
+      padding: 12px 14px;
       line-height: 1.5;
       color: var(--muted);
     }
@@ -110,12 +237,9 @@
       background: var(--accent-soft, rgba(99, 102, 241, 0.1));
     }
     .p29-kit-row.ready {
-      border-color: rgba(16, 185, 129, 0.34);
+      border-color: rgba(16, 185, 129, 0.36);
     }
-    .p29-kit-info {
-      flex: 1;
-      min-width: 0;
-    }
+    .p29-kit-info { flex: 1; min-width: 0; }
     .p29-kit-info b { display: block; font-size: 12.6px; color: var(--text); }
     .p29-kit-info span { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
     .p29-prog-track {
@@ -153,11 +277,118 @@
       gap: 8px;
       flex-wrap: wrap;
     }
+    .p29-btn-done {
+      background: linear-gradient(135deg, #059669, #10b981) !important;
+      border-color: transparent !important;
+      color: #ffffff !important;
+    }
   `;
   document.head.appendChild(style);
 
   // =========================================================================
-  // 1. FIRST-TIME ENGINE READINESS & PACKAGE SETUP PANEL
+  // FEATURE 3: FULL-SCREEN INTERFACE SCALE (UI ZOOM) + Ctrl +/-/0 + APPEARANCE
+  // =========================================================================
+  const zoomToast = document.createElement('div');
+  zoomToast.id = 'p29ZoomToast';
+  document.body.appendChild(zoomToast);
+  let zoomToastTimer = null;
+
+  function getSavedUiZoom() {
+    const raw = parseInt(localStorage.getItem(UI_ZOOM_KEY) || '', 10);
+    if (!Number.isNaN(raw) && raw >= 70 && raw <= 125) return raw;
+    // Slight ergonomic zoom-out on Android APK tablets by default (90%), 100% on browser
+    return window.AndroidBridge ? 90 : 100;
+  }
+
+  let uiZoomPct = getSavedUiZoom();
+
+  function syncUiZoomControls() {
+    const valEl = document.getElementById('p29UiZoomVal');
+    const rngEl = document.getElementById('p29UiZoomRange');
+    if (valEl) valEl.textContent = uiZoomPct + '%';
+    if (rngEl) rngEl.value = String(uiZoomPct);
+  }
+
+  function applyUiZoom(pct, showToast = false) {
+    uiZoomPct = Math.max(70, Math.min(125, Math.round(pct / 5) * 5));
+    localStorage.setItem(UI_ZOOM_KEY, String(uiZoomPct));
+    const factor = uiZoomPct / 100;
+    if (uiZoomPct === 100) {
+      document.documentElement.classList.remove('ls-zoomed');
+      document.documentElement.style.zoom = '';
+    } else {
+      document.documentElement.classList.add('ls-zoomed');
+      document.documentElement.style.zoom = String(factor);
+    }
+    syncUiZoomControls();
+    if (typeof cm !== 'undefined' && cm) {
+      setTimeout(() => { try { cm.refresh(); } catch {} }, 40);
+    }
+    if (showToast) {
+      zoomToast.textContent = `Interface Zoom: ${uiZoomPct}%`;
+      zoomToast.classList.add('show');
+      clearTimeout(zoomToastTimer);
+      zoomToastTimer = setTimeout(() => zoomToast.classList.remove('show'), 1200);
+    }
+  }
+  window.setStudioUiZoom = (pct) => applyUiZoom(pct, true);
+
+  // Apply saved zoom immediately
+  applyUiZoom(uiZoomPct, false);
+
+  // Intercept Ctrl + / Ctrl - / Ctrl 0 globally (works in Android WebView & Desktop)
+  window.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') {
+      e.preventDefault();
+      e.stopPropagation();
+      applyUiZoom(uiZoomPct + 5, true);
+    } else if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract') {
+      e.preventDefault();
+      e.stopPropagation();
+      applyUiZoom(uiZoomPct - 5, true);
+    } else if (e.key === '0' || e.code === 'Numpad0') {
+      e.preventDefault();
+      e.stopPropagation();
+      applyUiZoom(100, true);
+    }
+  }, true);
+
+  function mountAppearanceZoomControl() {
+    const appPane = document.querySelector('#genSettingsModal .gset-pane[data-pane="appearance"]');
+    if (!appPane || document.getElementById('p29UiZoomRow')) return;
+
+    const row = document.createElement('div');
+    row.id = 'p29UiZoomRow';
+    row.className = 'gset-item';
+    row.innerHTML = `
+      <div class="gset-label">
+        <b>Interface Scale (UI Zoom)</b>
+        <span>Zoom the entire app screen in or out (Ctrl + / Ctrl &minus; / Ctrl 0)</span>
+      </div>
+      <div class="gset-ctrl" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <button id="p29UiZoomDec" type="button" class="ghost-btn" style="height:26px;width:26px;padding:0;justify-content:center;" title="Zoom out (Ctrl -)">&minus;</button>
+        <input id="p29UiZoomRange" type="range" min="70" max="125" step="5" value="${uiZoomPct}" style="width:92px;" />
+        <button id="p29UiZoomInc" type="button" class="ghost-btn" style="height:26px;width:26px;padding:0;justify-content:center;" title="Zoom in (Ctrl +)">+</button>
+        <span id="p29UiZoomVal" style="font-family:ui-monospace,monospace;font-size:11.5px;min-width:36px;text-align:right;font-weight:600;">${uiZoomPct}%</span>
+        <button id="p29UiZoomReset" type="button" class="ghost-btn" style="height:26px;padding:0 7px;font-size:11px;" title="Reset to 100% (Ctrl 0)">100%</button>
+      </div>
+    `;
+    // Place right below Theme Mode for easy discovery
+    const firstItem = appPane.querySelector('.gset-item');
+    if (firstItem && firstItem.nextSibling) appPane.insertBefore(row, firstItem.nextSibling);
+    else appPane.appendChild(row);
+
+    document.getElementById('p29UiZoomDec').onclick = () => applyUiZoom(uiZoomPct - 5, true);
+    document.getElementById('p29UiZoomInc').onclick = () => applyUiZoom(uiZoomPct + 5, true);
+    document.getElementById('p29UiZoomReset').onclick = () => applyUiZoom(100, true);
+    document.getElementById('p29UiZoomRange').addEventListener('input', (e) => {
+      applyUiZoom(Number(e.target.value), false);
+    });
+  }
+
+  // =========================================================================
+  // FEATURE 1: SMART NON-REPEATING ENGINE READINESS & SETUP PANEL
   // =========================================================================
   const setupModal = document.createElement('div');
   setupModal.id = 'p29SetupModal';
@@ -165,7 +396,9 @@
     <div class="p29-card">
       <div class="p29-head">
         <h3>
-          <svg class="ic" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          <span class="p29-head-icon">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          </span>
           Prepare LaTeX Engine
         </h3>
         <button id="p29SetupCloseBtn" type="button" class="ghost-btn" style="height:28px;padding:0 9px;">&#10005;</button>
@@ -177,7 +410,7 @@
         </div>
 
         <div style="font-size:12px;color:var(--muted);line-height:1.45;">
-          One-time setup downloads &amp; prepares your offline LaTeX packages now so compiling articles, Beamer slides, math proofs, and books takes only seconds afterwards.
+          One-time setup prepares your offline LaTeX packages so compiling articles, Beamer slides, math proofs, and books finishes in seconds.
         </div>
 
         <div id="p29KitList" class="p29-kit-list"></div>
@@ -194,9 +427,10 @@
       </div>
       <div class="p29-foot">
         <button id="p29SetupSkipBtn" type="button" class="ghost-btn" style="height:32px;">Later</button>
-        <div style="display:flex;gap:8px;">
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button id="p29SetupReverifyBtn" type="button" class="ghost-btn" style="height:32px;font-size:11.6px;display:none;">Re-verify</button>
           <button id="p29SetupCancelBtn" type="button" class="ghost-btn" style="height:32px;display:none;">Cancel</button>
-          <button id="p29SetupStartBtn" type="button" class="primary" style="height:32px;padding:0 16px;">Prepare Offline Engine</button>
+          <button id="p29SetupStartBtn" type="button" class="primary" style="height:32px;padding:0 16px;">Download &amp; Prepare Selected</button>
         </div>
       </div>
     </div>
@@ -212,31 +446,44 @@
   const setupFillEl = document.getElementById('p29SetupFill');
   const setupErrEl = document.getElementById('p29SetupErr');
   const setupStartBtn = document.getElementById('p29SetupStartBtn');
+  const setupReverifyBtn = document.getElementById('p29SetupReverifyBtn');
   const setupCancelBtn = document.getElementById('p29SetupCancelBtn');
   const setupSkipBtn = document.getElementById('p29SetupSkipBtn');
 
   let setupPollTimer = null;
   let lastSetupData = null;
+  let allKitsReadyNow = false;
+
+  const closeSetupModal = () => {
+    sessionStorage.setItem(SETUP_SKIP_KEY, '1');
+    setupModal.classList.remove('open');
+  };
 
   function renderSetupStatus(d) {
     lastSetupData = d;
-    const allReady = (d.kits || []).every(k => k.ready);
+    const kits = d.kits || [];
+    const allReady = kits.length > 0 && kits.every(k => k.ready);
+    const pendingCount = kits.filter(k => !k.ready).length;
+    allKitsReadyNow = allReady;
+
     const fmtLabel = d.hasFormat ? 'Format Ready' : 'Format Pending';
     storageSummaryEl.textContent = `Local Cache: ${d.cachedFiles} files (${d.cacheSizeMb} MB) · ${fmtLabel}`;
-    storageBadgeEl.textContent = allReady ? 'All Ready' : (d.needsSetup ? 'Setup Needed' : 'Core Ready');
-    storageBadgeEl.className = 'p29-pill ' + (allReady ? 'ok' : (d.needsSetup ? 'warn' : 'ok'));
+    storageBadgeEl.textContent = allReady ? 'All Ready' : (d.needsSetup ? 'Setup Needed' : `${kits.length - pendingCount}/${kits.length} Ready`);
+    storageBadgeEl.className = 'p29-pill ' + (allReady || !d.needsSetup ? 'ok' : 'warn');
 
     const running = Boolean(d.setup?.running);
     const curId = d.setup?.currentKitId;
 
-    // Preserve user checkbox selections if already rendered
+    // Only preserve manual checkbox state for PENDING kits; once a kit becomes READY, always uncheck & lock
     const prevChecked = new Map();
-    kitListEl.querySelectorAll('input[type="checkbox"]').forEach(cb => prevChecked.set(cb.value, cb.checked));
+    kitListEl.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      if (!cb.dataset.wasReady) prevChecked.set(cb.value, cb.checked);
+    });
 
     kitListEl.innerHTML = '';
-    for (const k of (d.kits || [])) {
+    for (const k of kits) {
       const isCur = running && curId === k.id;
-      const checked = prevChecked.has(k.id) ? prevChecked.get(k.id) : !k.ready;
+      const checked = k.ready ? false : (prevChecked.has(k.id) ? prevChecked.get(k.id) : true);
       const badgeHtml = isCur
         ? '<span class="p29-pill">Preparing...</span>'
         : (k.ready
@@ -246,16 +493,13 @@
       const row = document.createElement('label');
       row.className = 'p29-kit-row' + (isCur ? ' active' : '') + (k.ready ? ' ready' : '');
       row.innerHTML = `
-        <input type="checkbox" value="${esc(k.id)}" ${checked ? 'checked' : ''} ${(running || (k.required && !k.ready)) ? 'disabled' : ''} />
+        <input type="checkbox" value="${esc(k.id)}" ${k.ready ? 'data-was-ready="1"' : ''} ${checked ? 'checked' : ''} ${(running || k.ready || (k.required && !k.ready)) ? 'disabled' : ''} />
         <div class="p29-kit-info">
           <b>${esc(k.name)}</b>
           <span>${esc(k.desc)}</span>
         </div>
         ${badgeHtml}
       `;
-      if (k.required && !k.ready) {
-        row.querySelector('input').checked = true;
-      }
       kitListEl.appendChild(row);
     }
 
@@ -276,12 +520,19 @@
       setupErrEl.style.display = 'none';
     }
 
-    setupStartBtn.disabled = running;
     setupCancelBtn.style.display = running ? 'inline-flex' : 'none';
-    setupSkipBtn.textContent = allReady ? 'Done' : 'Later';
-    setupStartBtn.textContent = running
-      ? 'Preparing...'
-      : (allReady ? 'Re-Verify All Kits' : 'Download & Prepare Selected');
+    setupReverifyBtn.style.display = (!running && allReady) ? 'inline-flex' : 'none';
+    setupSkipBtn.style.display = (!running && allReady) ? 'none' : 'inline-flex';
+    setupStartBtn.disabled = running;
+    setupStartBtn.classList.toggle('p29-btn-done', !running && allReady);
+
+    if (running) {
+      setupStartBtn.textContent = 'Preparing...';
+    } else if (allReady) {
+      setupStartBtn.textContent = '✓ Done — Start Writing';
+    } else {
+      setupStartBtn.textContent = `Prepare ${pendingCount} Pending Kit${pendingCount === 1 ? '' : 's'}`;
+    }
   }
 
   async function pollSetupStatus(openIfNeeded = false) {
@@ -315,23 +566,20 @@
   }
   window.openEngineSetup = openEngineSetup;
 
-  setupStartBtn.onclick = async () => {
-    let kits = [...kitListEl.querySelectorAll('input[type="checkbox"]:checked')].map(cb => cb.value);
-    if (!kits.length && lastSetupData) {
-      kits = (lastSetupData.kits || []).map(k => k.id);
-    }
+  async function triggerSetupRun(kits, force = false) {
     setupStartBtn.disabled = true;
+    setupReverifyBtn.style.display = 'none';
     setupErrEl.style.display = 'none';
     progWrapEl.style.display = 'flex';
     setupPhaseEl.textContent = 'Starting engine preparation...';
-    setupPctEl.textContent = '2%';
-    setupFillEl.style.width = '2%';
+    setupPctEl.textContent = '3%';
+    setupFillEl.style.width = '3%';
 
     try {
       const r = await fetch('/api/studio/setup-run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kits })
+        body: JSON.stringify({ kits, force })
       });
       const d = await r.json();
       if (!r.ok || !d.ok) throw new Error(d.error || 'Could not start setup');
@@ -341,6 +589,25 @@
       setupErrEl.style.display = 'block';
       setupErrEl.textContent = err.message;
     }
+  }
+
+  setupStartBtn.onclick = () => {
+    // If all kits are already ready, clicking the green Done button simply closes the panel!
+    if (allKitsReadyNow) {
+      closeSetupModal();
+      return;
+    }
+    const kits = [...kitListEl.querySelectorAll('input[type="checkbox"]:checked')].map(cb => cb.value);
+    if (!kits.length) {
+      closeSetupModal();
+      return;
+    }
+    triggerSetupRun(kits, false);
+  };
+
+  setupReverifyBtn.onclick = () => {
+    const allIds = (lastSetupData?.kits || []).map(k => k.id);
+    if (allIds.length) triggerSetupRun(allIds, true);
   };
 
   setupCancelBtn.onclick = async () => {
@@ -348,42 +615,46 @@
     pollSetupStatus(false);
   };
 
-  const closeSetupModal = () => {
-    sessionStorage.setItem(SETUP_SKIP_KEY, '1');
-    setupModal.classList.remove('open');
-  };
   document.getElementById('p29SetupCloseBtn').onclick = closeSetupModal;
   setupSkipBtn.onclick = closeSetupModal;
 
   // =========================================================================
-  // 2. SOFTWARE UPDATE MODAL (Clean Consumer UI)
+  // FEATURE 4: POLISHED SOFTWARE UPDATES MODAL & CLEAR "UPDATES" BUTTON
   // =========================================================================
+  const UPDATE_ICON_SVG = '<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>';
+
   const modal = document.createElement('div');
   modal.id = 'p29Modal';
   modal.innerHTML = `
     <div class="p29-card">
       <div class="p29-head">
         <h3>
-          <svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          Software Update
+          <span class="p29-head-icon">${UPDATE_ICON_SVG}</span>
+          App Updates
         </h3>
         <button id="p29CloseBtn" type="button" class="ghost-btn" style="height:28px;padding:0 9px;">&#10005;</button>
       </div>
       <div class="p29-body">
         <div class="p29-ver-line">
-          <span style="font-weight:600;color:var(--text);">LaTeX Studio</span>
+          <div>
+            <div style="font-weight:650;font-size:13.2px;color:var(--text);">LaTeX Studio</div>
+            <div style="font-size:11px;color:var(--muted);">Fast in-app updates · Projects &amp; settings stay safe</div>
+          </div>
           <span id="p29CurVer" class="p29-pill">Version 1.0</span>
         </div>
 
         <div id="p29ResultBox" class="p29-box">
-          Keep LaTeX Studio up to date with the latest features and speed improvements. All your projects and settings stay safe when updating.
+          Tap <b>Check for Updates</b> to see if a newer version of LaTeX Studio is available.
         </div>
 
-        <button id="p29AdvToggle" type="button" class="p29-adv-toggle">&#9656; Engine setup &amp; advanced options</button>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <button id="p29OpenSetupBtn" type="button" class="ghost-btn" style="height:29px;font-size:11.6px;">Offline LaTeX Kits</button>
+          <button id="p29AdvToggle" type="button" class="p29-adv-toggle">&#9656; Advanced options</button>
+        </div>
+
         <div id="p29AdvPanel" style="display:none;flex-direction:column;gap:8px;padding-top:2px;">
           <input id="p29FeedIn" style="width:100%;height:30px;font-size:11.5px;" placeholder="Default official update server" />
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button id="p29OpenSetupBtn" type="button" class="ghost-btn" style="height:29px;font-size:11.5px;">Prepare Offline Packages</button>
             <button id="p29LocalZipBtn" type="button" class="ghost-btn" style="height:29px;font-size:11.5px;">Install Local Update (.zip)</button>
             <button id="p29DiagBtn" type="button" class="ghost-btn" style="height:29px;font-size:11.5px;">Engine Health Check</button>
           </div>
@@ -418,7 +689,7 @@
   advToggle.onclick = () => {
     const open = advPanel.style.display === 'none';
     advPanel.style.display = open ? 'flex' : 'none';
-    advToggle.innerHTML = open ? '&#9662; Hide advanced options' : '&#9656; Engine setup &amp; advanced options';
+    advToggle.innerHTML = open ? '&#9662; Hide advanced' : '&#9656; Advanced options';
   };
   document.getElementById('p29OpenSetupBtn').onclick = () => {
     modal.classList.remove('open');
@@ -430,11 +701,10 @@
       const r = await fetch('/api/studio/version');
       const d = await r.json();
       if (!d.ok) return;
-      curVerEl.textContent = 'Version ' + (d.versionName || '1.0');
+      curVerEl.textContent = 'v' + (d.versionName || '1.0');
       const savedFeed = localStorage.getItem(FEED_KEY);
       if (savedFeed && !feedIn.value.trim()) feedIn.value = savedFeed;
 
-      // Hide developer-only GitHub Sync inside Standalone APK
       if ((d.appMode || 'termux') === 'android') {
         const hb = document.getElementById('homeGitSyncBtn');
         if (hb) hb.style.display = 'none';
@@ -453,20 +723,27 @@
     }
   }
 
-  async function checkOnlineUpdate() {
+  async function checkOnlineUpdate(silent = false) {
     const feed = feedIn.value.trim();
-    if (feed) localStorage.setItem(FEED_KEY, feed);
-    else localStorage.removeItem(FEED_KEY);
-    checkBtn.disabled = true;
-    installBtn.style.display = 'none';
-    apkBtn.style.display = 'none';
-    latestRemote = null;
-    resultBox.textContent = 'Checking for updates...';
+    if (!silent) {
+      if (feed) localStorage.setItem(FEED_KEY, feed);
+      else localStorage.removeItem(FEED_KEY);
+      checkBtn.disabled = true;
+      installBtn.style.display = 'none';
+      apkBtn.style.display = 'none';
+      latestRemote = null;
+      resultBox.textContent = 'Checking for updates...';
+    }
 
     try {
       const r = await fetch('/api/studio/check-update' + (feed ? ('?feed=' + encodeURIComponent(feed)) : ''));
       const d = await r.json();
-      if (!r.ok || !d.ok) throw new Error(d.error || 'Could not reach the update server.');
+      if (!r.ok || !d.ok) throw new Error(d.error || 'Could not reach update server.');
+
+      const updBtn = document.getElementById('homeUpdaterBtn');
+      if (updBtn) updBtn.classList.toggle('has-update', Boolean(d.reachable && d.hasUpdate));
+
+      if (silent) return;
       if (!d.reachable) {
         resultBox.innerHTML = `<span style="color:var(--warn);">${esc(d.message)}</span>`;
         return;
@@ -474,18 +751,20 @@
       latestRemote = d.remote;
       if (d.hasUpdate) {
         resultBox.innerHTML = `
-          <b style="color:var(--success);">Update Available: Version ${esc(d.remote.versionName || '')}</b>
-          <div style="margin-top:4px;">${esc(d.remote.notes || 'Performance improvements and bug fixes.')}</div>
+          <b style="color:var(--success);">New Update Ready: v${esc(d.remote.versionName || '')}</b>
+          <div style="margin-top:4px;color:var(--text);">${esc(d.remote.notes || 'Performance improvements and bug fixes.')}</div>
         `;
         if (d.remote.bundleUrl) installBtn.style.display = 'inline-flex';
         if (d.remote.apkUrl) apkBtn.style.display = 'inline-flex';
       } else {
-        resultBox.innerHTML = `<b style="color:var(--success);">&#10003; You're on the latest version!</b> (Version ${esc(d.current.versionName)})`;
+        resultBox.innerHTML = `<b style="color:var(--success);">&#10003; You're up to date!</b> (LaTeX Studio v${esc(d.current.versionName)})`;
       }
     } catch (err) {
-      resultBox.innerHTML = `<span style="color:var(--danger);">Could not check for updates: ${esc(err.message)}</span>`;
+      if (!silent) {
+        resultBox.innerHTML = `<span style="color:var(--danger);">Could not check for updates: ${esc(err.message)}</span>`;
+      }
     } finally {
-      checkBtn.disabled = false;
+      if (!silent) checkBtn.disabled = false;
     }
   }
 
@@ -502,7 +781,7 @@
       });
       const d = await r.json();
       if (!r.ok || !d.ok) throw new Error(d.error || 'Update failed');
-      finishRestartFlow(`Updated to Version ${d.meta?.versionName || ''}! Restarting...`);
+      finishRestartFlow(`Updated to v${d.meta?.versionName || ''}! Restarting...`);
     } catch (err) {
       resultBox.innerHTML = `<span style="color:var(--danger);">${esc(err.message)}</span>`;
     } finally {
@@ -559,18 +838,19 @@
   function openUpdaterModal() {
     modal.classList.add('open');
     loadCurrentVersion();
+    checkOnlineUpdate(false);
   }
   window.openStudioUpdater = openUpdaterModal;
 
   document.getElementById('p29CloseBtn').onclick = () => modal.classList.remove('open');
   modal.onclick = (e) => { if (e.target === modal) modal.classList.remove('open'); };
-  checkBtn.onclick = checkOnlineUpdate;
+  checkBtn.onclick = () => checkOnlineUpdate(false);
   installBtn.onclick = installOnlineUpdate;
   localZipBtn.onclick = () => zipFileIn.click();
   diagBtn.onclick = runEngineDiag;
   apkBtn.onclick = () => { if (latestRemote?.apkUrl) window.open(latestRemote.apkUrl, '_blank'); };
 
-  // Non-flickering Live Compile Phase updater (feeds pack1-sync.js's single timer)
+  // Non-flickering Live Compile Phase watcher
   let progTimer = null;
   function startCompileProgressWatcher() {
     const compileBtn = document.getElementById('compileBtn');
@@ -610,15 +890,17 @@
 
   function mountEntryPoints() {
     loadCurrentVersion();
+    mountAppearanceZoomControl();
     startCompileProgressWatcher();
 
+    // Distinct, labeled "Updates" pill button in Home topbar
     const homeAnchor = document.getElementById('homeGitSyncBtn') || document.getElementById('homeThemeBtn');
     if (homeAnchor && homeAnchor.parentNode && !document.getElementById('homeUpdaterBtn')) {
       const btn = document.createElement('button');
       btn.id = 'homeUpdaterBtn';
-      btn.className = 'icon-btn';
-      btn.title = 'Software Updates';
-      btn.innerHTML = '<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
+      btn.type = 'button';
+      btn.title = 'Check for LaTeX Studio Updates';
+      btn.innerHTML = `${UPDATE_ICON_SVG}<span>Updates</span><span class="p29-upd-dot" title="Update available"></span>`;
       btn.onclick = openUpdaterModal;
       homeAnchor.parentNode.insertBefore(btn, homeAnchor);
     }
@@ -628,10 +910,10 @@
       const row = document.createElement('div');
       row.style.cssText = 'border-top:1px solid var(--border);margin-top:8px;padding-top:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;';
       row.innerHTML = `
-        <div class="gset-label"><b>Offline Engine &amp; Software Updates</b><span>Scan storage, prepare LaTeX kits, or check for app updates</span></div>
+        <div class="gset-label"><b>Offline Engine &amp; App Updates</b><span>Prepare LaTeX kits or install the latest LaTeX Studio update</span></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button id="gsetSetupBtn" type="button" class="ghost-btn" style="height:30px;font-size:11.8px;">Prepare Engine</button>
-          <button id="gsetUpdaterBtn" type="button" class="ghost-btn" style="height:30px;font-size:11.8px;">Software Update</button>
+          <button id="gsetUpdaterBtn" type="button" class="ghost-btn" style="height:30px;font-size:11.8px;">App Updates</button>
         </div>
       `;
       wfPane.appendChild(row);
@@ -645,8 +927,9 @@
       };
     }
 
-    // Automatically scan local TeX storage shortly after launch; open Setup Panel if needed
+    // Scan local TeX cache on launch + quietly check for app updates once
     setTimeout(() => pollSetupStatus(true), 650);
+    setTimeout(() => checkOnlineUpdate(true), 2200);
   }
 
   if (window.LSBus && typeof window.LSBus.onReady === 'function') {

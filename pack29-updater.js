@@ -11,14 +11,14 @@ const DEFAULT_REPO = 'iaabitsallaboutboys/latex-studio';
 const PRESERVE_TOP = new Set([
   'projects', 'history', 'collab-history', '.git', 'android', '.github',
   'config.json', 'shares.json', 'custom-snippets.json', 'project-activity.json',
-  '.apk_bundle_id', '.bundle_id'
+  'studio-kits-ready.json', '.apk_bundle_id', '.bundle_id'
 ]);
 
 const ENGINE_KITS = [
   {
     id: 'core',
     name: 'Core Engine & Articles',
-    desc: 'Builds native XeTeX format + article, geometry, lmodern, hyperref',
+    desc: 'Native XeTeX format + article, geometry, lmodern, hyperref',
     required: true,
     tex: [
       '\\documentclass[12pt]{article}',
@@ -146,7 +146,7 @@ function registerPack29Routes(app, opts = {}) {
     limits: { fileSize: 80 * 1024 * 1024 }
   });
 
-  let cachedUserCacheDir = null;
+  let cachedCliCacheDir = null;
   function runProbe(args, cwd, timeout = 10000) {
     const tecBin = process.env.TECTONIC_BIN || 'tectonic';
     return new Promise((resolve) => {
@@ -163,72 +163,111 @@ function registerPack29Routes(app, opts = {}) {
     });
   }
 
-  async function resolveCacheDir() {
-    if (cachedUserCacheDir) return cachedUserCacheDir;
-    const res = await runProbe(['-X', 'show', 'user-cache-dir'], appDir, 8000);
-    if (res.ok && res.stdout) {
-      cachedUserCacheDir = res.stdout;
-      return cachedUserCacheDir;
+  async function getCandidateCacheDirs() {
+    if (cachedCliCacheDir === null) {
+      const res = await runProbe(['-X', 'show', 'user-cache-dir'], appDir, 8000);
+      cachedCliCacheDir = (res.ok && res.stdout) ? res.stdout : '';
     }
-    const fallback = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'Tectonic');
-    cachedUserCacheDir = fallback;
-    return fallback;
-  }
+    const home = process.env.HOME || os.homedir();
+    const xdg = process.env.XDG_CACHE_HOME || path.join(home, '.cache');
+    const raw = [
+      cachedCliCacheDir,
+      path.join(xdg, 'Tectonic'),
+      path.join(xdg, 'tectonic'),
+      path.join(home, '.cache', 'Tectonic'),
+      path.join(home, '.cache', 'tectonic'),
+      path.join(home, '.local', 'share', 'Tectonic')
+    ].filter(Boolean);
 
-  function kitsStampPath(cacheDir) {
-    return path.join(cacheDir, 'studio-kits-ready.json');
-  }
-
-  function readKitsStamp(cacheDir) {
-    try {
-      const p = kitsStampPath(cacheDir);
-      if (fs.existsSync(p)) return JSON.parse(fs.readFileSync(p, 'utf8')) || {};
-    } catch {}
-    return {};
-  }
-
-  function writeKitsStamp(cacheDir, data) {
-    try {
-      fs.mkdirSync(cacheDir, { recursive: true });
-      fs.writeFileSync(kitsStampPath(cacheDir), JSON.stringify(data, null, 2), 'utf8');
-    } catch {}
-  }
-
-  function scanStorageStats(cacheDir) {
-    let cachedFiles = 0;
-    let totalBytes = 0;
-    let hasFormat = false;
-    const walk = (d) => {
-      let entries;
-      try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
-      for (const e of entries) {
-        const full = path.join(d, e.name);
-        if (e.isDirectory()) walk(full);
-        else {
-          cachedFiles++;
-          try { totalBytes += fs.statSync(full).size; } catch {}
-        }
+    const uniq = [];
+    const seen = new Set();
+    for (const d of raw) {
+      let key = d;
+      try { if (fs.existsSync(d)) key = fs.realpathSync(d); } catch {}
+      if (!seen.has(key)) {
+        seen.add(key);
+        uniq.push(d);
       }
-    };
-    try {
-      if (fs.existsSync(path.join(cacheDir, 'files'))) walk(path.join(cacheDir, 'files'));
-      const fmtDir = path.join(cacheDir, 'formats');
-      if (fs.existsSync(fmtDir)) {
-        const fmts = fs.readdirSync(fmtDir);
-        hasFormat = fmts.length > 0;
-        for (const f of fmts) {
-          try { totalBytes += fs.statSync(path.join(fmtDir, f)).size; } catch {}
+    }
+    return uniq;
+  }
+
+  // Always store persistent kit stamp inside appDir (preserved across OTA updates)
+  const appStampFile = path.join(appDir, 'studio-kits-ready.json');
+
+  function readKitsStamp(candidateDirs = []) {
+    const merged = {};
+    const paths = [appStampFile, ...candidateDirs.map(d => path.join(d, 'studio-kits-ready.json'))];
+    for (const p of paths) {
+      try {
+        if (fs.existsSync(p)) {
+          const d = JSON.parse(fs.readFileSync(p, 'utf8'));
+          if (d && typeof d === 'object') Object.assign(merged, d);
         }
-      }
+      } catch {}
+    }
+    return merged;
+  }
+
+  function writeKitsStamp(data) {
+    try {
+      fs.writeFileSync(appStampFile, JSON.stringify(data, null, 2), 'utf8');
     } catch {}
+  }
+
+  function scanStorageStats(candidateDirs) {
+    let bestDir = candidateDirs[0] || '';
+    let bestFiles = 0;
+    let bestBytes = 0;
+    let anyFormat = false;
+
+    for (const dir of candidateDirs) {
+      if (!fs.existsSync(dir)) continue;
+      let files = 0;
+      let bytes = 0;
+      let hasFmt = false;
+
+      const walk = (d, depth = 0) => {
+        if (depth > 5) return;
+        let entries;
+        try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+        for (const e of entries) {
+          if (e.name === 'studio-kits-ready.json') continue;
+          const full = path.join(d, e.name);
+          if (e.isDirectory()) {
+            if (e.name === 'formats') {
+              try {
+                const sub = fs.readdirSync(full);
+                if (sub.length > 0) hasFmt = true;
+              } catch {}
+            }
+            walk(full, depth + 1);
+          } else {
+            files++;
+            if (e.name.endsWith('.fmt')) hasFmt = true;
+            try { bytes += fs.statSync(full).size; } catch {}
+          }
+        }
+      };
+
+      walk(dir, 0);
+      if (hasFmt) anyFormat = true;
+      if (files > bestFiles || (hasFmt && bestFiles === 0)) {
+        bestDir = dir;
+        bestFiles = files;
+        bestBytes = bytes;
+      }
+    }
+
     return {
-      cachedFiles,
-      cacheSizeMb: Number((totalBytes / (1024 * 1024)).toFixed(1)),
-      hasFormat
+      cacheDir: bestDir,
+      cachedFiles: bestFiles,
+      cacheSizeMb: Number((bestBytes / (1024 * 1024)).toFixed(1)),
+      hasFormat: anyFormat
     };
   }
 
-  // Background sequential engine kit installer state
+  // Sequential engine kit installer state
   let setupChild = null;
   const setupState = {
     running: false,
@@ -242,14 +281,62 @@ function registerPack29Routes(app, opts = {}) {
     downloads: 0,
     percent: 0,
     startedAt: 0,
+    finishedAt: 0,
     error: ''
   };
 
-  async function runSetupQueue(kitIds) {
-    const cacheDir = await resolveCacheDir();
-    const stamp = readKitsStamp(cacheDir);
-    const selected = ENGINE_KITS.filter(k => kitIds.includes(k.id));
-    if (!selected.length) return;
+  function runTectonicKit(tecBin, kitDir, onlyCached, kitName) {
+    return new Promise((resolve) => {
+      const args = onlyCached ? ['--only-cached', '--reruns', '0', 'kit.tex'] : ['--reruns', '0', 'kit.tex'];
+      const child = spawn(tecBin, args, { cwd: kitDir });
+      setupChild = child;
+      let errTail = '';
+
+      const handleChunk = (buf) => {
+        const text = buf.toString('utf8');
+        errTail = (errTail + text).slice(-1200);
+        for (const raw of text.split(/\r?\n/)) {
+          const line = raw.trim();
+          if (!line) continue;
+          if (/downloading\s+/i.test(line)) {
+            setupState.downloads++;
+            const m = line.match(/downloading\s+([^\s]+)/i);
+            setupState.phase = m
+              ? `Downloading ${m[1]} (${setupState.downloads})...`
+              : `Downloading packages (${setupState.downloads})...`;
+          } else if (/generating format/i.test(line)) {
+            setupState.phase = 'Building native XeTeX format (one-time)...';
+          } else if (/running tex/i.test(line)) {
+            setupState.phase = `Verifying ${kitName}...`;
+          } else if (/running xdvipdfmx/i.test(line)) {
+            setupState.phase = `Finalizing ${kitName}...`;
+          }
+        }
+      };
+
+      if (child.stdout) child.stdout.on('data', handleChunk);
+      if (child.stderr) child.stderr.on('data', handleChunk);
+      child.on('error', (err) => resolve({ code: 1, errTail: err.message }));
+      child.on('close', (code) => {
+        setupChild = null;
+        resolve({ code: code || 0, errTail });
+      });
+    });
+  }
+
+  async function runSetupQueue(kitIds, force = false) {
+    const candDirs = await getCandidateCacheDirs();
+    const stamp = readKitsStamp(candDirs);
+
+    // Filter out already-ready kits unless force=true so we NEVER repeatedly re-download
+    const selected = ENGINE_KITS.filter(k => kitIds.includes(k.id) && (force || !stamp[k.id]));
+    if (!selected.length) {
+      setupState.running = false;
+      setupState.percent = 100;
+      setupState.phase = 'All selected kits are already ready for offline compiling!';
+      setupState.finishedAt = Date.now();
+      return;
+    }
 
     setupState.running = true;
     setupState.cancelled = false;
@@ -259,6 +346,7 @@ function registerPack29Routes(app, opts = {}) {
     setupState.downloads = 0;
     setupState.percent = 4;
     setupState.startedAt = Date.now();
+    setupState.finishedAt = 0;
     setupState.error = '';
 
     const tecBin = process.env.TECTONIC_BIN || 'tectonic';
@@ -270,64 +358,30 @@ function registerPack29Routes(app, opts = {}) {
         const kit = selected[i];
         setupState.currentKitId = kit.id;
         setupState.currentKitName = kit.name;
-        setupState.phase = `Preparing ${kit.name}...`;
-        setupState.percent = Math.round(((i + 0.1) / selected.length) * 100);
+        setupState.phase = `Checking ${kit.name}...`;
+        setupState.percent = Math.round(((i + 0.15) / selected.length) * 100);
 
         const kitDir = path.join(tmpBase, kit.id);
         fs.mkdirSync(kitDir, { recursive: true });
-        const texPath = path.join(kitDir, 'kit.tex');
-        fs.writeFileSync(texPath, kit.tex, 'utf8');
+        fs.writeFileSync(path.join(kitDir, 'kit.tex'), kit.tex, 'utf8');
 
-        const exitCode = await new Promise((resolve) => {
-          const child = spawn(tecBin, ['--reruns', '0', 'kit.tex'], { cwd: kitDir });
-          setupChild = child;
-          let errTail = '';
-
-          const handleChunk = (buf) => {
-            const text = buf.toString('utf8');
-            errTail = (errTail + text).slice(-1200);
-            for (const raw of text.split(/\r?\n/)) {
-              const line = raw.trim();
-              if (!line) continue;
-              if (/downloading\s+/i.test(line)) {
-                setupState.downloads++;
-                const m = line.match(/downloading\s+([^\s]+)/i);
-                setupState.phase = m
-                  ? `Downloading ${m[1]} (${setupState.downloads} files)...`
-                  : `Downloading packages (${setupState.downloads} files)...`;
-              } else if (/generating format/i.test(line)) {
-                setupState.phase = 'Building native XeTeX format (one-time)...';
-              } else if (/running tex/i.test(line)) {
-                setupState.phase = `Verifying ${kit.name}...`;
-              } else if (/running xdvipdfmx/i.test(line)) {
-                setupState.phase = `Finalizing ${kit.name}...`;
-              }
-            }
-          };
-
-          if (child.stdout) child.stdout.on('data', handleChunk);
-          if (child.stderr) child.stderr.on('data', handleChunk);
-          child.on('error', (err) => {
-            setupState.error = err.message;
-            resolve(1);
-          });
-          child.on('close', (code) => {
-            setupChild = null;
-            if (code !== 0 && !setupState.cancelled) {
-              const firstErr = errTail.split(/\r?\n/).find(l => /error:/i.test(l)) || errTail.slice(-220);
-              setupState.error = `${kit.name}: ${firstErr.trim()}`;
-            }
-            resolve(code || 0);
-          });
-        });
+        // 1. Try instant offline verification first (zero network!)
+        let res = await runTectonicKit(tecBin, kitDir, true, kit.name);
+        // 2. Only fetch from internet if a package is missing from local cache
+        if (res.code !== 0 && !setupState.cancelled) {
+          setupState.phase = `Downloading ${kit.name}...`;
+          res = await runTectonicKit(tecBin, kitDir, false, kit.name);
+        }
 
         if (setupState.cancelled) break;
-        if (exitCode === 0) {
+        if (res.code === 0) {
           setupState.completed.push(kit.id);
-          stamp[kit.id] = { readyAt: new Date().toISOString() };
-          writeKitsStamp(cacheDir, stamp);
+          stamp[kit.id] = { readyAt: new Date().toISOString(), verified: true };
+          writeKitsStamp(stamp);
         } else {
           setupState.failed.push(kit.id);
+          const firstErr = res.errTail.split(/\r?\n/).find(l => /error:/i.test(l)) || res.errTail.slice(-220);
+          setupState.error = `${kit.name}: ${firstErr.trim() || 'Failed to prepare'}`;
         }
         setupState.percent = Math.round(((i + 1) / selected.length) * 100);
       }
@@ -336,10 +390,11 @@ function registerPack29Routes(app, opts = {}) {
       setupChild = null;
       setupState.running = false;
       setupState.currentKitId = null;
+      setupState.finishedAt = Date.now();
       if (setupState.cancelled) {
         setupState.phase = 'Setup paused.';
       } else if (setupState.failed.length) {
-        setupState.phase = 'Finished with some errors (check internet & retry).';
+        setupState.phase = 'Finished with some errors (check connection & retry).';
       } else {
         setupState.percent = 100;
         setupState.phase = 'All selected kits are ready for offline compiling!';
@@ -350,27 +405,26 @@ function registerPack29Routes(app, opts = {}) {
   app.get('/api/studio/setup-status', async (req, res) => {
     if (!isLocalhostReq(req)) return res.status(403).json({ ok: false, error: 'Host only' });
     try {
-      const cacheDir = await resolveCacheDir();
-      const stats = scanStorageStats(cacheDir);
-      const stamp = readKitsStamp(cacheDir);
-      const isTermuxWarm = (process.env.STUDIO_APP_MODE || 'termux') !== 'android' && stats.hasFormat && stats.cachedFiles > 80;
+      const candDirs = await getCandidateCacheDirs();
+      const stats = scanStorageStats(candDirs);
+      const stamp = readKitsStamp(candDirs);
+      const isTermuxWarm = (process.env.STUDIO_APP_MODE || 'termux') !== 'android' && stats.hasFormat && stats.cachedFiles > 50;
 
       const kits = ENGINE_KITS.map(k => ({
         id: k.id,
         name: k.name,
         desc: k.desc,
         required: k.required,
-        ready: Boolean((stamp[k.id] && stats.hasFormat) || (k.id === 'core' && stats.hasFormat && stats.cachedFiles > 50) || isTermuxWarm)
+        ready: Boolean(stamp[k.id]?.verified || stamp[k.id]?.readyAt || (k.id === 'core' && stats.hasFormat && stats.cachedFiles > 40) || isTermuxWarm)
       }));
 
       const coreReady = kits.find(k => k.id === 'core')?.ready;
       const beamerReady = kits.find(k => k.id === 'beamer')?.ready;
-      const needsSetup = !stats.hasFormat || !coreReady || !beamerReady;
+      const needsSetup = !coreReady || !beamerReady;
 
       res.json({
         ok: true,
         appMode: process.env.STUDIO_APP_MODE || 'termux',
-        cacheDir,
         ...stats,
         needsSetup,
         kits,
@@ -384,13 +438,13 @@ function registerPack29Routes(app, opts = {}) {
   app.post('/api/studio/setup-run', (req, res) => {
     if (!isLocalhostReq(req)) return res.status(403).json({ ok: false, error: 'Host only' });
     if (setupState.running) return res.json({ ok: true, alreadyRunning: true });
+    const force = Boolean(req.body?.force);
     const reqKits = Array.isArray(req.body?.kits) && req.body.kits.length
       ? req.body.kits.map(String)
       : ENGINE_KITS.map(k => k.id);
-    // Ensure 'core' always goes first if selected
     const ordered = ENGINE_KITS.map(k => k.id).filter(id => reqKits.includes(id));
     if (!ordered.length) return res.status(400).json({ ok: false, error: 'Select at least one kit' });
-    runSetupQueue(ordered).catch(err => {
+    runSetupQueue(ordered, force).catch(err => {
       setupState.running = false;
       setupState.error = err.message;
     });
@@ -410,8 +464,8 @@ function registerPack29Routes(app, opts = {}) {
     if (!isLocalhostReq(req)) return res.status(403).json({ ok: false, error: 'Host only' });
     (async () => {
       const ver = await runProbe(['--version'], appDir, 8000);
-      const cacheDir = await resolveCacheDir();
-      const stats = scanStorageStats(cacheDir);
+      const candDirs = await getCandidateCacheDirs();
+      const stats = scanStorageStats(candDirs);
 
       let testCompile = null;
       if (req.query.test === '1') {
@@ -430,7 +484,7 @@ function registerPack29Routes(app, opts = {}) {
         tectonicBin: process.env.TECTONIC_BIN || 'tectonic',
         tectonicVersion: ver.stdout || ver.stderr || ver.error,
         tectonicOk: ver.ok,
-        cacheDir,
+        cacheDir: stats.cacheDir,
         cachedFiles: stats.cachedFiles,
         cacheSizeMb: stats.cacheSizeMb,
         hasFormats: stats.hasFormat,
@@ -460,7 +514,7 @@ function registerPack29Routes(app, opts = {}) {
           feedUrl,
           reachable: false,
           privateOrMissing: true,
-          message: 'Online updates are not published yet. If you received an update file directly, tap Install Local Update (.zip) below.'
+          message: 'No public update found yet. If you received a local .zip update, tap Install Local Update below.'
         });
       }
       if (!r.ok) throw new Error(`Update server responded HTTP ${r.status}`);

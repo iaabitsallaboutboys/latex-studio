@@ -313,10 +313,10 @@
           : (data.turbo.passes ? `${data.turbo.passes}p` : data.turbo.modeLabel);
         const badge = data.turbo.cacheHit
           ? `⚡ ${fmtTime(data.turbo.durationMs)} · Cached`
-          : `⚡ ${fmtTime(data.turbo.durationMs)} · ${data.turbo.modeLabel} (${extra})`;
+          : `⚡ ${fmtTime(data.turbo.durationMs)} · ${data.turbo.modeLabel}`;
         setTimeout(() => {
           const stTxt = document.getElementById('statusText');
-          if (stTxt && !/error|fail/i.test(stTxt.textContent || '')) stTxt.textContent = badge;
+          if (stTxt && !/error|fail/i.test(stTxt.textContent || '')) { stTxt.textContent = badge; const sp = document.getElementById('statusPill'); if (sp) sp.title = `${badge} (${extra}) — tap for Turbo stats`; }
         }, 90);
       }
     }, 30);
