@@ -11,104 +11,8 @@
   const style = document.createElement('style');
   style.id = 'pack28Styles';
   style.textContent = `
-    /* ---------- 1. OPEN-FILE TAB STRIP ---------- */
-    #p28TabStrip {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      height: 31px;
-      padding: 3px 8px 0;
-      background: var(--panel);
-      border-bottom: 1px solid var(--border);
-      overflow-x: auto;
-      overflow-y: hidden;
-      scrollbar-width: none;
-      flex-shrink: 0;
-      user-select: none;
-    }
-    #p28TabStrip::-webkit-scrollbar { display: none; }
-    #p28TabStrip:empty { display: none; }
-
-    .p28-tab {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      height: 27px;
-      max-width: 180px;
-      padding: 0 7px 0 9px;
-      border-radius: 8px 8px 0 0;
-      border: 1px solid transparent;
-      border-bottom: none;
-      background: transparent;
-      color: var(--muted);
-      font-size: 11.5px;
-      font-weight: 500;
-      cursor: pointer;
-      flex-shrink: 0;
-      transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
-    }
-    .p28-tab:hover {
-      background: var(--panel-2);
-      color: var(--text);
-    }
-    .p28-tab.active {
-      background: var(--bg);
-      color: var(--text);
-      font-weight: 600;
-      border-color: var(--border);
-      box-shadow: inset 0 2px 0 var(--accent, #6366f1);
-    }
-    .p28-tab-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      flex-shrink: 0;
-      background: var(--accent, #6366f1);
-    }
-    .p28-tab-dot.bib { background: #f59e0b; }
-    .p28-tab-dot.sty { background: #a855f7; }
-    .p28-tab-dot.img { background: #10b981; }
-    .p28-tab-dot.pdf { background: #f43f5e; }
-    .p28-tab-dot.txt { background: #64748b; }
-    .p28-tab-name {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .p28-tab-dirty {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--warn, #f59e0b);
-      flex-shrink: 0;
-      display: none;
-    }
-    .p28-tab.dirty .p28-tab-dirty { display: inline-block; }
-    .p28-tab-close {
-      width: 17px !important;
-      height: 17px !important;
-      min-width: 17px !important;
-      padding: 0 !important;
-      border: none !important;
-      border-radius: 4px !important;
-      background: transparent !important;
-      color: var(--muted) !important;
-      font-size: 11px !important;
-      line-height: 1;
-      display: inline-flex !important;
-      align-items: center;
-      justify-content: center;
-      opacity: 0.55;
-      cursor: pointer;
-    }
-    .p28-tab:hover .p28-tab-close,
-    .p28-tab.active .p28-tab-close { opacity: 0.9; }
-    .p28-tab-close:hover {
-      background: rgba(239, 68, 68, 0.16) !important;
-      color: #ef4444 !important;
-      opacity: 1 !important;
-    }
+    /* ---------- 1. TOOLBAR CLEANUP (Hide orphaned leading dividers before Save) ---------- */
+    #edActionBar > .ed-sep { display: none !important; }
 
     /* ---------- 2. PDF FLOATING BAR ERGONOMICS + NIGHT-PAPER MODE ---------- */
     .pdf-floating-bar {
@@ -1305,144 +1209,17 @@
   }
 
   // =========================================================================
-  // FEATURE 1: OPEN-FILE TAB STRIP (Above Editor Toolbar)
+  // FEATURE 1: ENHANCE NATIVE #edTabsStrip (Middle-click to close, zero duplicate bar)
   // =========================================================================
-  const TABS_KEY = 'ls_open_tabs_v1';
-  const editorPane = document.getElementById('editorPane');
-  const edActionBar = document.getElementById('edActionBar');
-  const tabStrip = document.createElement('div');
-  tabStrip.id = 'p28TabStrip';
-  if (editorPane) {
-    editorPane.insertBefore(tabStrip, edActionBar || editorPane.firstChild);
-  }
-
-  function loadAllTabMap() {
-    try { return JSON.parse(localStorage.getItem(TABS_KEY) || '{}') || {}; } catch { return {}; }
-  }
-  function saveAllTabMap(map) {
-    try { localStorage.setItem(TABS_KEY, JSON.stringify(map)); } catch {}
-  }
-  function getProjectTabs(proj) {
-    if (!proj) return [];
-    const m = loadAllTabMap();
-    return Array.isArray(m[proj]) ? m[proj] : [];
-  }
-  function setProjectTabs(proj, list) {
-    if (!proj) return;
-    const m = loadAllTabMap();
-    m[proj] = list.slice(-14); // cap at 14 clean tabs
-    saveAllTabMap(m);
-  }
-
-  function tabDotClass(name) {
-    const low = String(name || '').toLowerCase();
-    if (low.endsWith('.bib')) return 'bib';
-    if (low.endsWith('.sty') || low.endsWith('.cls')) return 'sty';
-    if (low.endsWith('.pdf')) return 'pdf';
-    if (/\.(png|jpe?g|gif|webp|svg)$/.test(low)) return 'img';
-    if (!low.endsWith('.tex')) return 'txt';
-    return '';
-  }
-
-  function renderTabs() {
-    const proj = typeof currentProject !== 'undefined' ? currentProject : '';
-    const active = typeof currentFile !== 'undefined' ? currentFile : '';
-    const dirty = typeof isDirty !== 'undefined' ? Boolean(isDirty) : false;
-    const tabs = getProjectTabs(proj);
-
-    tabStrip.innerHTML = '';
-    if (!proj || !tabs.length) return;
-
-    for (const file of tabs) {
-      const tab = document.createElement('div');
-      const isAct = file === active;
-      tab.className = 'p28-tab' + (isAct ? ' active' : '') + (isAct && dirty ? ' dirty' : '');
-      tab.dataset.file = file;
-      tab.title = file;
-      const base = file.split('/').pop();
-      tab.innerHTML = `
-        <span class="p28-tab-dot ${tabDotClass(file)}"></span>
-        <span class="p28-tab-name">${esc(base)}</span>
-        <span class="p28-tab-dirty" title="Unsaved changes"></span>
-        <button type="button" class="p28-tab-close" title="Close tab">&#10005;</button>
-      `;
-
-      tab.onclick = (e) => {
-        if (e.target.closest('.p28-tab-close')) return;
-        if (file !== currentFile && typeof window.openFile === 'function') {
-          window.openFile(file);
-        }
-      };
-      tab.onauxclick = (e) => {
-        if (e.button === 1) {
-          e.preventDefault();
-          closeTab(file);
-        }
-      };
-      tab.querySelector('.p28-tab-close').onclick = (e) => {
-        e.stopPropagation();
-        closeTab(file);
-      };
-      tab.oncontextmenu = async (e) => {
-        e.preventDefault();
-        const others = tabs.filter(t => t !== file);
-        if (!others.length) return;
-        setProjectTabs(proj, [file]);
-        if (file !== currentFile && typeof window.openFile === 'function') await window.openFile(file);
-        renderTabs();
-        if (typeof setStatus === 'function') setStatus('Closed other tabs', 'ok');
-      };
-
-      tabStrip.appendChild(tab);
-      if (isAct) {
-        requestAnimationFrame(() => tab.scrollIntoView({ inline: 'nearest', block: 'nearest' }));
-      }
+  document.addEventListener('auxclick', (e) => {
+    if (e.button !== 1) return;
+    const tab = e.target.closest?.('#edTabsStrip .ed-tab');
+    const closeBtn = tab?.querySelector('.ed-tab-close');
+    if (closeBtn) {
+      e.preventDefault();
+      closeBtn.click();
     }
-  }
-
-  async function closeTab(file) {
-    const proj = typeof currentProject !== 'undefined' ? currentProject : '';
-    if (!proj) return;
-    if (file === currentFile && typeof isDirty !== 'undefined' && isDirty && typeof window.confirmUnsavedChanges === 'function') {
-      const ok = await window.confirmUnsavedChanges(`closing "${file.split('/').pop()}"`);
-      if (!ok) return;
-    }
-    const tabs = getProjectTabs(proj);
-    const idx = tabs.indexOf(file);
-    if (idx === -1) return;
-    tabs.splice(idx, 1);
-    setProjectTabs(proj, tabs);
-
-    if (file === currentFile && tabs.length) {
-      const next = tabs[Math.min(idx, tabs.length - 1)];
-      if (typeof window.openFile === 'function') await window.openFile(next);
-    }
-    renderTabs();
-  }
-
-  function addOrActivateTab(file) {
-    const proj = typeof currentProject !== 'undefined' ? currentProject : '';
-    if (!proj || !file) return;
-    const tabs = getProjectTabs(proj);
-    if (!tabs.includes(file)) {
-      tabs.push(file);
-      setProjectTabs(proj, tabs);
-    }
-    renderTabs();
-  }
-
-  function pruneDeletedTabs() {
-    const proj = typeof currentProject !== 'undefined' ? currentProject : '';
-    if (!proj) return;
-    const existing = new Set([...document.querySelectorAll('#fileList .file-item')].map(el => el.dataset.name));
-    if (!existing.size) return;
-    const tabs = getProjectTabs(proj).filter(f => existing.has(f));
-    if (typeof currentFile !== 'undefined' && currentFile && existing.has(currentFile) && !tabs.includes(currentFile)) {
-      tabs.push(currentFile);
-    }
-    setProjectTabs(proj, tabs);
-    renderTabs();
-  }
+  });
 
   // =========================================================================
   // FEATURE 2: PDF NIGHT-PAPER TOGGLE
@@ -2026,36 +1803,12 @@
       const wrappedOpen = async function(name) {
         const res = await origOpenFile28.apply(this, arguments);
         if (res !== false) {
-          addOrActivateTab(name);
           scheduleColorScan(70);
         }
         return res;
       };
       wrappedOpen.__p28Wrapped = true;
       window.openFile = wrappedOpen;
-    }
-
-    const origLoadFiles28 = window.loadFiles;
-    if (typeof origLoadFiles28 === 'function' && !origLoadFiles28.__p28Wrapped) {
-      const wrappedLoad = async function() {
-        const r = await origLoadFiles28.apply(this, arguments);
-        pruneDeletedTabs();
-        return r;
-      };
-      wrappedLoad.__p28Wrapped = true;
-      window.loadFiles = wrappedLoad;
-    }
-
-    const origDirty28 = window.setDirtyIndicator;
-    if (typeof origDirty28 === 'function' && !origDirty28.__p28Wrapped) {
-      const wrappedDirty = function(dirty) {
-        const r = origDirty28.apply(this, arguments);
-        const actTab = tabStrip.querySelector('.p28-tab.active');
-        if (actTab) actTab.classList.toggle('dirty', Boolean(dirty));
-        return r;
-      };
-      wrappedDirty.__p28Wrapped = true;
-      window.setDirtyIndicator = wrappedDirty;
     }
 
     const origDrawPdf28 = window.drawPdfPages;
@@ -2070,11 +1823,6 @@
       };
       wrappedDraw.__p28Wrapped = true;
       window.drawPdfPages = wrappedDraw;
-    }
-
-    // Seed current open file into tab strip if already loaded
-    if (typeof currentFile !== 'undefined' && currentFile) {
-      addOrActivateTab(currentFile);
     }
   }
 
