@@ -6,13 +6,17 @@
   style.textContent = `
     .hist-modal {
       width: 960px !important;
-      max-width: 96vw !important;
+      max-width: calc(100vw - 16px) !important;
       height: 86dvh;
-      max-height: 86dvh;
+      max-height: calc(100dvh - 16px) !important;
       padding: 0 !important;
       gap: 0 !important;
-      overflow: hidden;
+      display: flex !important;
+      flex-direction: column !important;
+      overflow: hidden !important;
+      box-sizing: border-box;
     }
+    .hist-modal * { box-sizing: border-box; }
     .hist-head {
       padding: 12px 16px;
       border-bottom: 1px solid var(--border);
@@ -20,7 +24,17 @@
       align-items: center;
       gap: 8px;
       flex-shrink: 0;
+      min-width: 0;
     }
+    .hist-head h3 {
+      margin: 0;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .hist-head .view-toggle { flex-shrink: 0; }
+    .hist-head #histCloseBtn { flex-shrink: 0; }
     .hist-create-bar {
       padding: 9px 14px;
       border-bottom: 1px solid var(--border);
@@ -29,11 +43,13 @@
       align-items: center;
       gap: 8px;
       flex-shrink: 0;
+      min-width: 0;
     }
-    .hist-create-bar input { flex: 1; height: 30px; font-size: 12.5px; }
+    .hist-create-bar input { flex: 1 1 auto; min-width: 0; height: 30px; font-size: 12.5px; }
+    .hist-create-bar button { flex-shrink: 0; white-space: nowrap; }
 
     .hist-body {
-      flex: 1;
+      flex: 1 1 auto;
       display: flex;
       min-height: 0;
       overflow: hidden;
@@ -46,16 +62,47 @@
       flex-direction: column;
       background: var(--panel);
       overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
       padding: 8px;
       gap: 6px;
     }
     @media (max-width: 720px) {
+      .hist-modal {
+        width: calc(100vw - 16px) !important;
+        height: calc(100dvh - 16px) !important;
+      }
+      .hist-head {
+        padding: 9px 12px;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .hist-head h3 {
+        font-size: 13.5px;
+        flex: 1 1 120px;
+      }
+      .hist-head .spacer { display: none; }
+      .hist-head .view-toggle { order: 3; width: 100%; display: flex; }
+      .hist-head .view-toggle button { flex: 1; font-size: 11.5px; height: 26px; }
+      .hist-head #histCloseBtn { order: 2; margin-left: auto; }
+      .hist-create-bar {
+        padding: 7px 10px;
+        gap: 6px;
+      }
       .hist-body { flex-direction: column; }
       .hist-list-pane {
         width: 100%;
-        max-height: 175px;
+        flex: 0 0 auto;
+        max-height: min(32%, 175px);
         border-right: none;
         border-bottom: 1px solid var(--border);
+      }
+      .hist-diff-pane {
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+      .diff-action-bar {
+        padding: 6px 10px;
+        gap: 6px;
       }
     }
 
@@ -98,8 +145,9 @@
 
     /* Diff Viewer Right Pane */
     .hist-diff-pane {
-      flex: 1;
+      flex: 1 1 auto;
       min-width: 0;
+      min-height: 0;
       display: flex;
       flex-direction: column;
       background: var(--bg);
@@ -113,8 +161,11 @@
       align-items: center;
       gap: 6px;
       overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
       flex-shrink: 0;
     }
+    .diff-file-bar::-webkit-scrollbar { display: none; }
     .diff-file-pill {
       height: 25px;
       padding: 0 9px;
@@ -129,6 +180,7 @@
       gap: 5px;
       cursor: pointer;
       white-space: nowrap;
+      flex-shrink: 0;
     }
     .diff-file-pill.active { background: var(--accent-soft); border-color: var(--accent); color: var(--text); font-weight: 600; }
     .df-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
@@ -151,8 +203,10 @@
     .diff-stat-del { color: var(--danger); font-family: monospace; font-weight: 600; }
 
     .diff-scroll {
-      flex: 1;
+      flex: 1 1 auto;
+      min-height: 0;
       overflow: auto;
+      -webkit-overflow-scrolling: touch;
       font-family: "JetBrains Mono", Menlo, Consolas, monospace;
       font-size: 12px;
       line-height: 1.5;

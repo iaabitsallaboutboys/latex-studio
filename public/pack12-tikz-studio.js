@@ -7,30 +7,60 @@
     #tikzStudioModal { z-index: 75 !important; }
     .tz-modal {
       width: 1120px !important;
-      max-width: 97vw !important;
+      max-width: calc(100vw - 16px) !important;
       height: 90dvh;
-      max-height: 90dvh;
+      max-height: calc(100dvh - 16px) !important;
       padding: 0 !important;
       gap: 0 !important;
-      overflow: hidden;
+      display: flex !important;
+      flex-direction: column !important;
+      overflow: hidden !important;
+      box-sizing: border-box;
     }
+    .tz-modal * { box-sizing: border-box; }
     .tz-head {
-      padding: 9px 14px;
+      padding: 8px 14px;
       border-bottom: 1px solid var(--border);
       display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
+      flex-direction: column;
+      gap: 7px;
       flex-shrink: 0;
+      min-width: 0;
     }
+    .tz-head-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      min-width: 0;
+    }
+    .tz-head-top h3 {
+      margin: 0;
+      font-size: 14.5px;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tz-head-top .spacer { flex: 1 1 auto; min-width: 4px; }
+    .tz-head-top button { flex-shrink: 0; }
     .tz-tabs {
-      display: inline-flex;
+      display: flex;
+      align-items: center;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      overflow-y: hidden;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
       background: var(--panel-2);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 2px;
       gap: 2px;
+      width: 100%;
+      flex-shrink: 0;
     }
+    .tz-tabs::-webkit-scrollbar { display: none; }
     .tz-tab {
       height: 27px;
       padding: 0 11px;
@@ -40,10 +70,12 @@
       color: var(--muted);
       font-size: 12px;
       font-weight: 500;
+      flex-shrink: 0;
+      white-space: nowrap;
     }
     .tz-tab.active { background: var(--accent-soft); color: var(--text); font-weight: 600; }
 
-    .tz-pane { flex: 1; min-height: 0; display: none; flex-direction: column; overflow: hidden; }
+    .tz-pane { flex: 1 1 auto; min-height: 0; display: none; flex-direction: column; overflow: hidden; }
     .tz-pane.active { display: flex; }
 
     .tz-bar {
@@ -66,6 +98,8 @@
       color: var(--muted);
       font-size: 11.5px;
       gap: 4px;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .tz-tool:hover { color: var(--text); border-color: var(--border-strong); }
     .tz-tool.active {
@@ -82,12 +116,13 @@
     }
     [data-theme="light"] .tz-tool.paper-on { background: #d1fae5; color: #065f46; border-color: #10b981; }
 
-    .tz-split { flex: 1; min-height: 0; display: flex; overflow: hidden; }
+    .tz-split { flex: 1 1 auto; min-height: 0; display: flex; overflow: hidden; }
 
     /* Interactive Stage + Realistic Paper Sheet Backdrop */
     .tz-stage {
-      flex: 1;
+      flex: 1 1 auto;
       min-width: 0;
+      min-height: 220px;
       position: relative;
       overflow: hidden;
       background-color: var(--bg);
@@ -111,31 +146,24 @@
 
     .tz-paper-sheet {
       position: absolute;
-      inset: 14px 28px;
+      inset: 12px 22px;
       background: #ffffff;
-      border-radius: 5px;
+      border-radius: 6px;
       box-shadow: 0 18px 46px rgba(0, 0, 0, 0.42);
       pointer-events: none;
       display: none;
       flex-direction: column;
-      justify-content: space-between;
-      padding: 18px 34px;
+      justify-content: flex-end;
+      padding: 14px 24px;
       overflow: hidden;
     }
     .tz-stage.paper-mode .tz-paper-sheet { display: flex; }
     .tz-paper-margin {
       position: absolute;
-      inset: 14px 32px;
-      border-left: 1px dashed rgba(var(--accent-rgb), 0.22);
-      border-right: 1px dashed rgba(var(--accent-rgb), 0.22);
+      inset: 12px 24px;
+      border-left: 1px dashed rgba(var(--accent-rgb), 0.18);
+      border-right: 1px dashed rgba(var(--accent-rgb), 0.18);
       pointer-events: none;
-    }
-    .tz-paper-prose {
-      font-family: Georgia, "Times New Roman", serif;
-      font-size: 11px;
-      line-height: 1.55;
-      color: #94a3b8;
-      user-select: none;
     }
     .tz-paper-caption {
       text-align: center;
@@ -145,7 +173,7 @@
       margin-top: 4px;
     }
 
-    .tz-svg { position: relative; z-index: 2; width: 100%; height: 100%; display: block; }
+    .tz-svg { position: relative; z-index: 2; width: 100%; height: 100%; min-height: 220px; display: block; }
     .tz-katex-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
     .tz-lbl-badge {
       position: absolute;
@@ -186,10 +214,11 @@
       display: none;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
-      padding: 18px;
+      justify-content: flex-start;
+      padding: 14px;
       gap: 10px;
       overflow: auto;
+      -webkit-overflow-scrolling: touch;
     }
     .tz-tex-overlay.open { display: flex; }
     .tz-tex-paper {
@@ -197,22 +226,14 @@
       color: #0f172a;
       border-radius: 6px;
       box-shadow: 0 22px 60px rgba(0, 0, 0, 0.58);
-      width: min(560px, 94%);
-      padding: 24px 30px;
+      width: min(560px, 96%);
+      padding: 18px 22px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 14px;
+      gap: 12px;
     }
     .tz-tex-paper canvas { max-width: 100%; height: auto !important; display: block; }
-    .tz-tex-prose {
-      width: 100%;
-      font-family: Georgia, "Times New Roman", serif;
-      font-size: 11.5px;
-      line-height: 1.55;
-      color: #64748b;
-      text-align: justify;
-    }
     .tz-tex-cap {
       font-family: Georgia, "Times New Roman", serif;
       font-size: 12.5px;
@@ -231,8 +252,57 @@
       min-height: 0;
     }
     @media (max-width: 860px) {
-      .tz-split { flex-direction: column; }
-      .tz-side { width: 100%; height: 47%; border-left: none; border-top: 1px solid var(--border); }
+      .tz-modal {
+        width: calc(100vw - 16px) !important;
+        height: calc(100dvh - 16px) !important;
+      }
+      .tz-head { padding: 8px 10px; gap: 6px; }
+      .tz-bar {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+        padding: 6px 10px;
+      }
+      .tz-bar::-webkit-scrollbar { display: none; }
+      .tz-bar > * { flex-shrink: 0; }
+      .tz-split {
+        flex-direction: column;
+        overflow-y: auto;
+        overflow-x: hidden;
+        -webkit-overflow-scrolling: touch;
+      }
+      .tz-stage {
+        flex: 0 0 auto;
+        min-height: 250px;
+        height: 280px;
+      }
+      .tz-paper-sheet { inset: 8px 10px; padding: 10px 14px; }
+      .tz-paper-margin { inset: 8px 14px; }
+      .tz-side {
+        width: 100%;
+        height: auto;
+        flex: 0 0 auto;
+        border-left: none;
+        border-top: 1px solid var(--border);
+        overflow: visible;
+      }
+      .tz-props {
+        max-height: none;
+        overflow: visible;
+      }
+      .tz-code-box {
+        flex: 0 0 auto;
+        min-height: 175px;
+      }
+      .tz-code-box textarea {
+        min-height: 110px;
+      }
+      .cd-stage {
+        flex: 0 0 auto;
+        min-height: 240px;
+      }
     }
     .tz-props {
       padding: 10px 12px;
@@ -287,12 +357,14 @@
     .cd-cell-empty { font-size: 11px; color: var(--faint); }
 
     /* Sandbox Preview Tab */
-    .sb-split { flex: 1; min-height: 0; display: flex; overflow: hidden; }
-    @media (max-width: 820px) { .sb-split { flex-direction: column; } }
+    .sb-split { flex: 1 1 auto; min-height: 0; display: flex; overflow: hidden; }
+    @media (max-width: 860px) {
+      .sb-split { flex-direction: column; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    }
     .sb-code-pane { width: 44%; min-width: 240px; border-right: 1px solid var(--border); display: flex; flex-direction: column; background: var(--panel); padding: 10px 12px; gap: 8px; }
-    @media (max-width: 820px) { .sb-code-pane { width: 100%; height: 44%; border-right: none; border-bottom: 1px solid var(--border); } }
-    .sb-code-pane textarea { flex: 1; resize: none; font-family: "JetBrains Mono", Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; background: var(--bg); }
-    .sb-preview-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); position: relative; overflow: hidden; }
+    @media (max-width: 860px) { .sb-code-pane { width: 100%; min-width: 0; height: auto; min-height: 180px; flex: 0 0 auto; border-right: none; border-bottom: 1px solid var(--border); } }
+    .sb-code-pane textarea { flex: 1; min-height: 120px; resize: none; font-family: "JetBrains Mono", Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; background: var(--bg); }
+    .sb-preview-pane { flex: 1 1 auto; min-width: 0; min-height: 220px; display: flex; flex-direction: column; background: var(--bg); position: relative; overflow: hidden; }
     .sb-canvas-scroll {
       flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 20px;
       background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px); background-size: 20px 20px;
@@ -368,17 +440,17 @@
   modalBg.innerHTML = `
     <div class="modal tz-modal">
       <div class="tz-head">
-        <div style="display:inline-flex;align-items:center;gap:7px;">
-          <svg class="ic" style="color:var(--accent-hover);" viewBox="0 0 24 24"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.6 7.6"/><circle cx="11" cy="11" r="2"/></svg>
+        <div class="tz-head-top">
+          <svg class="ic" style="color:var(--accent-hover);flex-shrink:0;" viewBox="0 0 24 24"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.6 7.6"/><circle cx="11" cy="11" r="2"/></svg>
           <h3>TikZ Visual Studio</h3>
+          <div class="spacer"></div>
+          <button id="tzCloseBtn" class="icon-btn" title="Close (Esc)">&#10005;</button>
         </div>
         <div class="tz-tabs">
           <button class="tz-tab active" data-tab="graph">Directed Graph</button>
           <button class="tz-tab" data-tab="cd">tikz-cd Diagram</button>
           <button class="tz-tab" data-tab="sandbox">Sandbox Preview</button>
         </div>
-        <div class="spacer"></div>
-        <button id="tzCloseBtn" class="icon-btn" title="Close (Esc)">&#10005;</button>
       </div>
 
       <!-- TAB 1: FULL-FEATURED DIRECTED GRAPH BUILDER -->
@@ -421,39 +493,24 @@
           <div id="gStage" class="tz-stage paper-mode">
             <div class="tz-paper-sheet">
               <div class="tz-paper-margin"></div>
-              <div class="tz-paper-prose">
-                Consider a directed graph $E = (E^0, E^1, r, s)$ where $E^0$ denotes the set of vertices and $E^1$ the set of edges. The structure of the associated algebra is illustrated below:
-              </div>
-              <div style="flex:1;"></div>
-              <div>
-                <div id="gPaperCapPreview" class="tz-paper-caption"></div>
-                <div class="tz-paper-prose" style="margin-top:8px;">
-                  From this representation, every finite path and cycle determines a corresponding monomial element in the resulting graded decomposition.
-                </div>
-              </div>
+              <div id="gPaperCapPreview" class="tz-paper-caption"></div>
             </div>
             <svg id="gSvg" class="tz-svg"></svg>
             <div id="gKatexLayer" class="tz-katex-layer"></div>
 
             <!-- Inline Compiled Paper Preview Overlay -->
             <div id="gTexOverlay" class="tz-tex-overlay">
-              <div style="display:flex;align-items:center;gap:8px;width:min(560px,94%);color:#e2e8f0;font-size:12px;">
+              <div style="display:flex;align-items:center;gap:8px;width:min(560px,96%);color:#e2e8f0;font-size:12px;">
                 <b id="gTexStatus">Compiling exact LaTeX...</b>
                 <div class="spacer"></div>
                 <button id="gTexRefreshBtn" class="ghost-btn" style="height:26px;font-size:11.5px;">Re-render</button>
                 <button id="gTexCloseBtn" class="primary" style="height:26px;font-size:11.5px;">Back to Editor</button>
               </div>
               <div class="tz-tex-paper">
-                <div class="tz-tex-prose">
-                  Consider a directed graph E = (E⁰, E¹, r, s) where E⁰ is the set of vertices and E¹ is the set of directed edges. The resulting graph representation is shown below:
-                </div>
-                <div id="gTexCanvasHolder" style="min-height:90px;display:flex;align-items:center;justify-content:center;width:100%;">
+                <div id="gTexCanvasHolder" style="min-height:140px;display:flex;align-items:center;justify-content:center;width:100%;">
                   <span style="color:#64748b;font-size:12px;">Rendering with Tectonic...</span>
                 </div>
                 <div id="gTexCapLine" class="tz-tex-cap"></div>
-                <div class="tz-tex-prose">
-                  Notice how the loop geometry, arrowheads, and labels sit cleanly within the thesis margins.
-                </div>
               </div>
             </div>
           </div>

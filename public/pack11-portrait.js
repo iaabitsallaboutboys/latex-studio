@@ -328,7 +328,7 @@
       }
       #compileBtn {
         height: 34px !important;
-        padding: 0 12px !important;
+        padding: 0 11px !important;
         font-size: 12.5px !important;
       }
       #compileBtn span {
@@ -337,19 +337,40 @@
       #cancelCompileBtn {
         height: 34px !important;
         width: 34px !important;
+        min-width: 34px !important;
         padding: 0 !important;
+        justify-content: center !important;
+        overflow: hidden !important;
+        flex-shrink: 0 !important;
+      }
+      #cancelCompileBtn span {
+        display: none !important;
+      }
+      #cancelCompileBtn::before {
+        content: "\\25A0";
+        font-size: 13px;
+        line-height: 1;
       }
       #statusPill {
         order: 4;
-        flex: 1 1 auto !important;
-        min-width: 58px !important;
+        flex: 1 1 0 !important;
+        min-width: 0 !important;
         width: auto !important;
         max-width: 132px !important;
         height: 34px !important;
-        padding: 0 9px !important;
+        padding: 0 8px !important;
+        gap: 5px !important;
+        overflow: hidden !important;
+      }
+      #statusPill .dot {
+        flex-shrink: 0 !important;
       }
       #statusText {
         font-size: 11.5px !important;
+        min-width: 0 !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
       }
       #statusPill .ls-sp-caret {
         display: none !important;
@@ -593,17 +614,157 @@
     }
 
     /* =====================================================================
-       6. SHORT LANDSCAPE HEIGHT (PHONE LANDSCAPE max-height: 500px)
+       6. UNIVERSAL PORTRAIT & LANDSCAPE MODAL HARDENING
        ===================================================================== */
-    @media (max-height: 500px) {
+    .cstudio-modal,
+    .gset-modal,
+    .hist-modal,
+    .p14-modal,
+    .ch-modal,
+    .p13-modal,
+    .ide-modal,
+    .ms-modal,
+    .tz-modal,
+    .spen-modal,
+    .bm-dialog,
+    .p20-card,
+    .p28-git-card,
+    .p29-card,
+    .p30-card,
+    .ls-nc-card {
+      display: flex !important;
+      flex-direction: column !important;
+      max-height: calc(100dvh - 16px) !important;
+      max-width: calc(100vw - 16px) !important;
+      overflow: hidden !important;
+      box-sizing: border-box !important;
+    }
+    .modal:not(.cstudio-modal):not(.gset-modal):not(.hist-modal):not(.p14-modal):not(.ch-modal):not(.p13-modal):not(.ide-modal):not(.ms-modal):not(.tz-modal):not(.spen-modal):not(.p29-card):not(.p30-card) {
+      display: flex !important;
+      flex-direction: column !important;
+      max-height: calc(100dvh - 16px) !important;
+      max-width: calc(100vw - 16px) !important;
+      overflow-y: auto !important;
+      -webkit-overflow-scrolling: touch;
+      box-sizing: border-box !important;
+    }
+    .cstudio-head,
+    .cstudio-tabs,
+    .cstudio-foot,
+    .gset-head,
+    .gset-tabs,
+    .gset-nav,
+    .gset-foot,
+    .hist-head,
+    .hist-create-bar,
+    .p14-head,
+    .p13-head,
+    .p13-foot,
+    .ide-modal-head,
+    .ide-modal-bar,
+    .ms-head,
+    .ms-tabs,
+    .tz-head,
+    .tz-tabs,
+    .bm-head,
+    .bm-foot,
+    .p20-foot,
+    .p28-git-head,
+    .p28-git-foot,
+    .p29-head,
+    .p29-foot,
+    .p30-head,
+    .p30-foot,
+    .ls-nc-head,
+    .ls-nc-foot,
+    .modal > h3,
+    .modal-actions {
+      flex-shrink: 0 !important;
+    }
+    .cstudio-tabs {
+      align-items: center !important;
+      flex-wrap: nowrap !important;
+      overflow-x: auto !important;
+      overflow-y: hidden !important;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+      min-height: 44px !important;
+    }
+    .cstudio-tabs::-webkit-scrollbar { display: none; }
+    .cstudio-tab {
+      flex-shrink: 0 !important;
+      white-space: nowrap !important;
+      min-height: 30px !important;
+    }
+    .cstudio-body,
+    .gset-body,
+    .p14-body,
+    .p13-body,
+    .ide-modal-body,
+    .bm-body,
+    .p28-git-body,
+    .p29-body,
+    .p30-body,
+    .ls-nc-body {
+      flex: 1 1 auto !important;
+      min-height: 0 !important;
+      overflow-y: auto !important;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    /* Inline Code | PDF Switcher in header on landscape phones */
+    header > #mobileViewSwitchBar.p11-inline-switcher {
+      display: inline-flex !important;
+      order: 5 !important;
+      padding: 0 !important;
+      margin: 0 4px 0 auto !important;
+      background: transparent !important;
+      border: none !important;
+      flex: 0 0 auto !important;
+      width: auto !important;
+    }
+    header > #mobileViewSwitchBar.p11-inline-switcher .mvs-seg {
+      width: auto !important;
+      min-width: 148px !important;
+      max-width: 196px !important;
+      height: 30px !important;
+      padding: 2px !important;
+    }
+    header > #mobileViewSwitchBar.p11-inline-switcher .mvs-btn {
+      height: 24px !important;
+      min-height: 24px !important;
+      padding: 0 10px !important;
+      font-size: 11.5px !important;
+    }
+    header.p11-has-inline-sw .toolbar-right {
+      margin-left: 0 !important;
+    }
+    header.p11-has-inline-sw #statusPill {
+      flex: 0 1 112px !important;
+      max-width: 118px !important;
+    }
+
+    /* =====================================================================
+       7. SHORT LANDSCAPE HEIGHT (UNIFIED <= 560px)
+       ===================================================================== */
+    @media (max-height: 560px) {
       :root {
         --ls-header-h: 40px;
       }
+      header {
+        height: 40px !important;
+        min-height: 40px !important;
+      }
       header button,
-      header .ls-sel-btn {
+      header .ls-sel-btn,
+      #compileBtn,
+      #cancelCompileBtn,
+      #toggleSideBtn,
+      #mobileOverflowBtn {
         height: 30px !important;
       }
-      #compileBtn {
+      header .brand-wrap {
+        width: 30px !important;
         height: 30px !important;
       }
       #statusPill {
@@ -623,9 +784,11 @@
       }
       #edActionBar, .ed-bar {
         height: 30px !important;
+        min-height: 30px !important;
       }
       #edTabsStrip, .ed-tabs-strip {
-        height: 28px !important;
+        height: 26px !important;
+        min-height: 26px !important;
       }
       #edStatusBar, .ed-status {
         display: none !important;
@@ -635,27 +798,158 @@
         margin: 2px !important;
         border-radius: 6px !important;
       }
+      .CodeMirror {
+        padding-top: 2px !important;
+      }
       .pdf-floating-bar {
         bottom: 6px !important;
         padding: 3px 6px !important;
       }
+
+      /* Compact modals on short landscape screens */
+      .modal-bg,
+      #lsNetCompileModal,
+      #bookMergerModal,
+      #p29Modal,
+      #p29SetupModal {
+        padding: 8px !important;
+      }
+      .cstudio-head,
+      .gset-head {
+        padding: 8px 14px !important;
+      }
+      .cstudio-tabs {
+        padding: 5px 12px !important;
+        min-height: 38px !important;
+      }
+      .cstudio-tab {
+        height: 28px !important;
+        min-height: 28px !important;
+        padding: 0 10px !important;
+        font-size: 12px !important;
+      }
+      .cstudio-body,
+      .gset-body {
+        padding: 10px 14px !important;
+        gap: 9px !important;
+      }
+      .cstudio-foot,
+      .gset-foot {
+        padding: 7px 14px !important;
+      }
+      .tpl-card {
+        padding: 8px 10px !important;
+      }
+      .dropzone {
+        padding: 12px 14px !important;
+      }
+      #homeOverlay .proj-thumb,
+      #homeOverlay .proj-preview {
+        height: 118px !important;
+        min-height: 110px !important;
+      }
     }
 
-    /* Narrow Modals & Home Screen Refinements */
+    /* =====================================================================
+       8. HOME DASHBOARD MOBILE VERTICAL OPTIMIZATION (<= 767px OR <= 560px)
+       ===================================================================== */
+    @media (max-width: 767px), (max-height: 560px) {
+      :root {
+        --ls-home-topbar-h: 44px;
+      }
+      #homeOverlay {
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        -webkit-overflow-scrolling: touch;
+      }
+      #homeOverlay .home-topbar {
+        position: sticky !important;
+        top: 0 !important;
+        z-index: 25 !important;
+        height: calc(44px + env(safe-area-inset-top, 0px)) !important;
+        min-height: calc(44px + env(safe-area-inset-top, 0px)) !important;
+        padding: env(safe-area-inset-top, 0px) 12px 0 !important;
+        gap: 8px !important;
+        flex-shrink: 0 !important;
+      }
+      #homeOverlay .home-topbar .brand-mark {
+        width: 26px !important;
+        height: 26px !important;
+      }
+      #homeOverlay .home-topbar .brand-mark img {
+        width: 26px !important;
+        height: 26px !important;
+      }
+      #homeOverlay .home-subbar {
+        position: static !important;
+        flex-shrink: 0 !important;
+        padding: 10px 12px 8px !important;
+        gap: 8px !important;
+      }
+      #homeOverlay .home-controls {
+        justify-content: flex-start !important;
+        width: 100% !important;
+        gap: 6px !important;
+      }
+      #homeOverlay .home-search {
+        flex: 1 1 150px !important;
+        width: auto !important;
+      }
+      #homeOverlay #p18FilterBar,
+      #homeOverlay .p18-filter-bar {
+        position: static !important;
+        flex-shrink: 0 !important;
+        padding: 6px 12px !important;
+        gap: 6px !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+      }
+      #homeOverlay #p18FilterBar::-webkit-scrollbar,
+      #homeOverlay .p18-filter-bar::-webkit-scrollbar {
+        display: none;
+      }
+      #homeOverlay .p18-chips {
+        flex-wrap: nowrap !important;
+        flex-shrink: 0 !important;
+        gap: 6px !important;
+      }
+      #homeOverlay .p18-chip,
+      #homeOverlay .p18-filter-bar > * {
+        flex-shrink: 0 !important;
+        white-space: nowrap !important;
+      }
+      #homeOverlay #homePendingBanner,
+      #homeOverlay .home-pending-banner {
+        margin: 8px 12px 0 !important;
+        padding: 8px 10px !important;
+        flex-shrink: 0 !important;
+      }
+      #homeOverlay #homeBody,
+      #homeOverlay .home-body {
+        flex: 0 0 auto !important;
+        overflow: visible !important;
+        padding: 12px 12px 36px !important;
+      }
+    }
+
+    /* Narrow Modals & Compiler Logs Close Button Fix */
     @media (max-width: 540px) {
       .modal-bg,
       #p29Modal,
       #p29SetupModal {
-        padding: max(10px, var(--ls-safe-top, env(safe-area-inset-top, 0px))) max(10px, var(--ls-safe-right, env(safe-area-inset-right, 0px))) max(10px, var(--ls-safe-bottom, env(safe-area-inset-bottom, 0px))) max(10px, var(--ls-safe-left, env(safe-area-inset-left, 0px))) !important;
+        padding: max(8px, var(--ls-safe-top, env(safe-area-inset-top, 0px))) max(8px, var(--ls-safe-right, env(safe-area-inset-right, 0px))) max(8px, var(--ls-safe-bottom, env(safe-area-inset-bottom, 0px))) max(8px, var(--ls-safe-left, env(safe-area-inset-left, 0px))) !important;
       }
       .modal,
       .gset-modal,
       .cstudio-modal,
       .p29-card,
       .p30-card {
-        width: calc(100vw - 20px) !important;
-        max-width: calc(100vw - 20px) !important;
-        max-height: calc(100dvh - max(20px, var(--ls-safe-top, 0px)) - max(20px, var(--ls-safe-bottom, 0px))) !important;
+        width: calc(100vw - 16px) !important;
+        max-width: calc(100vw - 16px) !important;
+        max-height: calc(100dvh - max(16px, var(--ls-safe-top, 0px)) - max(16px, var(--ls-safe-bottom, 0px))) !important;
       }
       .gset-item {
         flex-direction: column !important;
@@ -672,32 +966,32 @@
         flex-wrap: wrap !important;
         gap: 8px !important;
       }
-      .home-topbar {
-        padding: 0 12px !important;
-        gap: 8px !important;
-        overflow-x: auto !important;
-        scrollbar-width: none;
+      .log-head {
+        padding: 0 8px !important;
+        gap: 5px !important;
       }
-      .home-topbar::-webkit-scrollbar { display: none; }
-      .home-subbar {
-        padding: 12px 12px 10px !important;
-        gap: 8px !important;
+      .log-head > span {
+        flex: 1 1 40px !important;
+        min-width: 0 !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
       }
-      .home-controls {
-        justify-content: flex-start !important;
-        width: 100% !important;
+      .log-head > .spacer {
+        display: none !important;
       }
-      .home-search {
-        flex: 1 1 160px !important;
-        width: auto !important;
+      #fullCompileBtn,
+      #cleanAuxBtn,
+      #fixErrorBtn {
+        padding: 0 6px !important;
+        font-size: 10.5px !important;
+        flex-shrink: 0 !important;
+        white-space: nowrap !important;
       }
-      .home-body {
-        padding: 14px 12px 32px !important;
-      }
-      #homePendingBanner,
-      .home-pending-banner {
-        margin: 10px 12px 0 !important;
-        padding: 10px 12px !important;
+      #closeLogsBtn {
+        flex-shrink: 0 !important;
+        width: 26px !important;
+        height: 26px !important;
       }
     }
 
@@ -706,6 +1000,80 @@
       .proj-grid {
         grid-template-columns: 1fr !important;
       }
+    }
+
+    /* Fullscreen Button & First-Time Mobile Tip Banner */
+    #homeFullscreenBtn.fs-active {
+      background: var(--accent-soft);
+      border-color: rgba(var(--accent-rgb), 0.45);
+      color: var(--accent-hover);
+    }
+    #lsFullscreenTip {
+      position: fixed;
+      left: 50%;
+      bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+      transform: translateX(-50%);
+      z-index: 260;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      max-width: calc(100vw - 24px);
+      padding: 8px 10px 8px 12px;
+      border-radius: 12px;
+      background: rgba(18, 22, 34, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      color: var(--text);
+      font-size: 11.8px;
+      line-height: 1.35;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    [data-theme="light"] #lsFullscreenTip {
+      background: rgba(255, 255, 255, 0.97);
+      border-color: rgba(15, 23, 42, 0.14);
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
+    }
+    #lsFullscreenTip.hiding {
+      opacity: 0;
+      transform: translate(-50%, 10px);
+      pointer-events: none;
+    }
+    #lsFullscreenTip .ls-fst-txt {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    #lsFullscreenTip .ls-fst-go {
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 7px;
+      border: 1px solid rgba(var(--accent-rgb), 0.45);
+      background: var(--accent-soft);
+      color: var(--text);
+      font-size: 11.2px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    #lsFullscreenTip .ls-fst-close {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      flex-shrink: 0;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #lsFullscreenTip .ls-fst-close:hover {
+      background: var(--panel-2);
+      color: var(--text);
     }
   `;
   document.head.appendChild(style);
@@ -971,6 +1339,15 @@
     // Preferences section
     addDiv();
     addHdr('Preferences');
+    if (typeof window.__lsToggleFullscreen === 'function') {
+      const fsActive = Boolean(typeof window.__lsIsFullscreen === 'function' && window.__lsIsFullscreen());
+      const fsIcon = fsActive
+        ? '<path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/>'
+        : '<path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>';
+      addItem(fsIcon, fsActive ? 'Exit Fullscreen' : 'Toggle Fullscreen', fsActive ? 'On' : 'Off', () => {
+        window.__lsToggleFullscreen();
+      });
+    }
     if (document.getElementById('themeToggleBtn')) {
       const icon = isLight
         ? '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'
@@ -980,7 +1357,7 @@
       });
     }
     if (document.getElementById('genSettingsBtn')) {
-      addItem('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>', 'General Settings', '', () => {
+      addItem('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>', 'General Settings', '', () => {
         document.getElementById('genSettingsBtn')?.click();
       });
     }
@@ -1180,227 +1557,14 @@
 })();
 
 // =========================================================================
-// LANDSCAPE HEIGHT & MODAL CLIPPING FIX (v1.1.0-landscape)
+// LANDSCAPE INLINE SWITCHER, FULLSCREEN MODE & BACK-BUTTON GUARD (v1.1.0)
 // =========================================================================
 (() => {
-  const fixStyle = document.createElement('style');
-  fixStyle.id = 'pack11LandscapeHeightFix';
-  fixStyle.textContent = `
-    /* 1. Never vertically slice/squash modal headers, tabs, or footers */
-    .cstudio-modal,
-    .gset-modal,
-    .p29-card,
-    .p30-card {
-      max-height: calc(100dvh - 16px) !important;
-      overflow: hidden !important;
-    }
-    .modal:not(.cstudio-modal):not(.gset-modal):not(.p29-card):not(.p30-card) {
-      max-height: calc(100dvh - 16px) !important;
-      overflow-y: auto !important;
-    }
-    .cstudio-head,
-    .cstudio-tabs,
-    .cstudio-foot,
-    .gset-head,
-    .gset-tabs,
-    .gset-nav,
-    .gset-foot,
-    .p29-head,
-    .p29-foot,
-    .p30-head,
-    .p30-foot,
-    .modal > h3,
-    .modal-actions {
-      flex-shrink: 0 !important;
-    }
-    .cstudio-tabs {
-      align-items: center !important;
-      flex-wrap: nowrap !important;
-      overflow-x: auto !important;
-      overflow-y: hidden !important;
-      scrollbar-width: none;
-      min-height: 44px !important;
-    }
-    .cstudio-tabs::-webkit-scrollbar { display: none; }
-    .cstudio-tab {
-      flex-shrink: 0 !important;
-      white-space: nowrap !important;
-      min-height: 30px !important;
-    }
-    .cstudio-body,
-    .gset-body,
-    .p29-body,
-    .p30-body {
-      flex: 1 1 auto !important;
-      min-height: 0 !important;
-      overflow-y: auto !important;
-      -webkit-overflow-scrolling: touch;
-    }
-
-    /* 2. Move Code | PDF switcher INLINE into header on landscape phones */
-    header > #mobileViewSwitchBar.p11-inline-switcher {
-      display: inline-flex !important;
-      order: 5 !important;
-      padding: 0 !important;
-      margin: 0 4px 0 auto !important;
-      background: transparent !important;
-      border: none !important;
-      flex: 0 0 auto !important;
-      width: auto !important;
-    }
-    header > #mobileViewSwitchBar.p11-inline-switcher .mvs-seg {
-      width: auto !important;
-      min-width: 148px !important;
-      max-width: 196px !important;
-      height: 30px !important;
-      padding: 2px !important;
-    }
-    header > #mobileViewSwitchBar.p11-inline-switcher .mvs-btn {
-      height: 24px !important;
-      min-height: 24px !important;
-      padding: 0 10px !important;
-      font-size: 11.5px !important;
-    }
-    header.p11-has-inline-sw .toolbar-right {
-      margin-left: 0 !important;
-    }
-    header.p11-has-inline-sw #statusPill {
-      flex: 0 1 112px !important;
-      max-width: 118px !important;
-    }
-
-    /* 3. Short-height / Landscape vertical diet (up to 560px tall) */
-    @media (max-height: 560px) {
-      :root {
-        --ls-header-h: 40px;
-      }
-      header {
-        height: 40px !important;
-        min-height: 40px !important;
-      }
-      header button,
-      header .ls-sel-btn,
-      #compileBtn,
-      #toggleSideBtn,
-      #mobileOverflowBtn {
-        height: 30px !important;
-      }
-      header .brand-wrap {
-        width: 30px !important;
-        height: 30px !important;
-      }
-      #statusPill {
-        height: 28px !important;
-      }
-      #edActionBar, .ed-bar {
-        height: 30px !important;
-        min-height: 30px !important;
-      }
-      #edTabsStrip, .ed-tabs-strip {
-        height: 26px !important;
-        min-height: 26px !important;
-      }
-      #edStatusBar, .ed-status {
-        display: none !important;
-      }
-      #editorPane, .editor-pane,
-      #pdfPane, .pdf-pane {
-        margin: 2px !important;
-        border-radius: 6px !important;
-      }
-      .CodeMirror {
-        padding-top: 2px !important;
-      }
-      .pdf-floating-bar {
-        bottom: 6px !important;
-        padding: 3px 6px !important;
-      }
-
-      /* Compact modals on short landscape screens */
-      .modal-bg {
-        padding: 8px !important;
-      }
-      .cstudio-head,
-      .gset-head {
-        padding: 8px 14px !important;
-      }
-      .cstudio-tabs {
-        padding: 5px 12px !important;
-        min-height: 38px !important;
-      }
-      .cstudio-tab {
-        height: 28px !important;
-        min-height: 28px !important;
-        padding: 0 10px !important;
-        font-size: 12px !important;
-      }
-      .cstudio-body,
-      .gset-body {
-        padding: 10px 14px !important;
-        gap: 9px !important;
-      }
-      .cstudio-foot,
-      .gset-foot {
-        padding: 7px 14px !important;
-      }
-      .tpl-card {
-        padding: 8px 10px !important;
-      }
-      .dropzone {
-        padding: 12px 14px !important;
-      }
-
-      /* Home Dashboard: compact chrome & smooth single-page scroll */
-      .p11-home-scroll-host {
-        overflow-y: auto !important;
-        -webkit-overflow-scrolling: touch;
-      }
-      #homeOverlay .home-topbar {
-        height: 42px !important;
-        min-height: 42px !important;
-        padding: 0 14px !important;
-        flex-shrink: 0 !important;
-        position: static !important;
-      }
-      #homeOverlay .home-subbar {
-        padding: 8px 14px 6px !important;
-        gap: 6px !important;
-        flex-shrink: 0 !important;
-        position: static !important;
-      }
-      #homeOverlay #p18FilterBar,
-      #homeOverlay .p18-filter-bar {
-        padding: 5px 14px !important;
-        gap: 6px !important;
-        flex-shrink: 0 !important;
-        position: static !important;
-      }
-      #homeOverlay #homePendingBanner {
-        margin: 6px 14px 0 !important;
-        padding: 7px 10px !important;
-        flex-shrink: 0 !important;
-      }
-      #homeOverlay #homeBody,
-      #homeOverlay .home-body {
-        flex: 0 0 auto !important;
-        overflow: visible !important;
-        padding: 10px 14px 28px !important;
-      }
-      #homeOverlay .proj-thumb,
-      #homeOverlay .proj-preview {
-        height: 118px !important;
-        min-height: 110px !important;
-      }
-    }
-  `;
-  document.head.appendChild(fixStyle);
-
+  // 1. Landscape Inline Switcher
   function syncLandscapeInlineSwitcher() {
     const hdr = document.querySelector('header');
     const ws = document.querySelector('.workspace');
     const bar = document.getElementById('mobileViewSwitchBar');
-    const hb = document.getElementById('homeBody');
-    if (hb && hb.parentElement) hb.parentElement.classList.add('p11-home-scroll-host');
     if (!hdr || !ws || !bar) return;
 
     const w = window.innerWidth;
@@ -1420,9 +1584,285 @@
     }
   }
 
-  const initLandscapeFix = () => {
-    document.head.appendChild(fixStyle);
+  // 2. Fullscreen API Manager (Home + Editor) & First-Time Mobile Tip
+  const FS_TIP_KEY = 'ls_mobile_fullscreen_tip_dismissed_v1';
+  const FS_ENTER_SVG = '<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>';
+  const FS_EXIT_SVG = '<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>';
+
+  function isFullscreenActive() {
+    return Boolean(
+      document.fullscreenElement ||
+      document.webkitFullscreenElement ||
+      document.msFullscreenElement
+    );
+  }
+
+  function canUseFullscreen() {
+    const el = document.documentElement;
+    return Boolean(
+      el && (el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen)
+    );
+  }
+
+  function dismissFullscreenTip(persist = true) {
+    if (persist) {
+      try { localStorage.setItem(FS_TIP_KEY, '1'); } catch {}
+    }
+    const tip = document.getElementById('lsFullscreenTip');
+    if (tip) {
+      tip.classList.add('hiding');
+      setTimeout(() => { try { tip.remove(); } catch {} }, 220);
+    }
+  }
+
+  function syncFullscreenUi() {
+    const active = isFullscreenActive();
+    const btn = document.getElementById('homeFullscreenBtn');
+    if (btn) {
+      btn.classList.toggle('fs-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.title = active ? 'Exit Fullscreen' : 'Enter Fullscreen';
+      btn.setAttribute('aria-label', active ? 'Exit Fullscreen' : 'Enter Fullscreen');
+      btn.innerHTML = active ? FS_EXIT_SVG : FS_ENTER_SVG;
+    }
+    if (active) dismissFullscreenTip(true);
+  }
+
+  async function toggleFullscreen() {
+    try {
+      if (isFullscreenActive()) {
+        const exitFn = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+        if (exitFn) await exitFn.call(document);
+      } else {
+        const el = document.documentElement;
+        const reqFn = el && (el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen);
+        if (reqFn) {
+          await reqFn.call(el);
+        } else if (typeof window.setStatus === 'function') {
+          window.setStatus('Tip: Use "Add to Home Screen" for full-screen mode on this browser.', 'ok');
+        }
+      }
+    } catch {
+      if (typeof window.setStatus === 'function') {
+        window.setStatus('Tip: Use "Add to Home Screen" for full-screen mode on this browser.', 'ok');
+      }
+    } finally {
+      setTimeout(syncFullscreenUi, 60);
+    }
+  }
+
+  window.__lsIsFullscreen = isFullscreenActive;
+  window.__lsToggleFullscreen = toggleFullscreen;
+
+  function mountHomeFullscreenBtn() {
+    const topbar = document.querySelector('#homeOverlay .home-topbar');
+    if (!topbar || document.getElementById('homeFullscreenBtn')) return;
+    const btn = document.createElement('button');
+    btn.id = 'homeFullscreenBtn';
+    btn.type = 'button';
+    btn.className = 'icon-btn';
+    btn.title = 'Enter Fullscreen';
+    btn.setAttribute('aria-label', 'Enter Fullscreen');
+    btn.setAttribute('aria-pressed', 'false');
+    btn.innerHTML = FS_ENTER_SVG;
+    btn.onclick = () => toggleFullscreen();
+
+    const themeBtn = document.getElementById('homeThemeBtn');
+    const settingsBtn = document.getElementById('homeSettingsBtn');
+    if (themeBtn && themeBtn.parentNode === topbar) {
+      topbar.insertBefore(btn, themeBtn);
+    } else if (settingsBtn && settingsBtn.parentNode === topbar) {
+      topbar.insertBefore(btn, settingsBtn);
+    } else {
+      topbar.appendChild(btn);
+    }
+    syncFullscreenUi();
+  }
+
+  function maybeShowFirstTimeMobileTip() {
+    if (document.getElementById('lsFullscreenTip')) return;
+    if (typeof window.AndroidBridge !== 'undefined') return;
+    try {
+      if (localStorage.getItem(FS_TIP_KEY)) return;
+    } catch {}
+    const isStandalone = Boolean(
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      window.navigator.standalone === true
+    );
+    if (isStandalone || isFullscreenActive()) return;
+    const isMobileBrowser = window.innerWidth <= 900 || Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    if (!isMobileBrowser) return;
+
+    const tip = document.createElement('div');
+    tip.id = 'lsFullscreenTip';
+    tip.setAttribute('role', 'status');
+    tip.innerHTML = `
+      <span class="ls-fst-txt">Tip: Tap <b>&#x26F6;</b> for Fullscreen (or Add to Home Screen) to hide the browser bar.</span>
+      ${canUseFullscreen() ? '<button type="button" class="ls-fst-go">Fullscreen</button>' : ''}
+      <button type="button" class="ls-fst-close" aria-label="Dismiss tip" title="Dismiss">&#10005;</button>
+    `;
+    const goBtn = tip.querySelector('.ls-fst-go');
+    if (goBtn) {
+      goBtn.onclick = () => {
+        dismissFullscreenTip(true);
+        toggleFullscreen();
+      };
+    }
+    const closeBtn = tip.querySelector('.ls-fst-close');
+    if (closeBtn) {
+      closeBtn.onclick = () => dismissFullscreenTip(true);
+    }
+    document.body.appendChild(tip);
+  }
+
+  document.addEventListener('fullscreenchange', syncFullscreenUi);
+  document.addEventListener('webkitfullscreenchange', syncFullscreenUi);
+
+  // 3. Hardware & Browser Back-Button Protection (Mobile Web / PWA)
+  function initBackButtonGuard() {
+    if (window.__lsBackGuardInstalled) return;
+    // Keep native AndroidBridge APK back handling completely untouched
+    if (typeof window.AndroidBridge !== 'undefined') return;
+    if (typeof history === 'undefined' || typeof history.pushState !== 'function') return;
+    window.__lsBackGuardInstalled = true;
+
+    let allowExit = false;
+    let exitPromptOpen = false;
+    let lastPushAt = 0;
+
+    function pushGuardState(kind = 'layer') {
+      const now = Date.now();
+      if (now - lastPushAt < 180) return;
+      lastPushAt = now;
+      try {
+        history.pushState({ lsGuard: kind, ts: now }, '');
+      } catch {}
+    }
+
+    // Seed initial root guard state
+    if (!history.state || !history.state.lsGuard) {
+      try {
+        history.pushState({ lsGuard: 'root', ts: Date.now() }, '');
+      } catch {}
+    }
+
+    // Push a lightweight guard entry whenever a modal, drawer, popover, or Editor view opens
+    const watchTargets = new Set();
+    const isLayerOpen = (el) => {
+      if (!el || !el.classList) return false;
+      if (el.id === 'homeOverlay') return !el.classList.contains('open'); // entering Editor
+      if (el.id === 'sidebar') return !el.classList.contains('collapsed') && window.innerWidth <= 1023;
+      if (el.id === 'aiSidebar') return !el.classList.contains('hidden');
+      return el.classList.contains('open');
+    };
+
+    const classObserver = new MutationObserver((mutations) => {
+      if (allowExit || exitPromptOpen) return;
+      for (const m of mutations) {
+        const el = m.target;
+        if (!(el instanceof Element)) continue;
+        const wasOpen = el.dataset.p11GuardOpen === '1';
+        const nowOpen = isLayerOpen(el);
+        el.dataset.p11GuardOpen = nowOpen ? '1' : '0';
+        if (!wasOpen && nowOpen) {
+          pushGuardState('layer');
+        }
+      }
+    });
+
+    const LAYER_SELECTOR = [
+      '#homeOverlay',
+      '#sidebar',
+      '#aiSidebar',
+      '#logDrawer',
+      '#mobileOverflowMenu',
+      '#presentOverlay',
+      '#p29Modal',
+      '#p29SetupModal',
+      '#p30HelpModal',
+      '#lsNetCompileModal',
+      '#bookMergerModal',
+      '#p28GitModal',
+      '.modal-bg'
+    ].join(', ');
+
+    function observeExistingLayers() {
+      document.querySelectorAll(LAYER_SELECTOR).forEach((el) => {
+        if (watchTargets.has(el)) return;
+        watchTargets.add(el);
+        el.dataset.p11GuardOpen = isLayerOpen(el) ? '1' : '0';
+        classObserver.observe(el, { attributes: true, attributeFilter: ['class'] });
+      });
+    }
+
+    observeExistingLayers();
+    new MutationObserver(observeExistingLayers).observe(document.body, { childList: true });
+
+    async function handlePopState() {
+      if (allowExit) return;
+
+      // Close topmost open modal/popover/drawer or return from Editor to Home
+      let handled = false;
+      if (typeof window.__lsHandleAndroidBack === 'function') {
+        handled = Boolean(window.__lsHandleAndroidBack());
+      } else {
+        const mof = document.getElementById('mobileOverflowMenu');
+        if (mof && mof.classList.contains('open')) {
+          mof.classList.remove('open');
+          handled = true;
+        } else {
+          const openModal = document.querySelector('.modal-bg.open');
+          if (openModal) {
+            openModal.classList.remove('open');
+            handled = true;
+          } else {
+            const homeEl = document.getElementById('homeOverlay');
+            if (homeEl && !homeEl.classList.contains('open') && typeof window.openHome === 'function') {
+              Promise.resolve(window.openHome()).catch(() => {});
+              handled = true;
+            }
+          }
+        }
+      }
+
+      if (handled) {
+        pushGuardState('root');
+        return;
+      }
+
+      // Already on Home Dashboard with no modals open -> confirm before leaving app
+      pushGuardState('root');
+      if (exitPromptOpen) return;
+      exitPromptOpen = true;
+      try {
+        let shouldExit = false;
+        if (typeof window.lsConfirm === 'function') {
+          shouldExit = await window.lsConfirm({
+            title: 'Exit LoTusX Studio?',
+            message: 'Your projects are saved locally on this device. Return to the previous page?',
+            confirmText: 'Exit',
+            cancelText: 'Stay'
+          });
+        } else {
+          shouldExit = window.confirm('Exit LoTusX Studio?');
+        }
+        if (shouldExit) {
+          allowExit = true;
+          history.go(-2);
+        }
+      } finally {
+        exitPromptOpen = false;
+      }
+    }
+
+    window.addEventListener('popstate', handlePopState);
+  }
+
+  const initBatch1Features = () => {
     syncLandscapeInlineSwitcher();
+    mountHomeFullscreenBtn();
+    initBackButtonGuard();
+    setTimeout(maybeShowFirstTimeMobileTip, 900);
   };
 
   window.addEventListener('resize', () => {
@@ -1434,9 +1874,9 @@
   });
 
   if (window.LSBus && typeof window.LSBus.onReady === 'function') {
-    window.LSBus.onReady(initLandscapeFix, 130);
+    window.LSBus.onReady(initBatch1Features, 130);
   } else {
-    setTimeout(initLandscapeFix, 260);
+    setTimeout(initBatch1Features, 260);
   }
   syncLandscapeInlineSwitcher();
 })();

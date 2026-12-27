@@ -300,7 +300,7 @@ function patchIndexHtml() {
   }
   .home-topbar {
     padding-top: env(safe-area-inset-top, 0px) !important;
-    height: calc(56px + env(safe-area-inset-top, 0px)) !important;
+    height: calc(var(--ls-home-topbar-h, 54px) + env(safe-area-inset-top, 0px)) !important;
   }
   .ed-status {
     padding-bottom: env(safe-area-inset-bottom, 0px);

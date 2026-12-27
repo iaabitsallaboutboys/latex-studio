@@ -2131,7 +2131,7 @@
     else list.sort((a, b) => (Math.max(getOpened(b), b.updatedAt || 0)) - (Math.max(getOpened(a), a.updatedAt || 0)));
 
     document.getElementById('homeSummarySub').textContent =
-      `${list.length} project${list.length === 1 ? '' : 's'} stored locally on your tablet`;
+      `${list.length} project${list.length === 1 ? '' : 's'} stored locally on this device`;
 
     const body = document.getElementById('homeBody');
     body.innerHTML = '';

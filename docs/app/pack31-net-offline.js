@@ -161,7 +161,7 @@
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 16px;
+      padding: 8px;
       background: rgba(8, 11, 18, 0.68);
       backdrop-filter: blur(11px);
       -webkit-backdrop-filter: blur(11px);
@@ -173,7 +173,8 @@
 
     .ls-nc-card {
       width: 458px;
-      max-width: 100%;
+      max-width: calc(100vw - 16px);
+      max-height: calc(100dvh - 16px);
       border-radius: 18px;
       background: rgba(17, 21, 34, 0.98);
       border: 1px solid rgba(255, 255, 255, 0.14);
@@ -182,6 +183,7 @@
       overflow: hidden;
       display: flex;
       flex-direction: column;
+      box-sizing: border-box;
       animation: lsNetPopIn 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) both;
     }
     [data-theme="light"] .ls-nc-card {
@@ -190,11 +192,12 @@
       box-shadow: 0 24px 56px rgba(15, 23, 42, 0.2);
     }
     .ls-nc-head {
-      padding: 16px 18px 13px;
+      padding: 14px 16px 12px;
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
       gap: 11px;
+      flex-shrink: 0;
     }
     .ls-nc-icon {
       width: 38px;
@@ -216,7 +219,11 @@
     .ls-nc-head-txt h3 { margin: 0; font-size: 15px; line-height: 1.25; }
     .ls-nc-head-txt p { margin: 3px 0 0; font-size: 11.4px; color: var(--muted); }
     .ls-nc-body {
-      padding: 15px 18px;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 14px 16px;
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -278,7 +285,7 @@
       background: rgba(16, 185, 129, 0.12);
     }
     .ls-nc-foot {
-      padding: 12px 18px;
+      padding: 10px 16px;
       border-top: 1px solid var(--border);
       background: var(--panel);
       display: flex;
@@ -286,11 +293,13 @@
       justify-content: space-between;
       gap: 8px;
       flex-wrap: wrap;
+      flex-shrink: 0;
     }
     .ls-nc-foot-right {
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-wrap: wrap;
     }
   `;
   document.head.appendChild(style);

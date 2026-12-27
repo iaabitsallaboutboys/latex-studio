@@ -91,17 +91,95 @@
     .ref-peek-foot button { height: 24px; padding: 0 9px; font-size: 11.5px; }
 
     #mathSuiteModal { z-index: 72 !important; }
-    .ms-modal { width: 1060px !important; max-width: 96vw !important; height: 88dvh; max-height: 88dvh; padding: 0 !important; gap: 0 !important; overflow: hidden; }
-    .ms-head { padding: 11px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; flex-shrink: 0; flex-wrap: wrap; }
-    .ms-tabs { display: inline-flex; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px; }
-    .ms-tab { height: 27px; padding: 0 11px; border: none; border-radius: 6px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; gap: 6px; }
+    .ms-modal {
+      width: 1060px !important;
+      max-width: calc(100vw - 16px) !important;
+      height: 88dvh;
+      max-height: calc(100dvh - 16px) !important;
+      padding: 0 !important;
+      gap: 0 !important;
+      display: flex !important;
+      flex-direction: column !important;
+      overflow: hidden !important;
+      box-sizing: border-box;
+    }
+    .ms-modal * { box-sizing: border-box; }
+    .ms-head {
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      flex-shrink: 0;
+      min-width: 0;
+    }
+    .ms-head-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      min-width: 0;
+    }
+    .ms-head-top h3 {
+      margin: 0;
+      font-size: 14.5px;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ms-head-top .spacer { flex: 1 1 auto; min-width: 4px; }
+    .ms-head-top button { flex-shrink: 0; }
+    .ms-tabs {
+      display: flex;
+      align-items: center;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      overflow-y: hidden;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+      width: 100%;
+      flex-shrink: 0;
+    }
+    .ms-tabs::-webkit-scrollbar { display: none; }
+    .ms-tab {
+      height: 27px;
+      padding: 0 11px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      gap: 6px;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
     .ms-tab.active { background: var(--accent-soft); color: var(--text); font-weight: 600; }
     .ms-tab-cnt { font-size: 10.5px; padding: 0 5px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); font-variant-numeric: tabular-nums; }
     [data-theme="light"] .ms-tab-cnt { background: rgba(15, 23, 42, 0.08); }
-    .ms-pane { flex: 1; min-height: 0; display: none; flex-direction: column; overflow: hidden; }
+    .ms-pane { flex: 1 1 auto; min-height: 0; display: none; flex-direction: column; overflow: hidden; }
     .ms-pane.active { display: flex; }
     .ms-toolbar { padding: 8px 14px; border-bottom: 1px solid var(--border); background: rgba(255, 255, 255, 0.015); display: flex; align-items: center; gap: 7px; flex-wrap: wrap; flex-shrink: 0; }
-    .ms-pill { height: 26px; padding: 0 9px; border-radius: 99px; font-size: 11.5px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); }
+    @media (max-width: 720px) {
+      .ms-head { padding: 8px 10px; gap: 6px; }
+      .ms-toolbar {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+        padding: 7px 10px;
+      }
+      .ms-toolbar::-webkit-scrollbar { display: none; }
+      .ms-toolbar > * { flex-shrink: 0; }
+    }
+    .ms-pill { height: 26px; padding: 0 9px; border-radius: 99px; font-size: 11.5px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; flex-shrink: 0; }
     .ms-pill.active { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
     .ms-pill.warn { border-color: rgba(251, 191, 36, 0.45); color: #fcd34d; }
     .ms-pill.err { border-color: rgba(248, 113, 113, 0.45); color: #fca5a5; }
@@ -472,18 +550,18 @@
   modalBg.innerHTML = `
     <div class="modal ms-modal">
       <div class="ms-head">
-        <div style="display:inline-flex;align-items:center;gap:7px;">
-          <svg class="ic" style="color:var(--accent-hover);" viewBox="0 0 24 24"><path d="M9 3h6"/><path d="M10 3v6.2L4.6 18.2A2 2 0 0 0 6.3 21h11.4a2 2 0 0 0 1.7-2.8L14 9.2V3"/><path d="M7.2 15.5h9.6"/></svg>
+        <div class="ms-head-top">
+          <svg class="ic" style="color:var(--accent-hover);flex-shrink:0;" viewBox="0 0 24 24"><path d="M9 3h6"/><path d="M10 3v6.2L4.6 18.2A2 2 0 0 0 6.3 21h11.4a2 2 0 0 0 1.7-2.8L14 9.2V3"/><path d="M7.2 15.5h9.6"/></svg>
           <h3>Math Research Tools</h3>
+          <div class="spacer"></div>
+          <button id="msRescanBtn" class="ghost-btn" style="height:28px;">Rescan</button>
+          <button id="msCloseBtn" class="icon-btn" title="Close (Esc)">&#10005;</button>
         </div>
         <div class="ms-tabs">
           <button class="ms-tab active" data-tab="graph"><span>Dependency Graph</span><span id="msCntGraph" class="ms-tab-cnt">0</span></button>
           <button class="ms-tab" data-tab="notation"><span>Notation &amp; Macros</span><span id="msCntNot" class="ms-tab-cnt">0</span></button>
           <button class="ms-tab" data-tab="lint"><span>Math Linter</span><span id="msCntLint" class="ms-tab-cnt">0</span></button>
         </div>
-        <div class="spacer"></div>
-        <button id="msRescanBtn" class="ghost-btn" style="height:28px;">Rescan</button>
-        <button id="msCloseBtn" class="icon-btn" title="Close (Esc)">&#10005;</button>
       </div>
 
       <!-- TAB 1: DEPENDENCY GRAPH -->

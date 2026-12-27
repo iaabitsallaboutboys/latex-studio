@@ -81,21 +81,49 @@
     /* Modals */
     #wifiModal, #docxModal, #collabHistModal { z-index: 84 !important; }
     .p14-modal {
-      width: 600px !important; max-width: 95vw !important; max-height: 89dvh;
-      padding: 0 !important; gap: 0 !important; overflow: hidden;
+      width: min(600px, calc(100vw - 16px)) !important;
+      max-width: calc(100vw - 16px) !important;
+      max-height: calc(100dvh - 16px) !important;
+      padding: 0 !important;
+      gap: 0 !important;
+      display: flex !important;
+      flex-direction: column !important;
+      overflow: hidden !important;
+      box-sizing: border-box;
     }
+    .p14-modal *, .ch-modal * { box-sizing: border-box; }
     .p14-head {
       padding: 12px 16px; border-bottom: 1px solid var(--border);
-      display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+      display: flex; align-items: center; gap: 8px; flex-shrink: 0; min-width: 0;
     }
-    .p14-body { padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+    .p14-head h3 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .p14-head .icon-btn { flex-shrink: 0; }
+    .p14-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      padding: 14px 16px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .p14-body > * { min-width: 0; max-width: 100%; }
 
     /* Word Export Cards */
-    .docx-mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
-    @media (max-width: 520px) { .docx-mode-grid { grid-template-columns: 1fr; } }
+    .docx-mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; min-width: 0; }
+    @media (max-width: 540px) {
+      .docx-mode-grid { grid-template-columns: 1fr; }
+      #docxEditableOpts { grid-template-columns: 1fr !important; }
+    }
+    #docxEditableOpts { min-width: 0; max-width: 100%; }
+    #docxEditableOpts label { min-width: 0; max-width: 100%; }
+    #docxEditableOpts select { width: 100%; min-width: 0; max-width: 100%; }
     .docx-mode-card {
       padding: 11px 12px; border-radius: 10px; border: 1.5px solid var(--border);
       background: var(--bg); cursor: pointer; display: flex; flex-direction: column; gap: 5px;
+      min-width: 0; max-width: 100%; overflow-wrap: break-word;
       transition: border-color 0.14s, background 0.14s;
     }
     .docx-mode-card:hover { border-color: var(--border-strong); }
@@ -115,9 +143,9 @@
 
     /* Share Modal */
     .sh-create-box { padding: 12px; border-radius: 11px; border: 1px solid var(--border); background: var(--bg); display: flex; flex-direction: column; gap: 9px; }
-    .sh-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .sh-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
     .sh-row label { font-size: 11.5px; color: var(--muted); min-width: 78px; }
-    .sh-row select { flex: 1; height: 30px; font-size: 12px; min-width: 150px; }
+    .sh-row select { flex: 1; height: 30px; font-size: 12px; min-width: 0; max-width: 100%; }
     .sh-file-picker { max-height: 125px; overflow-y: auto; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); display: none; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 8px; font-size: 11.8px; }
     .sh-file-picker.open { display: grid; }
     .sh-file-picker label { display: flex; align-items: center; gap: 6px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -135,10 +163,10 @@
     .sh-pin-num { font-family: "JetBrains Mono", monospace; font-size: 18px; font-weight: 700; letter-spacing: 0.16em; color: var(--accent-hover); }
 
     /* Google-Docs-Style Contributor History Modal */
-    .ch-modal { width: 980px !important; max-width: 96vw !important; height: 86dvh; max-height: 86dvh; padding: 0 !important; gap: 0 !important; overflow: hidden; }
-    .ch-body { flex: 1; min-height: 0; display: flex; overflow: hidden; }
-    .ch-timeline { width: 290px; flex-shrink: 0; border-right: 1px solid var(--border); background: var(--panel); overflow-y: auto; padding: 9px; display: flex; flex-direction: column; gap: 6px; }
-    @media (max-width: 720px) { .ch-body { flex-direction: column; } .ch-timeline { width: 100%; max-height: 190px; border-right: none; border-bottom: 1px solid var(--border); } }
+    .ch-modal { width: 980px !important; max-width: calc(100vw - 16px) !important; height: 86dvh; max-height: calc(100dvh - 16px) !important; padding: 0 !important; gap: 0 !important; display: flex !important; flex-direction: column !important; overflow: hidden !important; }
+    .ch-body { flex: 1 1 auto; min-height: 0; display: flex; overflow: hidden; }
+    .ch-timeline { width: 290px; flex-shrink: 0; border-right: 1px solid var(--border); background: var(--panel); overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 9px; display: flex; flex-direction: column; gap: 6px; }
+    @media (max-width: 720px) { .ch-body { flex-direction: column; } .ch-timeline { width: 100%; max-height: min(32%, 190px); border-right: none; border-bottom: 1px solid var(--border); } }
     .ch-contribs { padding: 8px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 11.5px; background: rgba(255,255,255,0.015); flex-shrink: 0; }
     .ch-contrib-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 99px; background: var(--bg); border: 1px solid var(--border); }
     .ch-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
@@ -290,7 +318,7 @@
   docxModal.id = 'docxModal';
   docxModal.className = 'modal-bg';
   docxModal.innerHTML = `
-    <div class="modal p14-modal" style="width:560px !important;">
+    <div class="modal p14-modal" style="width:min(560px, calc(100vw - 16px));">
       <div class="p14-head">
         <h3>Export to Microsoft Word (.docx)</h3>
         <div class="spacer"></div>
