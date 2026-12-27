@@ -21,10 +21,14 @@ module.exports = function registerPack4Routes(app, { PROJECTS_DIR, safeName, res
 
   // In-memory metadata index per project to avoid re-parsing 120 JSON files on every save
   const indexCache = new Map(); // safeProj -> { dirMtimeMs, fileCount, items }
+  const lastAutoSnapByProject = new Map();
 
   function invalidateIndex(project) {
     const clean = cleanSeg(project);
-    if (clean) indexCache.delete(clean);
+    if (clean) {
+      indexCache.delete(clean);
+      lastAutoSnapByProject.delete(clean);
+    }
   }
 
   function readProjectTextFiles(project) {
@@ -168,7 +172,6 @@ module.exports = function registerPack4Routes(app, { PROJECTS_DIR, safeName, res
   app.locals.invalidateHistoryCache = invalidateIndex;
 
   // Google Docs-style automatic revision tracker + Pre-Overwrite Safety Guard
-  const lastAutoSnapByProject = new Map();
   const AUTO_SNAP_INTERVAL_MS = 2 * 60 * 1000;
 
   function isMajorEdit(prev, next) {

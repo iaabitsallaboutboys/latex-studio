@@ -142,6 +142,40 @@
       background: var(--border);
       margin: 3px 6px;
     }
+    .erg-export-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .erg-export-row .erg-menu-item {
+      flex: 1;
+      min-width: 0;
+    }
+    .erg-share-btn {
+      flex-shrink: 0;
+      height: 30px;
+      padding: 0 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+    .erg-share-btn:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-hover);
+    }
+    .erg-share-btn .ic {
+      width: 12px;
+      height: 12px;
+    }
   `;
   document.head.appendChild(style);
 
@@ -155,32 +189,50 @@
   function positionMenu(menu, anchorBtn) {
     const r = anchorBtn.getBoundingClientRect();
     menu.classList.add('open');
-    const mw = menu.offsetWidth || 225;
+    const mw = menu.offsetWidth || 260;
     const left = Math.max(8, Math.min(r.right - mw, window.innerWidth - mw - 10));
     menu.style.top = (r.bottom + 6) + 'px';
     menu.style.left = left + 'px';
   }
 
+  const SHARE_ICON_SVG = '<svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>';
+
   // Create Floating Menus on document.body
   const exportMenu = document.createElement('div');
   exportMenu.id = 'ergExportMenu';
   exportMenu.className = 'erg-menu';
+  exportMenu.style.minWidth = '270px';
   exportMenu.innerHTML = `
-    <div class="erg-menu-hdr">Export Document</div>
-    <button class="erg-menu-item" data-act="pdf">
-      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-      <div class="erg-mi-txt"><b>Download PDF</b><span>Latest compiled manuscript</span></div>
-    </button>
-    <button class="erg-menu-item" data-act="docx">
-      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13l1.5 5L12 14l2.5 4L16 13"/></svg>
-      <div class="erg-mi-txt"><b>Export to Word (.docx)</b><span>Editable equations or exact visual</span></div>
-      <span class="erg-mi-kbd">⇧W</span>
-    </button>
+    <div class="erg-menu-hdr">Export &amp; Share</div>
+    <div class="erg-export-row">
+      <button class="erg-menu-item" data-act="pdf">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <div class="erg-mi-txt"><b>Download PDF</b><span>Latest compiled manuscript</span></div>
+      </button>
+      <button type="button" class="erg-share-btn" data-share="pdf" title="Share PDF to Messenger, Gmail, Classroom...">
+        ${SHARE_ICON_SVG}<span>Share</span>
+      </button>
+    </div>
+    <div class="erg-export-row">
+      <button class="erg-menu-item" data-act="docx">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13l1.5 5L12 14l2.5 4L16 13"/></svg>
+        <div class="erg-mi-txt"><b>Export to Word (.docx)</b><span>Editable equations or exact visual</span></div>
+        <span class="erg-mi-kbd">⇧W</span>
+      </button>
+      <button type="button" class="erg-share-btn" data-share="docx" title="Export &amp; Share .docx via Share Sheet">
+        ${SHARE_ICON_SVG}<span>Share</span>
+      </button>
+    </div>
     <div class="erg-menu-div"></div>
-    <button class="erg-menu-item" data-act="zip">
-      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
-      <div class="erg-mi-txt"><b>Download Project (.zip)</b><span>All .tex, .bib &amp; figure sources</span></div>
-    </button>
+    <div class="erg-export-row">
+      <button class="erg-menu-item" data-act="zip">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
+        <div class="erg-mi-txt"><b>Download Project (.zip)</b><span>All .tex, .bib &amp; figure sources</span></div>
+      </button>
+      <button type="button" class="erg-share-btn" data-share="zip" title="Share Project .zip via Share Sheet">
+        ${SHARE_ICON_SVG}<span>Share</span>
+      </button>
+    </div>
   `;
   document.body.appendChild(exportMenu);
 
@@ -219,6 +271,42 @@
         const existingZip = document.getElementById('exportZipBtn') || document.getElementById('downloadZipBtn');
         if (existingZip) existingZip.click();
         else { if (typeof setStatus === 'function') setStatus('Packing .zip...', 'busy'); window.location.href = `/api/projects/${encodeURIComponent(currentProject)}/export-zip`; setTimeout(() => { if (typeof setStatus === 'function') setStatus('Ready', 'ok'); }, 2200); }
+      }
+    };
+  });
+
+  exportMenu.querySelectorAll('.erg-share-btn').forEach(btn => {
+    btn.onclick = async (e) => {
+      e.stopPropagation();
+      closeMenus();
+      const kind = btn.dataset.share;
+      try {
+        if (kind === 'pdf') {
+          if (typeof currentPdfUrl === 'undefined' || !currentPdfUrl) {
+            return (window.lsAlert ? window.lsAlert('Compile your document first.') : alert('Compile your document first.'));
+          }
+          const pdfName = (document.getElementById('mainFileSelect')?.value || currentProject || 'document')
+            .split('/').pop().replace(/\.tex$/i, '.pdf');
+          if (typeof setStatus === 'function') setStatus('Preparing PDF to share...', 'busy');
+          await window.lsShareExportUrl(currentPdfUrl, pdfName, 'application/pdf');
+          if (typeof setStatus === 'function') setStatus('Ready', 'ok');
+        } else if (kind === 'docx') {
+          if (!currentProject) return;
+          if (typeof window.lsExportAndShareDocx === 'function') {
+            await window.lsExportAndShareDocx();
+          } else {
+            document.getElementById('exportDocxBtn')?.click();
+          }
+        } else if (kind === 'zip') {
+          if (!currentProject) return;
+          const zipName = `${currentProject}.zip`;
+          if (typeof setStatus === 'function') setStatus('Packing .zip to share...', 'busy');
+          await window.lsShareExportUrl(`/api/projects/${encodeURIComponent(currentProject)}/export-zip`, zipName, 'application/zip');
+          if (typeof setStatus === 'function') setStatus('Ready', 'ok');
+        }
+      } catch (err) {
+        if (typeof setStatus === 'function') setStatus('Share failed', 'err');
+        if (window.lsAlert) window.lsAlert(err?.message || 'Could not share export.', { title: 'Share Failed' });
       }
     };
   });

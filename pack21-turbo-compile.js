@@ -94,11 +94,16 @@ function clearProjectCompileCache(project, projDir = null) {
   for (const k of [...compileCache.keys()]) {
     if (k.startsWith(safeProj + '|')) compileCache.delete(k);
   }
+  lastRenderedKey.delete(safeProj);
+  lastRenderedKey.delete(project);
   if (projDir) {
     const pState = getOrCreateProjState(safeProj, projDir);
     pState.lastGoodStructSig = null;
     pState.preferTectonic = false;
     saveDiskState(projDir, pState);
+  } else {
+    projectState.delete(safeProj);
+    projectState.delete(project);
   }
 }
 
@@ -937,8 +942,16 @@ function patchChildProcess() {
 
         const outChunks = [];
         const errChunks = [];
-        if (child.stdout) child.stdout.on('data', d => outChunks.push(Buffer.isBuffer(d) ? d : Buffer.from(String(d))));
-        if (child.stderr) child.stderr.on('data', d => errChunks.push(Buffer.isBuffer(d) ? d : Buffer.from(String(d))));
+        if (child.stdout) child.stdout.on('data', d => {
+          const buf = Buffer.isBuffer(d) ? d : Buffer.from(String(d));
+          outChunks.push(buf);
+          updateProgressFromChunk(ctx.project, buf.toString('utf8'));
+        });
+        if (child.stderr) child.stderr.on('data', d => {
+          const buf = Buffer.isBuffer(d) ? d : Buffer.from(String(d));
+          errChunks.push(buf);
+          updateProgressFromChunk(ctx.project, buf.toString('utf8'));
+        });
 
         child.on('error', (err) => {
           if (activeProcesses.get(ctx.project)?.proc === proxy) {
@@ -1264,6 +1277,7 @@ function createTurboMiddleware() {
         st.avgMs = Math.round(st.recent.reduce((a, b) => a + b.ms, 0) / st.recent.length);
 
         lastRenderedKey.set(project, cacheKey);
+        if (compileCache.has(cacheKey)) compileCache.delete(cacheKey);
         compileCache.set(cacheKey, {
           fingerprint,
           response: { ...payload, ok: true },
@@ -1271,6 +1285,11 @@ function createTurboMiddleware() {
           isChapterOnly: Boolean(ctx.isChapterOnly),
           ts: Date.now()
         });
+        while (compileCache.size > 40) {
+          const oldest = compileCache.keys().next().value;
+          if (!oldest || oldest === cacheKey) break;
+          compileCache.delete(oldest);
+        }
       } else if (ctx.appliedOfflineCache && !ctx.cancelled) {
         pState.lastGoodPkgSig = null;
         saveDiskState(projDir, pState);

@@ -2233,26 +2233,44 @@
     }
   }
 
+  let pdfLoadSeq = 0;
+  let pdfDrawSeq = 0;
+
   async function renderPdf(url) {
+    const myLoadSeq = ++pdfLoadSeq;
     const container = $('pdfContainer');
     try {
-      currentPdfDoc = await pdfjsLib.getDocument(url).promise;
+      const nextDoc = await pdfjsLib.getDocument(url).promise;
+      if (myLoadSeq !== pdfLoadSeq) {
+        try { nextDoc.destroy(); } catch {}
+        return;
+      }
+      const prevDoc = currentPdfDoc;
+      currentPdfDoc = nextDoc;
+      if (prevDoc && prevDoc !== nextDoc) {
+        try { prevDoc.destroy(); } catch {}
+      }
       await drawPdfPages();
     } catch (err) {
-      container.innerHTML = `<div class="empty-state">Failed to display PDF: ${err.message}</div>`;
+      if (myLoadSeq !== pdfLoadSeq) return;
+      container.innerHTML = `<div class="empty-state">Failed to display PDF: ${escHtml(err?.message || 'Unknown error')}</div>`;
     }
   }
 
   async function drawPdfPages() {
-    if (!currentPdfDoc) return;
+    const doc = currentPdfDoc;
+    if (!doc) return;
+    const myDrawSeq = ++pdfDrawSeq;
     const container = $('pdfContainer');
     container.innerHTML = '';
-    $('pageCount').textContent = `${currentPdfDoc.numPages} pg${currentPdfDoc.numPages > 1 ? 's' : ''}`;
+    $('pageCount').textContent = `${doc.numPages} pg${doc.numPages > 1 ? 's' : ''}`;
     $('zoomLabel').textContent = `${Math.round(currentScale * 100)}%`;
 
     const dpr = window.devicePixelRatio || 1;
-    for (let i = 1; i <= currentPdfDoc.numPages; i++) {
-      const page = await currentPdfDoc.getPage(i);
+    for (let i = 1; i <= doc.numPages; i++) {
+      if (myDrawSeq !== pdfDrawSeq || currentPdfDoc !== doc) return;
+      const page = await doc.getPage(i);
+      if (myDrawSeq !== pdfDrawSeq || currentPdfDoc !== doc) return;
       const viewport = page.getViewport({ scale: currentScale });
       const canvas = document.createElement('canvas');
       canvas.width = Math.floor(viewport.width * dpr);
@@ -2426,10 +2444,10 @@
           history: aiHistory
         })
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || data.error) {
         loadingDiv.className = 'msg error';
-        loadingDiv.textContent = data.error || 'AI request failed.';
+        loadingDiv.textContent = data.error || `AI request failed (HTTP ${res.status}).`;
       } else {
         const usedModel = data.model || currentAiModel;
         const usedMeta = getModelMeta(usedModel);
@@ -2455,6 +2473,7 @@
   $('closeAiBtn').onclick = () => { $('aiSidebar').classList.add('hidden'); closeAiModelPop(); };
   $('clearAiBtn').onclick = () => {
     aiHistory = [];
+    aiCodeSnippets = [];
     renderAiWelcome();
   };
   $('aiModelPickerBtn').onclick = (e) => {
@@ -2552,7 +2571,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ apiKey: $('apiKeyInput').value, model: $('modelInput').value })
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {
         st.style.color = 'var(--success)';
         st.textContent = `OK: ${data.displayName || data.model}`;
@@ -2608,6 +2627,11 @@
     currentProject = nextProj;
     currentFile = null;
     currentPdfUrl = null;
+    pdfLoadSeq++;
+    pdfDrawSeq++;
+    if (currentPdfDoc) {
+      try { currentPdfDoc.destroy(); } catch {}
+    }
     currentPdfDoc = null;
     $('pdfContainer').innerHTML = '<div class="empty-state">Press <b>Compile</b> to preview your PDF.</div>';
     $('pageCount').textContent = 'No PDF';
@@ -2746,10 +2770,16 @@
   // Draggable divider
   const resizer = $('resizer');
   let dragging = false;
+  const endResizerDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    resizer.classList.remove('dragging');
+    cm.refresh();
+  };
   resizer.addEventListener('pointerdown', (e) => {
     dragging = true;
     resizer.classList.add('dragging');
-    resizer.setPointerCapture(e.pointerId);
+    try { resizer.setPointerCapture(e.pointerId); } catch {}
   });
   resizer.addEventListener('pointermove', (e) => {
     if (!dragging) return;
@@ -2757,11 +2787,9 @@
     const pdfWidth = Math.max(200, Math.min(window.innerWidth - 260, paneRight - e.clientX));
     $('pdfPane').style.width = pdfWidth + 'px';
   });
-  resizer.addEventListener('pointerup', () => {
-    dragging = false;
-    resizer.classList.remove('dragging');
-    cm.refresh();
-  });
+  resizer.addEventListener('pointerup', endResizerDrag);
+  resizer.addEventListener('pointercancel', endResizerDrag);
+  resizer.addEventListener('lostpointercapture', endResizerDrag);
 
   loadConfig();
   loadProjects();
@@ -2807,6 +2835,7 @@
   <script src="/pack29-updater.js"></script>
   <script src="/pack30-help-guides.js"></script>
   <script src="/pack31-net-offline.js"></script>
+  <script src="/pack32-android-bridge.js"></script>
   <script>if (window.LSBus && typeof window.LSBus.signalReady === 'function') window.LSBus.signalReady();</script>
 </body>
 </html>

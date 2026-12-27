@@ -314,13 +314,17 @@ function registerPack29Routes(app, opts = {}) {
         }
       };
 
+      let settled = false;
+      const done = (code, tail) => {
+        if (settled) return;
+        settled = true;
+        if (setupChild === child) setupChild = null;
+        resolve({ code, errTail: tail });
+      };
       if (child.stdout) child.stdout.on('data', handleChunk);
       if (child.stderr) child.stderr.on('data', handleChunk);
-      child.on('error', (err) => resolve({ code: 1, errTail: err.message }));
-      child.on('close', (code) => {
-        setupChild = null;
-        resolve({ code: code || 0, errTail });
-      });
+      child.on('error', (err) => done(1, err.message));
+      child.on('close', (code) => done(code || 0, errTail));
     });
   }
 
@@ -506,15 +510,25 @@ function registerPack29Routes(app, opts = {}) {
     res.json({ ok: true, ...readCurrentMeta(appDir) });
   });
 
+  async function fetchWithTimeout(url, opts = {}, timeoutMs = 15000) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...opts, signal: ctrl.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   app.get('/api/studio/check-update', async (req, res) => {
     if (!isLocalhostReq(req)) return res.status(403).json({ ok: false, error: 'Host only' });
     const current = readCurrentMeta(appDir);
     const officialUrl = normalizeManifestUrl('');
     try {
-      const r = await fetch(officialUrl, {
+      const r = await fetchWithTimeout(officialUrl, {
         redirect: 'follow',
         headers: { 'User-Agent': 'LoTusX-Studio-Updater/1.0', 'Accept': 'application/json' }
-      });
+      }, 15000);
       if (r.status === 404) {
         return res.json({
           ok: true,
@@ -554,17 +568,17 @@ function registerPack29Routes(app, opts = {}) {
   app.get('/api/studio/download-apk', async (req, res) => {
     if (!isLocalhostReq(req)) return res.status(403).send('Host only');
     try {
-      const r = await fetch(normalizeManifestUrl(''), {
+      const r = await fetchWithTimeout(normalizeManifestUrl(''), {
         redirect: 'follow',
         headers: { 'User-Agent': 'LoTusX-Studio-Updater/1.0', 'Accept': 'application/json' }
-      });
+      }, 15000);
       if (!r.ok) return res.status(502).send('Update service unavailable');
       const remote = await r.json();
       const apkUrl = String(remote.apkUrl || '');
       if (!/^https:\/\/(?:github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)\//i.test(apkUrl)) {
         return res.status(404).send('APK download unavailable');
       }
-      const apkRes = await fetch(apkUrl, { redirect: 'follow', headers: { 'User-Agent': 'LoTusX-Studio-Updater/1.0' } });
+      const apkRes = await fetchWithTimeout(apkUrl, { redirect: 'follow', headers: { 'User-Agent': 'LoTusX-Studio-Updater/1.0' } }, 180000);
       if (!apkRes.ok) return res.status(502).send('Could not fetch APK');
       const buf = Buffer.from(await apkRes.arrayBuffer());
       res.setHeader('Content-Type', 'application/vnd.android.package-archive');
@@ -577,30 +591,31 @@ function registerPack29Routes(app, opts = {}) {
 
   app.post('/api/studio/apply-update-url', async (req, res) => {
     if (!isLocalhostReq(req)) return res.status(403).json({ ok: false, error: 'Host only' });
-    let bundleUrl = String(req.body?.bundleUrl || '').trim();
-    if (!bundleUrl) {
-      const mr = await fetch(normalizeManifestUrl(''), {
-        redirect: 'follow',
-        headers: { 'User-Agent': 'LoTusX-Studio-Updater/1.0', 'Accept': 'application/json' }
-      });
-      if (!mr.ok) return res.status(502).json({ ok: false, error: 'Could not reach update service' });
-      const manifest = await mr.json();
-      bundleUrl = String(manifest.bundleUrl || '').trim();
-    }
-    if (!/^https:\/\/(?:github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)\//i.test(bundleUrl)) {
-      return res.status(400).json({ ok: false, error: 'Official update package unavailable' });
-    }
     try {
-      const r = await fetch(bundleUrl, {
+      let bundleUrl = String(req.body?.bundleUrl || '').trim();
+      if (!bundleUrl) {
+        const mr = await fetchWithTimeout(normalizeManifestUrl(''), {
+          redirect: 'follow',
+          headers: { 'User-Agent': 'LoTusX-Studio-Updater/1.0', 'Accept': 'application/json' }
+        }, 15000);
+        if (!mr.ok) return res.status(502).json({ ok: false, error: 'Could not reach update service' });
+        const manifest = await mr.json();
+        bundleUrl = String(manifest.bundleUrl || '').trim();
+      }
+      if (!/^https:\/\/(?:github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)\//i.test(bundleUrl)) {
+        return res.status(400).json({ ok: false, error: 'Official update package unavailable' });
+      }
+      const r = await fetchWithTimeout(bundleUrl, {
         redirect: 'follow',
         headers: { 'User-Agent': 'LoTusX-Studio-Updater/1.0' }
-      });
+      }, 120000);
       if (!r.ok) throw new Error(`Download failed (HTTP ${r.status})`);
       const buf = Buffer.from(await r.arrayBuffer());
       const out = applyBundleZipBuffer(buf, appDir);
       res.json({ ok: true, ...out, needsRestart: true });
     } catch (err) {
-      res.status(500).json({ ok: false, error: err.message });
+      const msg = err && err.name === 'AbortError' ? 'Update download timed out.' : err.message;
+      res.status(500).json({ ok: false, error: msg });
     }
   });
 

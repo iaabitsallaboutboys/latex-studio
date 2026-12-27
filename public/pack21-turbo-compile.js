@@ -327,9 +327,9 @@
     }, 30);
   }
 
-  // Auto-upgrade to Final Full before exporting PDF or Word if user was in Quick Draft
+  // Auto-upgrade to Final Full before exporting or sharing PDF/Word if user was in Quick Draft
   document.addEventListener('click', (e) => {
-    const expAct = e.target.closest?.('#ergExportMenu [data-act="pdf"], #ergExportMenu [data-act="docx"], #docxRunBtn');
+    const expAct = e.target.closest?.('#ergExportMenu [data-act="pdf"], #ergExportMenu [data-act="docx"], #ergExportMenu [data-share="pdf"], #ergExportMenu [data-share="docx"], #docxRunBtn, #docxShareBtn');
     if (expAct && compileMode === 'draft') {
       compileMode = 'smart';
       localStorage.setItem(MODE_KEY, 'smart');
@@ -343,8 +343,10 @@
   pop.id = 'turboPop';
   document.body.appendChild(pop);
 
+  let turboPopSeq = 0;
   async function openTurboPop(anchor) {
-    if (pop.classList.contains('open')) { pop.classList.remove('open'); return; }
+    if (pop.classList.contains('open')) { turboPopSeq++; pop.classList.remove('open'); return; }
+    const mySeq = ++turboPopSeq;
     let info = null;
     if (typeof currentProject !== 'undefined' && currentProject) {
       try {
@@ -352,6 +354,7 @@
         if (r.ok) info = await r.json();
       } catch {}
     }
+    if (mySeq !== turboPopSeq) return;
 
     const caps = info?.caps || {};
     const st = info?.stats || { lastMs: lastTurbo?.durationMs || 0, avgMs: 0, cacheHits: 0, recent: [] };

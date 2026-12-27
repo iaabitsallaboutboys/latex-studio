@@ -444,7 +444,11 @@ function makeUniqueFilename(dir, rawName) {
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    const target = resolveUploadFolder(req.params.project, req.query.folder);
+    const safeProj = safeName(req.params.project);
+    if (!safeProj || !fs.existsSync(path.join(PROJECTS_DIR, safeProj))) {
+      return cb(new Error('Project not found'));
+    }
+    const target = resolveUploadFolder(safeProj, req.query.folder);
     if (!target) return cb(new Error('Invalid folder path'));
     try {
       fs.mkdirSync(target.destDir, { recursive: true });
@@ -783,7 +787,8 @@ app.get('/api/projects/:project/storage-stats', (req, res) => {
   const draftBgCache = measureDir(path.join(projDir, '.draft_bg_cache'));
   const tikzSandbox = measureDir(path.join(projDir, '.tikz_sandbox'));
   const history = measureDir(path.join(__dirname, 'history', project));
-  const collabHistory = measureDir(path.join(__dirname, 'collab-history', project));
+  const collabKey = project.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const collabHistory = measureDir(path.join(__dirname, 'collab-history', collabKey));
   res.json({
     ok: true,
     aux,
@@ -819,7 +824,10 @@ app.post('/api/projects/:project/clear-caches', (req, res) => {
     add(removeCacheDir(path.join(__dirname, 'history', project)));
     if (typeof app.locals.invalidateHistoryCache === 'function') app.locals.invalidateHistoryCache(project);
   }
-  if (clearCollabHistory) add(removeCacheDir(path.join(__dirname, 'collab-history', project)));
+  if (clearCollabHistory) {
+    const collabKey = project.replace(/[^a-zA-Z0-9._-]/g, '_');
+    add(removeCacheDir(path.join(__dirname, 'collab-history', collabKey)));
+  }
 
   if (clearAux || clearDraftBg) {
     try {
@@ -835,6 +843,17 @@ app.post('/api/projects/:project/clear-caches', (req, res) => {
 
 // Gemini AI Settings & Live Model Discovery
 const liveModelsCache = new Map(); // keyHash -> { ts, models }
+const LIVE_MODELS_CACHE_MAX = 20;
+
+async function fetchWithTimeout(url, opts = {}, timeoutMs = 15000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...opts, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function mergeLiveModels(liveList) {
   const catalogById = new Map(GEMINI_MODEL_CATALOG.map(m => [m.id, { ...m, available: false }]));
@@ -867,7 +886,7 @@ async function fetchLiveGeminiModels(apiKey, forceRefresh = false) {
   }
   try {
     const url = `https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key=${encodeURIComponent(apiKey)}`;
-    const apiRes = await fetch(url, { method: 'GET' });
+    const apiRes = await fetchWithTimeout(url, { method: 'GET' }, 15000);
     const data = await apiRes.json().catch(() => ({}));
     if (!apiRes.ok) {
       const msg = (data && data.error && data.error.message) || ('HTTP ' + apiRes.status);
@@ -876,10 +895,15 @@ async function fetchLiveGeminiModels(apiKey, forceRefresh = false) {
     const rawModels = Array.isArray(data.models) ? data.models : [];
     const merged = mergeLiveModels(rawModels);
     const liveCount = merged.filter(m => m.available).length;
+    if (liveModelsCache.size >= LIVE_MODELS_CACHE_MAX) {
+      const oldestKey = liveModelsCache.keys().next().value;
+      if (oldestKey) liveModelsCache.delete(oldestKey);
+    }
     liveModelsCache.set(keyHash, { ts: Date.now(), rawCount: liveCount, models: merged });
     return { liveFetched: true, liveCount, liveError: null, models: merged };
   } catch (err) {
-    return { liveFetched: false, liveCount: 0, liveError: err.message, models: GEMINI_MODEL_CATALOG.map(m => ({ ...m })) };
+    const msg = err && err.name === 'AbortError' ? 'Timed out contacting Gemini API' : err.message;
+    return { liveFetched: false, liveCount: 0, liveError: msg, models: GEMINI_MODEL_CATALOG.map(m => ({ ...m })) };
   }
 }
 
@@ -949,7 +973,7 @@ app.post('/api/config/test', async (req, res) => {
   }
   try {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}?key=${encodeURIComponent(apiKey)}`;
-    const apiRes = await fetch(url, { method: 'GET' });
+    const apiRes = await fetchWithTimeout(url, { method: 'GET' }, 15000);
     const data = await apiRes.json().catch(() => ({}));
     if (!apiRes.ok) {
       return res.status(apiRes.status).json({
@@ -959,7 +983,8 @@ app.post('/api/config/test', async (req, res) => {
     }
     res.json({ ok: true, model, displayName: data.displayName || model });
   } catch (err) {
-    res.status(500).json({ ok: false, error: 'Network error: ' + err.message });
+    const msg = err && err.name === 'AbortError' ? 'Connection timed out' : err.message;
+    res.status(500).json({ ok: false, error: 'Network error: ' + msg });
   }
 });
 
@@ -1007,14 +1032,14 @@ app.post('/api/ai', async (req, res) => {
 
   try {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
-    const apiRes = await fetch(url, {
+    const apiRes = await fetchWithTimeout(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemText }] },
         contents
       })
-    });
+    }, 90000);
     const data = await apiRes.json().catch(() => ({}));
     if (!apiRes.ok) {
       let errMsg = data.error?.message || 'Gemini API request failed.';
@@ -1027,7 +1052,8 @@ app.post('/api/ai', async (req, res) => {
     const reply = data.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || 'No response returned.';
     res.json({ reply, model, durationMs: Date.now() - t0 });
   } catch (err) {
-    res.status(500).json({ error: 'Network error calling Gemini: ' + err.message });
+    const msg = err && err.name === 'AbortError' ? 'Gemini request timed out after 90s.' : ('Network error calling Gemini: ' + err.message);
+    res.status(500).json({ error: msg });
   }
 });
 

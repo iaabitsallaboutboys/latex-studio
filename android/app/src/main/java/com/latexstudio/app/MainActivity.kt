@@ -2,6 +2,7 @@ package com.latexstudio.app
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -18,6 +19,7 @@ import android.util.Base64
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
@@ -36,6 +38,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -54,6 +57,7 @@ class MainActivity : AppCompatActivity() {
 
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var loadedOnce = false
+    private var lastHomeBackPressMs = 0L
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -186,8 +190,32 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (webView.canGoBack()) webView.goBack()
-                else moveTaskToBack(true)
+                if (splashOverlay.visibility == View.VISIBLE) {
+                    moveTaskToBack(true)
+                    return
+                }
+                webView.evaluateJavascript(
+                    "(function(){try{return typeof window.__lsHandleAndroidBack==='function'?Boolean(window.__lsHandleAndroidBack()):false;}catch(e){return false;}})()"
+                ) { result ->
+                    if (isFinishing || isDestroyed) return@evaluateJavascript
+                    val handled = result?.trim() == "true"
+                    if (handled) {
+                        lastHomeBackPressMs = 0L
+                        return@evaluateJavascript
+                    }
+                    val now = System.currentTimeMillis()
+                    if (now - lastHomeBackPressMs <= 2_000L) {
+                        lastHomeBackPressMs = 0L
+                        moveTaskToBack(true)
+                    } else {
+                        lastHomeBackPressMs = now
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Press Back again to exit LoTusX Studio",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
             }
         })
 
@@ -211,6 +239,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        filePathCallback?.onReceiveValue(null)
+        filePathCallback = null
+        try {
+            (webView.parent as? ViewGroup)?.removeView(webView)
+            webView.stopLoading()
+            webView.removeJavascriptInterface("AndroidBridge")
+            webView.destroy()
+        } catch (_: Exception) {}
         serverManager.stopNow()
         super.onDestroy()
     }
@@ -355,6 +391,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bootStudio() {
+        splashOverlay.animate().cancel()
         splashOverlay.visibility = View.VISIBLE
         splashOverlay.alpha = 1f
         progressBar.visibility = View.VISIBLE
@@ -479,10 +516,64 @@ class MainActivity : AppCompatActivity() {
         saveStreamToDownloads(fileName, mimeType, bytes.inputStream())
     }
 
+    private fun shareStreamViaSheet(fileName: String, mimeType: String, input: java.io.InputStream) {
+        val baseOnly = File(fileName).name
+        val cleanName = baseOnly.replace(Regex("[\\\\/:*?\"<>|]+"), "_").ifBlank { "latex_export.pdf" }
+        val safeMime = mimeType.substringBefore(';').trim().ifBlank { "application/octet-stream" }
+        val shareDir = File(cacheDir, "shared_exports").apply { mkdirs() }
+
+        // Prune stale cached exports older than 1 hour so app cache stays tidy
+        val cutoff = System.currentTimeMillis() - 60L * 60L * 1000L
+        shareDir.listFiles()?.forEach { old ->
+            if (old.isFile && old.lastModified() < cutoff) {
+                try { old.delete() } catch (_: Exception) {}
+            }
+        }
+
+        val outFile = File(shareDir, cleanName)
+        val canonicalRoot = shareDir.canonicalPath + File.separator
+        if (!outFile.canonicalPath.startsWith(canonicalRoot)) {
+            throw IllegalArgumentException("Invalid export file name")
+        }
+
+        val buf = ByteArray(32 * 1024)
+        FileOutputStream(outFile).use { out ->
+            var n: Int
+            while (input.read(buf).also { n = it } != -1) {
+                out.write(buf, 0, n)
+            }
+            out.flush()
+        }
+
+        val authority = "${BuildConfig.APPLICATION_ID}.fileprovider"
+        val contentUri = FileProvider.getUriForFile(this, authority, outFile)
+
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            try {
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = safeMime
+                    putExtra(Intent.EXTRA_STREAM, contentUri)
+                    putExtra(Intent.EXTRA_SUBJECT, cleanName)
+                    putExtra(Intent.EXTRA_TITLE, cleanName)
+                    clipData = ClipData.newRawUri(cleanName, contentUri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                val chooser = Intent.createChooser(sendIntent, "Share $cleanName").apply {
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(chooser)
+            } catch (e: Exception) {
+                Toast.makeText(this, "Could not open Share Sheet: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     inner class AndroidDownloadBridge {
         @JavascriptInterface
         fun restartEngine() {
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 Toast.makeText(this@MainActivity, "Applying update & restarting studio...", Toast.LENGTH_SHORT).show()
                 serverManager.stopNow()
                 loadedOnce = false
@@ -500,6 +591,60 @@ class MainActivity : AppCompatActivity() {
                     runOnUiThread {
                         Toast.makeText(this@MainActivity, "Save failed: ${e.message}", Toast.LENGTH_LONG).show()
                     }
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun shareBase64File(fileName: String, mimeType: String, base64Data: String) {
+            Thread {
+                try {
+                    val bytes = Base64.decode(base64Data, Base64.DEFAULT)
+                    shareStreamViaSheet(fileName, mimeType, bytes.inputStream())
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        Toast.makeText(this@MainActivity, "Share failed: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun shareUrlFile(urlStr: String, suggestedName: String?, mimeType: String?) {
+            Thread {
+                var conn: HttpURLConnection? = null
+                try {
+                    val trimmed = urlStr.trim()
+                    val fullUrl = if (trimmed.startsWith("/")) ServerManager.BASE_URL + trimmed else trimmed
+                    val parsed = URL(fullUrl)
+                    val host = parsed.host ?: ""
+                    if (host != "127.0.0.1" && host != "localhost") {
+                        throw IllegalArgumentException("Only local studio exports can be shared")
+                    }
+                    conn = (parsed.openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15_000
+                        readTimeout = 180_000
+                    }
+                    val code = conn.responseCode
+                    if (code !in 200..299) {
+                        throw IllegalStateException("HTTP $code")
+                    }
+                    val cd = conn.getHeaderField("Content-Disposition")
+                    val resolvedMime = conn.contentType?.substringBefore(';')?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: mimeType?.takeIf { it.isNotBlank() }
+                        ?: "application/octet-stream"
+                    val resolvedName = suggestedName?.takeIf { it.isNotBlank() }
+                        ?: URLUtil.guessFileName(fullUrl, cd, resolvedMime)
+                    conn.inputStream.use { inp ->
+                        shareStreamViaSheet(resolvedName, resolvedMime, inp)
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        Toast.makeText(this@MainActivity, "Share failed: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
+                } finally {
+                    try { conn?.disconnect() } catch (_: Exception) {}
                 }
             }.start()
         }

@@ -673,10 +673,13 @@
     }
   }
 
+  let setupPollInFlight = false;
   async function pollSetupStatus(openIfNeeded = false) {
+    if (setupPollInFlight) return null;
+    setupPollInFlight = true;
     try {
       const r = await fetch('/api/studio/setup-status');
-      const d = await r.json();
+      const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.ok) return null;
       renderSetupStatus(d);
 
@@ -695,6 +698,8 @@
       return d;
     } catch {
       return null;
+    } finally {
+      setupPollInFlight = false;
     }
   }
 
@@ -975,6 +980,19 @@
 
   document.getElementById('p29CloseBtn').onclick = () => modal.classList.remove('open');
   modal.onclick = (e) => { if (e.target === modal) modal.classList.remove('open'); };
+  setupModal.onclick = (e) => { if (e.target === setupModal) closeSetupModal(); };
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (modal.classList.contains('open')) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      modal.classList.remove('open');
+    } else if (setupModal.classList.contains('open')) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeSetupModal();
+    }
+  }, true);
   checkBtn.onclick = () => checkOnlineUpdate(false);
   installBtn.onclick = installOnlineUpdate;
   localZipBtn.onclick = () => zipFileIn.click();
@@ -983,6 +1001,7 @@
 
   // Non-flickering Live Compile Phase watcher
   let progTimer = null;
+  let progInFlight = false;
   function startCompileProgressWatcher() {
     const compileBtn = document.getElementById('compileBtn');
     if (!compileBtn) return;
@@ -996,23 +1015,28 @@
           if (!compileBtn.disabled) {
             clearInterval(progTimer);
             progTimer = null;
+            progInFlight = false;
             window.__lsCompilePhase = '';
             return;
           }
-          if (ticks < 2 || typeof currentProject === 'undefined' || !currentProject) return;
+          if (ticks < 2 || progInFlight || typeof currentProject === 'undefined' || !currentProject) return;
+          progInFlight = true;
           try {
             const r = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/compile-progress`);
-            const d = await r.json();
+            const d = await r.json().catch(() => ({}));
             if (d.active && d.progress && d.progress.phase) {
               window.__lsCompilePhase = d.progress.phase.replace(/\.\.\.$/, '');
             }
-          } catch {}
+          } catch {} finally {
+            progInFlight = false;
+          }
         }, 900);
       } else {
         if (progTimer) {
           clearInterval(progTimer);
           progTimer = null;
         }
+        progInFlight = false;
         window.__lsCompilePhase = '';
       }
     });

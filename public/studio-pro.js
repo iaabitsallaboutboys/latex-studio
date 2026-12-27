@@ -1615,17 +1615,25 @@
   }
   window.renderHomeDashboard = refreshHome;
 
+  let _openingHome = false;
   async function openHome() {
-    if (typeof isDirty !== 'undefined' && isDirty && typeof window.confirmUnsavedChanges === 'function') {
-      const ok = await window.confirmUnsavedChanges('returning to Home');
-      if (!ok) return;
-    } else if (typeof isDirty !== 'undefined' && isDirty) {
-      await doManualSave();
+    if (_openingHome) return;
+    _openingHome = true;
+    try {
+      if (typeof isDirty !== 'undefined' && isDirty && typeof window.confirmUnsavedChanges === 'function') {
+        const ok = await window.confirmUnsavedChanges('returning to Home');
+        if (!ok) return;
+      } else if (typeof isDirty !== 'undefined' && isDirty) {
+        await doManualSave();
+      }
+      homeEl.classList.add('open');
+      if (typeof window.syncThemeIcons === 'function') window.syncThemeIcons();
+      await refreshHome();
+    } finally {
+      _openingHome = false;
     }
-    homeEl.classList.add('open');
-    if (typeof window.syncThemeIcons === 'function') window.syncThemeIcons();
-    await refreshHome();
   }
+  window.openHome = openHome;
   function closeHome() {
     homeEl.classList.remove('open');
     cm.refresh();

@@ -289,7 +289,7 @@
   let activeSnapData = null; // { snapshot, currentFiles }
   let activeDiffFile = null;
 
-  const esc = (s) => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   function fmtDate(ms) {
     if (!ms) return '';
@@ -585,12 +585,17 @@
     });
   }
 
+  let refreshSnapSeq = 0;
   async function refreshSnapshots() {
-    if (!currentProject) return;
+    const reqProj = currentProject;
+    if (!reqProj) return;
+    const mySeq = ++refreshSnapSeq;
     if (typeof isDirty !== 'undefined' && isDirty && currentFile && !isBinary(currentFile)) {
       await saveCurrentFile();
     }
-    const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/history`);
+    if (mySeq !== refreshSnapSeq || currentProject !== reqProj) return;
+    const res = await fetch(`/api/projects/${encodeURIComponent(reqProj)}/history`);
+    if (mySeq !== refreshSnapSeq || currentProject !== reqProj) return;
     snapshots = res.ok ? await res.json() : [];
     renderSnapshotList();
     if (snapshots.length) {
@@ -604,21 +609,26 @@
   }
 
   async function doRestore(snapId, file, all) {
+    const reqProj = currentProject;
+    if (!reqProj) return;
     const msg = all
       ? 'Restore ALL text files from this snapshot? (A safety backup of your current files will be saved first.)'
       : `Restore "${file}" from this snapshot? (A safety backup of your current file will be saved first.)`;
     if (!(await window.lsConfirm(msg))) return;
+    if (currentProject !== reqProj) return;
 
-    const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/history/${encodeURIComponent(snapId)}/restore`, {
+    const res = await fetch(`/api/projects/${encodeURIComponent(reqProj)}/history/${encodeURIComponent(snapId)}/restore`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ file, all })
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok || data.error) return (await window.lsAlert(data.error || 'Restore failed'));
+    if (currentProject !== reqProj) return;
 
     isDirty = false;
-    if (typeof window.__lsClearDocCache === "function") window.__lsClearDocCache(currentProject, all ? null : file);
+    if (typeof window.__lsClearDocCache === 'function') window.__lsClearDocCache(reqProj, all ? null : file);
+    if (typeof window.__lsClearLocalDraft === 'function') window.__lsClearLocalDraft(reqProj, all ? null : file);
     await loadFiles();
     const reopen = file || currentFile;
     if (reopen) await openFile(reopen);
@@ -647,14 +657,21 @@
   };
 
   document.getElementById('saveSnapBtn').onclick = async () => {
+    const saveBtn = document.getElementById('saveSnapBtn');
     const inp = document.getElementById('snapLabelInput');
-    const label = inp.value.trim() || `Snapshot (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`;
-    const created = await createSnapshot(label, 'manual', false);
-    if (created) {
-      inp.value = '';
-      activeSnapId = created.id;
-      setStatus('Snapshot saved', 'ok');
-      await refreshSnapshots();
+    if (saveBtn.disabled) return;
+    saveBtn.disabled = true;
+    try {
+      const label = inp.value.trim() || `Snapshot (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`;
+      const created = await createSnapshot(label, 'manual', false);
+      if (created) {
+        inp.value = '';
+        activeSnapId = created.id;
+        setStatus('Snapshot saved', 'ok');
+        await refreshSnapshots();
+      }
+    } finally {
+      saveBtn.disabled = false;
     }
   };
   document.getElementById('snapLabelInput').addEventListener('keydown', (e) => {

@@ -476,6 +476,24 @@
         items.push({ label: 'Rename Project', icon: svgHtml, btn: b });
       } else if (/zip|down|export/.test(low)) {
         items.push({ label: 'Download .zip', icon: svgHtml, btn: b });
+        items.push({
+          label: 'Share .zip',
+          icon: '<svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>',
+          onClick: async () => {
+            if (typeof window.lsShareExportUrl === 'function') {
+              try {
+                if (typeof setStatus === 'function') setStatus('Packing .zip to share...', 'busy');
+                await window.lsShareExportUrl(`/api/projects/${encodeURIComponent(rawName)}/export-zip`, `${rawName}.zip`, 'application/zip');
+                if (typeof setStatus === 'function') setStatus('Ready', 'ok');
+              } catch (err) {
+                if (typeof setStatus === 'function') setStatus('Share failed', 'err');
+                if (window.lsAlert) window.lsAlert(err?.message || 'Could not share .zip', { title: 'Share Failed' });
+              }
+            } else {
+              b.click();
+            }
+          }
+        });
       } else if (ttl) {
         items.push({ label: ttl, icon: svgHtml, btn: b });
       }

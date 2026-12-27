@@ -328,9 +328,13 @@
         <div id="docxProgWrap" class="docx-prog-wrap"><div id="docxProgBar" class="docx-prog-bar"></div></div>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <span id="docxStatusTxt" style="font-size:12px;color:var(--muted);"></span>
-          <div style="display:flex;gap:7px;">
+          <div style="display:flex;gap:7px;flex-wrap:wrap;">
             <button id="docxPandocBtn" class="ghost-btn" style="height:34px;display:none;">Export via Pandoc</button>
-            <button id="docxRunBtn" class="primary" style="height:34px;padding:0 15px;">&#11015; Export .docx</button>
+            <button id="docxShareBtn" class="ghost-btn" style="height:34px;padding:0 13px;display:inline-flex;align-items:center;gap:6px;" title="Export &amp; share directly via Android Share Sheet">
+              <svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+              <span>Share .docx</span>
+            </button>
+            <button id="docxRunBtn" class="primary" style="height:34px;padding:0 15px;">&#11015; Download .docx</button>
           </div>
         </div>
       </div>
@@ -458,21 +462,25 @@
     return { byTitle, byNum };
   }
 
-  async function runDocxExport(forceEngine = null) {
+  async function runDocxExport(forceEngine = null, opts = {}) {
     if (!currentProject) return;
+    const shareMode = Boolean(opts && opts.share);
     const btn = document.getElementById('docxRunBtn');
+    const shareBtn = document.getElementById('docxShareBtn');
     const st = document.getElementById('docxStatusTxt');
     const progWrap = document.getElementById('docxProgWrap');
     const progBar = document.getElementById('docxProgBar');
-    btn.disabled = true;
-    st.style.color = 'var(--warn)';
+    if (btn) btn.disabled = true;
+    if (shareBtn) shareBtn.disabled = true;
+    if (st) st.style.color = 'var(--warn)';
+    if (shareMode && typeof setStatus === 'function') setStatus('Exporting .docx to share...', 'busy');
 
     try {
       let result;
       if (docxMode === 'visual' && !forceEngine) {
         result = await exportExactVisualDocx(st, progWrap, progBar);
       } else {
-        st.textContent = 'Building high-fidelity editable .docx with native Word equations...';
+        if (st) st.textContent = 'Building high-fidelity editable .docx with native Word equations...';
         if (typeof isDirty !== 'undefined' && isDirty && currentFile && !isBinary(currentFile)) await saveCurrentFile();
         const mainFile = document.getElementById('mainFileSelect')?.value || 'main.tex';
         const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/export-docx`, {
@@ -491,22 +499,44 @@
         result = { blob: await res.blob(), fileName: fnM ? fnM[1] : `${currentProject}_editable.docx` };
       }
 
-      const url = URL.createObjectURL(result.blob);
-      const a = document.createElement('a'); a.href = url; a.download = result.fileName; a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-      st.style.color = 'var(--success)';
-      st.textContent = `Downloaded ${result.fileName}!`;
-      setStatus(`Exported ${result.fileName}`, 'ok');
+      const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      if (shareMode && typeof window.lsShareExportBlob === 'function') {
+        await window.lsShareExportBlob(result.blob, result.fileName, DOCX_MIME);
+        if (st) {
+          st.style.color = 'var(--success)';
+          st.textContent = `Sharing ${result.fileName}...`;
+        }
+        setStatus(`Shared ${result.fileName}`, 'ok');
+      } else {
+        const url = URL.createObjectURL(result.blob);
+        const a = document.createElement('a'); a.href = url; a.download = result.fileName; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        if (st) {
+          st.style.color = 'var(--success)';
+          st.textContent = `Downloaded ${result.fileName}!`;
+        }
+        setStatus(`Exported ${result.fileName}`, 'ok');
+      }
     } catch (err) {
-      st.style.color = 'var(--danger)'; st.textContent = err.message;
-    } finally { btn.disabled = false; }
+      if (st) { st.style.color = 'var(--danger)'; st.textContent = err.message; }
+      if (shareMode) {
+        setStatus('Word share failed', 'err');
+        if (window.lsAlert) window.lsAlert(err?.message || 'Could not export .docx to share.', { title: 'Word Share Failed' });
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+      if (shareBtn) shareBtn.disabled = false;
+    }
   }
+
+  window.lsExportAndShareDocx = () => runDocxExport(null, { share: true });
 
   docxBtn.onclick = openDocxModal;
   document.getElementById('docxCloseBtn').onclick = () => docxModal.classList.remove('open');
   docxModal.addEventListener('click', (e) => { if (e.target === docxModal) docxModal.classList.remove('open'); });
-  document.getElementById('docxRunBtn').onclick = () => runDocxExport(null);
-  document.getElementById('docxPandocBtn').onclick = () => runDocxExport('pandoc');
+  document.getElementById('docxRunBtn').onclick = () => runDocxExport(null, { share: false });
+  document.getElementById('docxShareBtn').onclick = () => runDocxExport(null, { share: true });
+  document.getElementById('docxPandocBtn').onclick = () => runDocxExport('pandoc', { share: false });
 
   // =========================================================================
   // 3. SCOPED FILE SHARING MODAL (HOST)

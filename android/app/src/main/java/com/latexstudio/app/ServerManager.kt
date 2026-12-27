@@ -11,6 +11,7 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.ArrayDeque
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
 class ServerManager(private val context: Context) {
@@ -28,6 +29,7 @@ class ServerManager(private val context: Context) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val logBuffer = ArrayDeque<String>(120)
+    @Volatile
     private var nodeProcess: Process? = null
     private var idleStopRunnable: Runnable? = null
 
@@ -241,10 +243,12 @@ class ServerManager(private val context: Context) {
             try {
                 val pb = ProcessBuilder(tectonicBin, "-X", "show", "user-cache-dir")
                 pb.environment().putAll(baseEnv)
-                pb.redirectErrorStream(false)
+                pb.redirectError(File("/dev/null"))
                 val p = pb.start()
                 val out = p.inputStream.bufferedReader().readText().trim()
-                p.waitFor()
+                if (!p.waitFor(5, TimeUnit.SECONDS)) {
+                    try { p.destroyForcibly() } catch (_: Exception) {}
+                }
                 if (out.isNotEmpty()) return File(out)
             } catch (_: Exception) {}
         }

@@ -321,7 +321,8 @@
   helpModal.onclick = (e) => { if (e.target === helpModal) closeHelp(); };
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && helpModal.classList.contains('open')) {
-      e.stopPropagation();
+      e.preventDefault();
+      e.stopImmediatePropagation();
       closeHelp();
     }
   }, true);
