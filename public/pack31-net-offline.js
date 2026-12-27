@@ -11,16 +11,16 @@
        PACK 31: TOP-BAR ONLINE / OFFLINE INDICATOR & SMART COMPILE POPUP
        ===================================================================== */
     .ls-net-pill {
-      display: inline-flex;
+      display: none;
       align-items: center;
-      gap: 6px;
-      height: 28px;
-      padding: 0 10px;
+      gap: 5px;
+      height: 26px;
+      padding: 0 8px;
       border-radius: 999px;
       border: 1px solid var(--border-strong);
       background: var(--panel-2);
       color: var(--text);
-      font-size: 11.4px;
+      font-size: 11px;
       font-weight: 600;
       letter-spacing: 0.01em;
       cursor: pointer;
@@ -30,7 +30,7 @@
     }
     .ls-net-pill:hover {
       background: var(--panel-3);
-      border-color: var(--accent, #6366f1);
+      border-color: var(--accent);
       transform: translateY(-0.5px);
     }
     .ls-net-pill:active { transform: scale(0.97); }
@@ -60,7 +60,7 @@
       box-shadow: 0 0 8px rgba(245, 158, 11, 0.65);
     }
     .ls-net-pill.checking .ls-net-dot {
-      background: #818cf8;
+      background: var(--accent-hover);
       animation: lsNetPulse 1s ease-in-out infinite;
     }
     @keyframes lsNetPulse {
@@ -101,7 +101,7 @@
       backdrop-filter: blur(20px) saturate(160%);
       -webkit-backdrop-filter: blur(20px) saturate(160%);
       border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(129, 140, 248, 0.12);
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(var(--accent-rgb), 0.12);
       color: var(--text);
       display: none;
       flex-direction: column;
@@ -310,16 +310,19 @@
   const pillRefs = [];
 
   function syncPillsUi() {
-    const cls = netState.checking ? 'checking' : (netState.online ? 'online' : 'offline');
-    const lbl = netState.online ? 'Online' : 'Offline';
-    const title = netState.online
-      ? 'Online — Missing LaTeX packs download automatically and stay cached offline'
-      : 'Offline — Cached LaTeX packs compile offline; internet is only needed for new packs';
+    const browserOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const isOffline = browserOffline || (!netState.checking && !netState.online);
+    const cls = netState.checking ? 'checking' : (isOffline ? 'offline' : 'online');
+    const lbl = isOffline ? 'Offline' : 'Online';
+    const title = isOffline
+      ? 'Offline — Cached LaTeX packs compile offline; internet is only needed for new packs'
+      : 'Online — Missing LaTeX packs download automatically and stay cached offline';
     for (const el of pillRefs) {
       if (!el) continue;
       el.classList.remove('online', 'offline', 'checking');
       el.classList.add(cls);
       el.title = title;
+      el.style.display = isOffline ? 'inline-flex' : 'none';
       const span = el.querySelector('.ls-net-lbl');
       if (span) span.textContent = lbl;
     }

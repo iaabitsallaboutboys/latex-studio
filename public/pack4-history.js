@@ -84,11 +84,11 @@
       letter-spacing: 0.04em;
       flex-shrink: 0;
     }
-    .snap-badge.manual { background: rgba(99, 102, 241, 0.22); color: #c7d2fe; }
-    .snap-badge.ai { background: rgba(139, 92, 246, 0.24); color: #e9d5ff; }
+    .snap-badge.manual { background: rgba(var(--accent-rgb), 0.22); color: var(--accent-light); }
+    .snap-badge.ai { background: rgba(var(--accent-rgb), 0.24); color: #e9d5ff; }
     .snap-badge.restore { background: rgba(251, 191, 36, 0.2); color: #fde68a; }
-    [data-theme="light"] .snap-badge.manual { color: #3730a3; }
-    [data-theme="light"] .snap-badge.ai { color: #5b21b6; }
+    [data-theme="light"] .snap-badge.manual { color: var(--accent-dark); }
+    [data-theme="light"] .snap-badge.ai { color: var(--accent-dark); }
     [data-theme="light"] .snap-badge.restore { color: #92400e; }
     .snap-del {
       width: 20px; height: 20px; padding: 0; border: none; background: transparent;
@@ -210,9 +210,9 @@
       margin-top: 2px;
       border-bottom: 1px solid var(--border);
     }
-    .snap-badge.auto { background: rgba(99, 102, 241, 0.16); color: #a5b4fc; }
+    .snap-badge.auto { background: rgba(var(--accent-rgb), 0.16); color: var(--accent-light); }
     .snap-badge.safety { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
-    [data-theme="light"] .snap-badge.auto { background: #e0e7ff; color: #3730a3; }
+    [data-theme="light"] .snap-badge.auto { background: var(--accent-light); color: var(--accent-dark); }
     [data-theme="light"] .snap-badge.safety { background: #fef3c7; color: #92400e; }
   `;
   document.head.appendChild(style);

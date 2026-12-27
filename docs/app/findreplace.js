@@ -53,7 +53,7 @@
       cursor: pointer;
     }
     .fr-btn:hover { background: #262d42; color: #fff; }
-    .fr-btn.active { background: rgba(99, 102, 241, 0.25); border-color: #7579ff; color: #fff; }
+    .fr-btn.active { background: rgba(var(--accent-rgb), 0.25); border-color: var(--accent-hover); color: #fff; }
     .fr-btn.icon { width: 28px; padding: 0; }
     .fr-btn.danger { color: #fca5a5; border-color: rgba(248, 113, 113, 0.3); }
     .fr-btn.danger:hover { background: rgba(248, 113, 113, 0.18); color: #fff; }

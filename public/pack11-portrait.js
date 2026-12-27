@@ -64,7 +64,7 @@
       background: var(--accent-soft);
       border-color: var(--accent);
       color: var(--text);
-      box-shadow: inset 0 0 0 1px rgba(129, 140, 248, 0.25);
+      box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.25);
     }
     [data-theme="light"] #mobileViewSwitchBar {
       background: #f8fafc;
@@ -76,9 +76,9 @@
       color: #475569;
     }
     [data-theme="light"] #mobileViewSwitchBar .mvs-btn.active {
-      background: rgba(79, 70, 229, 0.1);
-      border-color: #4f46e5;
-      color: #312e81;
+      background: rgba(var(--accent-rgb), 0.1);
+      border-color: var(--accent);
+      color: var(--accent-dark);
     }
 
     @media (max-width: 700px), (max-width: 960px) and (orientation: portrait) {

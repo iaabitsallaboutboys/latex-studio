@@ -126,8 +126,8 @@
     .tz-paper-margin {
       position: absolute;
       inset: 14px 32px;
-      border-left: 1px dashed rgba(99, 102, 241, 0.22);
-      border-right: 1px dashed rgba(99, 102, 241, 0.22);
+      border-left: 1px dashed rgba(var(--accent-rgb), 0.22);
+      border-right: 1px dashed rgba(var(--accent-rgb), 0.22);
       pointer-events: none;
     }
     .tz-paper-prose {
@@ -170,11 +170,11 @@
     }
     .tz-lbl-badge.weight-lbl {
       font-size: 11.5px;
-      color: #a5b4fc;
+      color: var(--accent-light);
       font-weight: 600;
     }
     [data-theme="light"] .tz-lbl-badge.weight-lbl,
-    .tz-stage.paper-mode .tz-lbl-badge.weight-lbl { color: #4338ca; }
+    .tz-stage.paper-mode .tz-lbl-badge.weight-lbl { color: var(--accent-dark); }
 
     /* Live Compiled Paper Overlay inside Directed Graph Stage */
     .tz-tex-overlay {
@@ -282,7 +282,7 @@
       text-align: center; transition: border-color 0.14s, background 0.14s; overflow: hidden;
     }
     .cd-cell.filled { border-style: solid; border-color: var(--border-strong); background: var(--panel); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22); }
-    .cd-cell.selected { border-color: var(--accent) !important; background: var(--accent-soft) !important; box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.3); }
+    .cd-cell.selected { border-color: var(--accent) !important; background: var(--accent-soft) !important; box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.3); }
     .cd-cell.connect-src { border-color: var(--success) !important; box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.35); }
     .cd-cell-empty { font-size: 11px; color: var(--faint); }
 
@@ -315,7 +315,7 @@
 
   const COLORS = [
     { key: 'black',   tik: 'black',      darkHex: '#e2e8f0', lightHex: '#111827', label: 'Ink' },
-    { key: 'indigo',  tik: 'blue!75!black', darkHex: '#818cf8', lightHex: '#3730a3', label: 'Royal Blue' },
+    { key: 'indigo',  tik: 'blue!75!black', darkHex: 'var(--accent-hover)', lightHex: 'var(--accent-dark)', label: 'Royal Blue' },
     { key: 'teal',    tik: 'teal!85!black', darkHex: '#2dd4bf', lightHex: '#0f766e', label: 'Teal' },
     { key: 'crimson', tik: 'red!75!black',  darkHex: '#fb7185', lightHex: '#b91c1c', label: 'Crimson' },
     { key: 'amber',   tik: 'orange!85!black', darkHex: '#fbbf24', lightHex: '#b45309', label: 'Amber' },
@@ -1416,7 +1416,7 @@
 
   function renderGraph(rebuildProps = true) {
     const useLightInk = gPaperMode || document.documentElement.getAttribute('data-theme') === 'light';
-    const selCol = '#6366f1';
+    const selCol = 'var(--accent)';
     const ns = 'http://www.w3.org/2000/svg';
 
     // Update live paper caption preview
@@ -1484,7 +1484,7 @@
         handle.setAttribute('cx', hp.x);
         handle.setAttribute('cy', hp.y);
         handle.setAttribute('r', '7');
-        handle.setAttribute('fill', '#6366f1');
+        handle.setAttribute('fill', 'var(--accent)');
         handle.setAttribute('stroke', '#ffffff');
         handle.setAttribute('stroke-width', '2.2');
         handle.style.cursor = 'grab';
@@ -1562,7 +1562,7 @@
         const c = document.createElementNS(ns, 'circle');
         c.setAttribute('cx', n.x); c.setAttribute('cy', n.y); c.setAttribute('r', R);
         c.setAttribute('fill', n.shape === 'circle' ? (useLightInk ? '#ffffff' : '#141824') : 'transparent');
-        c.setAttribute('stroke', n.shape === 'circle' ? inkHex : (isSel ? selCol : 'rgba(99,102,241,0.32)'));
+        c.setAttribute('stroke', n.shape === 'circle' ? inkHex : (isSel ? selCol : 'rgba(var(--accent-rgb), 0.32)'));
         c.setAttribute('stroke-width', isSel ? '2.5' : '1.7');
         if (n.shape === 'plain' && !isSel) c.setAttribute('stroke-dasharray', '3,3');
         g.appendChild(c);
@@ -1841,7 +1841,7 @@
     }
 
     const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-    const strokeCol = isLight ? '#1e293b' : '#cbd5e1', selCol = '#818cf8', ns = 'http://www.w3.org/2000/svg';
+    const strokeCol = isLight ? '#1e293b' : '#cbd5e1', selCol = 'var(--accent-hover)', ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('class', 'cd-arrows-svg');
     svg.innerHTML = `<defs><marker id="cdArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="${strokeCol}" /></marker><marker id="cdArrSel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="${selCol}" /></marker></defs>`;

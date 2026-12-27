@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const CACHE_VERSION = 'lotusx-full-pwa-v5';
+const CACHE_VERSION = 'lotusx-full-pwa-v6';
 
 const PRECACHE_URLS = [
   "./",

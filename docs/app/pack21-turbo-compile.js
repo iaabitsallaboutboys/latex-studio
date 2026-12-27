@@ -41,7 +41,7 @@
       transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.14s cubic-bezier(0.34,1.56,0.64,1);
     }
     #turboModeBtn:hover { background: var(--panel-2); }
-    #turboModeBtn.mode-smart { color: var(--accent-hover, #6366f1); }
+    #turboModeBtn.mode-smart { color: var(--accent-hover); }
     #turboModeBtn.mode-draft {
       background: rgba(245, 158, 11, 0.14);
       border-color: rgba(245, 158, 11, 0.36);
@@ -120,8 +120,8 @@
       background: var(--panel-2) !important;
     }
     #turboPop .tb-mode-card.active {
-      border-color: var(--accent, #6366f1) !important;
-      background: var(--accent-soft, rgba(99, 102, 241, 0.13)) !important;
+      border-color: var(--accent) !important;
+      background: var(--accent-soft) !important;
     }
     #turboPop .tb-mode-card > span {
       flex-shrink: 0;
@@ -183,9 +183,9 @@
       cursor: pointer;
     }
     #turboPop .tb-epill.active {
-      background: var(--accent-soft, rgba(99, 102, 241, 0.15)) !important;
-      border-color: var(--accent, #6366f1) !important;
-      color: var(--accent-hover, #6366f1) !important;
+      background: var(--accent-soft) !important;
+      border-color: var(--accent) !important;
+      color: var(--accent-hover) !important;
     }
     #turboPop .tb-epill:disabled { opacity: 0.4; cursor: not-allowed; }
 
@@ -227,8 +227,8 @@
       transition: transform 0.22s cubic-bezier(0.34,1.56,0.64,1);
     }
     #turboPop .tb-opt input[type="checkbox"]:checked {
-      background: var(--accent, #6366f1);
-      border-color: var(--accent, #6366f1);
+      background: var(--accent);
+      border-color: var(--accent);
     }
     #turboPop .tb-opt input[type="checkbox"]:checked::before {
       transform: translateX(14px);
@@ -422,7 +422,7 @@
         <input id="tbOptCompat" type="checkbox" ${autoCompat ? 'checked' : ''} style="accent-color:var(--accent);" />
       </label>
 
-      ${(st.lastCompatFixes && st.lastCompatFixes.length) ? `<div style="padding:6px 8px;border-radius:8px;background:var(--accent-soft);border:1px solid rgba(99,102,241,0.28);font-size:10.5px;line-height:1.4;max-height:74px;overflow-y:auto;"><b>Auto-Adapted:</b><br>${st.lastCompatFixes.map(x => '• ' + esc(x)).join('<br>')}</div>` : ''}
+      ${(st.lastCompatFixes && st.lastCompatFixes.length) ? `<div style="padding:6px 8px;border-radius:8px;background:var(--accent-soft);border:1px solid rgba(var(--accent-rgb), 0.28);font-size:10.5px;line-height:1.4;max-height:74px;overflow-y:auto;"><b>Auto-Adapted:</b><br>${st.lastCompatFixes.map(x => '• ' + esc(x)).join('<br>')}</div>` : ''}
 
       <div class="tb-hist">${recentHtml}</div>
 

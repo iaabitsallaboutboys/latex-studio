@@ -12,22 +12,22 @@
       --chic-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
       --chic-menu-bg: rgba(18, 22, 34, 0.88);
       --chic-menu-border: rgba(255, 255, 255, 0.14);
-      --chic-menu-shadow: 0 22px 52px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(129, 140, 248, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-      --chic-hover-bg: linear-gradient(135deg, rgba(129, 140, 248, 0.2), rgba(236, 72, 153, 0.12));
-      --chic-sel-bg: rgba(129, 140, 248, 0.34);
+      --chic-menu-shadow: 0 22px 52px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(var(--accent-rgb), 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      --chic-hover-bg: linear-gradient(135deg, rgba(var(--accent-rgb), 0.2), rgba(236, 72, 153, 0.12));
+      --chic-sel-bg: rgba(var(--accent-rgb), 0.34);
       --chic-sel-fg: #f8fafc;
-      --chic-cm-sel: rgba(129, 140, 248, 0.28);
-      --chic-cm-sel-unfocused: rgba(129, 140, 248, 0.15);
+      --chic-cm-sel: rgba(var(--accent-rgb), 0.28);
+      --chic-cm-sel-unfocused: rgba(var(--accent-rgb), 0.15);
     }
     [data-theme="light"] {
       --chic-menu-bg: rgba(255, 255, 255, 0.88);
-      --chic-menu-border: rgba(79, 70, 229, 0.14);
-      --chic-menu-shadow: 0 18px 44px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(99, 102, 241, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-      --chic-hover-bg: linear-gradient(135deg, rgba(99, 102, 241, 0.12), rgba(236, 72, 153, 0.08));
-      --chic-sel-bg: rgba(99, 102, 241, 0.22);
-      --chic-sel-fg: #1e1b4b;
-      --chic-cm-sel: rgba(99, 102, 241, 0.2);
-      --chic-cm-sel-unfocused: rgba(99, 102, 241, 0.11);
+      --chic-menu-border: rgba(var(--accent-rgb), 0.14);
+      --chic-menu-shadow: 0 18px 44px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(var(--accent-rgb), 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      --chic-hover-bg: linear-gradient(135deg, rgba(var(--accent-rgb), 0.12), rgba(236, 72, 153, 0.08));
+      --chic-sel-bg: rgba(var(--accent-rgb), 0.22);
+      --chic-sel-fg: var(--accent-dark);
+      --chic-cm-sel: rgba(var(--accent-rgb), 0.2);
+      --chic-cm-sel-unfocused: rgba(var(--accent-rgb), 0.11);
     }
 
     /* 1. Luminous Soft-Accent Text Selection */
@@ -133,14 +133,14 @@
       transform: translateX(2px);
     }
     .file-item.active {
-      background: linear-gradient(135deg, rgba(99, 102, 241, 0.22), rgba(168, 85, 247, 0.14)) !important;
-      box-shadow: inset 0 0 0 1px rgba(129, 140, 248, 0.34), 0 3px 10px rgba(99, 102, 241, 0.14) !important;
+      background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.22), rgba(var(--accent-rgb), 0.14)) !important;
+      box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.34), 0 3px 10px rgba(var(--accent-rgb), 0.14) !important;
       color: var(--text) !important;
     }
     [data-theme="light"] .file-item.active {
-      background: linear-gradient(135deg, rgba(99, 102, 241, 0.14), rgba(236, 72, 153, 0.08)) !important;
-      box-shadow: inset 0 0 0 1px rgba(99, 102, 241, 0.28), 0 2px 8px rgba(99, 102, 241, 0.1) !important;
-      color: #312e81 !important;
+      background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.14), rgba(236, 72, 153, 0.08)) !important;
+      box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.28), 0 2px 8px rgba(var(--accent-rgb), 0.1) !important;
+      color: var(--accent-dark) !important;
     }
 
     /* 4. Chic Rounded Inputs & Focus Rings (preserves custom pill switches) */
@@ -160,8 +160,8 @@
     input:not([type]):focus,
     textarea:not(.ai-input):focus {
       outline: none;
-      border-color: var(--accent, #6366f1) !important;
-      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16) !important;
+      border-color: var(--accent) !important;
+      box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.16) !important;
     }
     .CodeMirror textarea {
       border-radius: 0 !important;
@@ -169,7 +169,7 @@
       border: 0 !important;
     }
     input[type="checkbox"]:not(.tb-chk-raw) {
-      accent-color: var(--accent, #6366f1);
+      accent-color: var(--accent);
       border-radius: 5px;
     }
 
@@ -226,12 +226,12 @@
     }
     .ls-ctx-fmt-btn:hover:not(:disabled) {
       background: var(--chic-hover-bg);
-      border-color: rgba(129, 140, 248, 0.42);
-      color: var(--accent-hover, #818cf8);
+      border-color: rgba(var(--accent-rgb), 0.42);
+      color: var(--accent-hover);
       transform: translateY(-1px);
     }
     [data-theme="light"] .ls-ctx-fmt-btn:hover:not(:disabled) {
-      color: #4338ca;
+      color: var(--accent-dark);
     }
     .ls-ctx-fmt-btn:active:not(:disabled) {
       transform: scale(0.92);
@@ -285,17 +285,17 @@
       transform: translateX(1px) scale(0.98);
     }
     .ls-ctx-item.ai-accent {
-      color: #c4b5fd;
+      color: var(--accent-light);
     }
     [data-theme="light"] .ls-ctx-item.ai-accent {
-      color: #5b21b6;
+      color: var(--accent-dark);
     }
     .ls-ctx-item.ai-accent svg {
-      color: #a78bfa;
+      color: var(--accent-hover);
       opacity: 1;
     }
     [data-theme="light"] .ls-ctx-item.ai-accent svg {
-      color: #7c3aed;
+      color: var(--accent);
     }
     .ls-ctx-item:disabled {
       opacity: 0.4;

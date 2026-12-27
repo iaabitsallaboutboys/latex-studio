@@ -74,9 +74,9 @@
       transform: translateY(-1px);
     }
     .p18-chip.active {
-      background: var(--accent-soft, rgba(99, 102, 241, 0.16));
-      border-color: var(--accent, #6366f1);
-      color: var(--accent-hover, #6366f1);
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-hover);
       font-weight: 600;
     }
     [data-theme="light"] .p18-chip {
@@ -84,9 +84,9 @@
       border-color: rgba(15, 23, 42, 0.1);
     }
     [data-theme="light"] .p18-chip.active {
-      background: #eef2ff;
-      border-color: #6366f1;
-      color: #4338ca;
+      background: var(--accent-light);
+      border-color: var(--accent);
+      color: var(--accent-dark);
     }
     .p18-chip-cnt {
       font-size: 10.5px;
@@ -111,17 +111,17 @@
     }
     #homeBody .proj-card:hover {
       transform: translateY(-4px);
-      border-color: rgba(99, 102, 241, 0.42) !important;
+      border-color: rgba(var(--accent-rgb), 0.42) !important;
       box-shadow: 0 14px 32px rgba(15, 23, 42, 0.16);
     }
     [data-theme="light"] #homeBody .proj-card:hover {
-      box-shadow: 0 14px 32px rgba(15, 23, 42, 0.10), 0 2px 6px rgba(99, 102, 241, 0.08);
+      box-shadow: 0 14px 32px rgba(15, 23, 42, 0.10), 0 2px 6px rgba(var(--accent-rgb), 0.08);
     }
     #homeBody .proj-card.active,
     #homeBody .proj-card.current,
     #homeBody .proj-card.p18-is-current {
-      border-color: rgba(99, 102, 241, 0.48) !important;
-      box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.18), 0 8px 24px rgba(99, 102, 241, 0.13) !important;
+      border-color: rgba(var(--accent-rgb), 0.48) !important;
+      box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.18), 0 8px 24px rgba(var(--accent-rgb), 0.13) !important;
     }
 
     /* Gentle thumbnail zoom on hover */
@@ -146,12 +146,12 @@
     }
     #homeBody .proj-card:hover .proj-empty-paper .proj-paper-sheet {
       transform: translateY(-2px) scale(1.03);
-      border-color: rgba(129, 140, 248, 0.36);
+      border-color: rgba(var(--accent-rgb), 0.36);
       box-shadow: 0 12px 26px rgba(15, 23, 42, 0.24);
     }
     [data-theme="light"] #homeBody .proj-card:hover .proj-empty-paper .proj-paper-sheet {
-      border-color: rgba(79, 70, 229, 0.28);
-      box-shadow: 0 10px 22px rgba(79, 70, 229, 0.12);
+      border-color: rgba(var(--accent-rgb), 0.28);
+      box-shadow: 0 10px 22px rgba(var(--accent-rgb), 0.12);
     }
 
     /* Status Corner Badges (Current + Pin Star) */
@@ -208,7 +208,7 @@
 
     /* Color-Coded Type Badges */
     .p18-badge-thesis {
-      background: rgba(79, 70, 229, 0.9) !important;
+      background: rgba(var(--accent-rgb), 0.9) !important;
       color: #ffffff !important;
     }
     .p18-badge-beamer {
@@ -324,7 +324,7 @@
       transition: background-color 0.13s ease, transform 0.14s var(--p18-spring), color 0.13s ease;
     }
     .p18-mi:hover {
-      background: var(--accent-soft, rgba(99, 102, 241, 0.14));
+      background: var(--accent-soft);
       transform: translateX(2px);
     }
     .p18-mi.danger { color: #ef4444; }
@@ -375,7 +375,7 @@
     }
     .p18-tpl-card:hover {
       transform: translateY(-2px);
-      border-color: var(--accent, #6366f1);
+      border-color: var(--accent);
       box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
     }
     .p18-tpl-card-top {
@@ -389,10 +389,10 @@
       font-weight: 600;
       padding: 2px 7px;
       border-radius: 99px;
-      background: var(--accent-soft, rgba(99, 102, 241, 0.14));
-      color: var(--accent-hover, #6366f1);
+      background: var(--accent-soft);
+      color: var(--accent-hover);
     }
-    [data-theme="light"] .p18-tpl-tag { color: #4338ca; }
+    [data-theme="light"] .p18-tpl-tag { color: var(--accent-dark); }
   `;
   document.head.appendChild(style);
 

@@ -71,7 +71,7 @@
       margin: 0 0 16px;
       padding: 11px 14px;
       border-radius: 10px;
-      background: linear-gradient(90deg, rgba(251, 191, 36, 0.13), rgba(99, 102, 241, 0.08));
+      background: linear-gradient(90deg, rgba(251, 191, 36, 0.13), rgba(var(--accent-rgb), 0.08));
       border: 1px solid rgba(251, 191, 36, 0.36);
       display: none;
       align-items: center;
@@ -80,7 +80,7 @@
     }
     .home-pending-banner.show { display: flex; }
     [data-theme="light"] .home-pending-banner {
-      background: linear-gradient(90deg, #fffbeb, #eef2ff);
+      background: linear-gradient(90deg, #fffbeb, var(--accent-light));
       border-color: #f59e0b;
     }
     .home-pending-text { flex: 1; min-width: 180px; font-size: 12.5px; color: var(--text); }
@@ -240,7 +240,7 @@
       font-size: 11px;
       font-weight: 650;
       background: var(--accent-soft);
-      border: 1px solid rgba(99, 102, 241, 0.35);
+      border: 1px solid rgba(var(--accent-rgb), 0.35);
       color: var(--text);
     }
     .zscan-badge.backup {
@@ -278,7 +278,7 @@
       transition: border-color 0.13s, background 0.13s;
     }
     .zscan-item:hover { border-color: var(--border-strong); background: var(--panel-2); }
-    .zscan-item.selected { border-color: rgba(99, 102, 241, 0.45); background: var(--accent-soft); }
+    .zscan-item.selected { border-color: rgba(var(--accent-rgb), 0.45); background: var(--accent-soft); }
     .zscan-item-meta {
       flex: 1;
       min-width: 0;

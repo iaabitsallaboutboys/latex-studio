@@ -150,7 +150,7 @@
     #pageCount:hover { background: rgba(255, 255, 255, 0.1); color: var(--text); }
     .present-pill-btn {
       background: var(--accent-soft) !important;
-      color: #c7d2fe !important;
+      color: var(--accent-light) !important;
       font-weight: 600;
       padding: 0 9px !important;
     }
@@ -254,7 +254,7 @@
       -webkit-backdrop-filter: blur(16px);
       border: 1px solid rgba(255, 255, 255, 0.16);
       box-shadow: 0 16px 40px rgba(0, 0, 0, 0.72);
-      color: #eef2ff;
+      color: var(--accent-light);
       transition: opacity 0.25s ease, transform 0.25s ease;
       max-width: 96vw;
       overflow-x: auto;
@@ -277,8 +277,8 @@
     }
     .present-hud button:hover { background: rgba(255, 255, 255, 0.12); }
     .present-hud button.active {
-      background: rgba(99, 102, 241, 0.34);
-      border-color: rgba(129, 140, 248, 0.7);
+      background: rgba(var(--accent-rgb), 0.34);
+      border-color: rgba(var(--accent-rgb), 0.7);
       color: #fff;
     }
     .present-hud button.laser-on {
@@ -361,8 +361,8 @@
       gap: 6px;
       cursor: pointer;
     }
-    .pgrid-card:hover { border-color: #818cf8; }
-    .pgrid-card.active { border-color: #6366f1; box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.35); }
+    .pgrid-card:hover { border-color: var(--accent-hover); }
+    .pgrid-card.active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.35); }
     .pgrid-card canvas { max-width: 100%; background: #fff; border-radius: 3px; }
     .pgrid-card span { font-size: 11.5px; color: #cbd5e1; }
 
@@ -385,7 +385,7 @@
       padding: 20px;
       width: 400px;
       max-width: 92vw;
-      color: #eef2ff;
+      color: var(--accent-light);
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -401,7 +401,7 @@
       background: #0c0e14;
       border: 1px solid rgba(255, 255, 255, 0.08);
     }
-    .spen-row.listening { border-color: #818cf8; box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.3); }
+    .spen-row.listening { border-color: var(--accent-hover); box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.3); }
     .spen-val { font-family: monospace; font-size: 11.5px; color: #a7f3d0; }
     .spen-tip { font-size: 11.5px; color: #9aa5be; line-height: 1.5; }
   `;

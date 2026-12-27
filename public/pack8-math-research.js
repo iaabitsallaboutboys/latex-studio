@@ -42,9 +42,9 @@
     definition:  { bg: 'rgba(14, 165, 233, 0.16)', border: '#38bdf8', text: '#7dd3fc', lightBg: '#e0f2fe', lightText: '#0369a1' },
     axiom:       { bg: 'rgba(20, 184, 166, 0.16)', border: '#2dd4bf', text: '#5eead4', lightBg: '#ccfbf1', lightText: '#0f766e' },
     lemma:       { bg: 'rgba(245, 158, 11, 0.16)', border: '#fbbf24', text: '#fde68a', lightBg: '#fef3c7', lightText: '#92400e' },
-    proposition: { bg: 'rgba(139, 92, 246, 0.18)', border: '#a78bfa', text: '#ddd6fe', lightBg: '#ede9fe', lightText: '#5b21b6' },
+    proposition: { bg: 'rgba(var(--accent-rgb), 0.18)', border: 'var(--accent-hover)', text: '#ddd6fe', lightBg: 'var(--accent-light)', lightText: 'var(--accent-dark)' },
     theorem:     { bg: 'rgba(16, 185, 129, 0.18)', border: '#34d399', text: '#a7f3d0', lightBg: '#d1fae5', lightText: '#065f46' },
-    corollary:   { bg: 'rgba(99, 102, 241, 0.2)',  border: '#818cf8', text: '#c7d2fe', lightBg: '#e0e7ff', lightText: '#3730a3' },
+    corollary:   { bg: 'rgba(var(--accent-rgb), 0.2)',  border: 'var(--accent-hover)', text: 'var(--accent-light)', lightBg: 'var(--accent-light)', lightText: 'var(--accent-dark)' },
     conjecture:  { bg: 'rgba(244, 63, 94, 0.16)',  border: '#fb7185', text: '#fecdd3', lightBg: '#ffe4e6', lightText: '#9f1239' },
     claim:       { bg: 'rgba(251, 146, 60, 0.16)', border: '#fb923c', text: '#fed7aa', lightBg: '#ffedd5', lightText: '#9a3412' },
     other:       { bg: 'rgba(148, 163, 184, 0.14)', border: '#94a3b8', text: '#cbd5e1', lightBg: '#f1f5f9', lightText: '#334155' }
@@ -69,16 +69,16 @@
       position: fixed; z-index: 48; width: min(460px, 90vw); max-height: 290px;
       display: none; flex-direction: column; background: rgba(16, 20, 30, 0.97);
       backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-      border: 1px solid rgba(129, 140, 248, 0.42); border-radius: 11px;
+      border: 1px solid rgba(var(--accent-rgb), 0.42); border-radius: 11px;
       box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65); overflow: hidden; font-size: 12.5px; color: var(--text);
     }
     .ref-peek-card.open { display: flex; }
     [data-theme="light"] .ref-peek-card {
-      background: rgba(255, 255, 255, 0.98); border-color: rgba(79, 70, 229, 0.34);
+      background: rgba(255, 255, 255, 0.98); border-color: rgba(var(--accent-rgb), 0.34);
       box-shadow: 0 14px 36px rgba(15, 23, 42, 0.18);
     }
-    .ref-peek-head { padding: 7px 10px; border-bottom: 1px solid var(--border); background: rgba(99, 102, 241, 0.08); display: flex; align-items: center; gap: 7px; font-size: 11.5px; }
-    .ref-peek-kind { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 2px 6px; border-radius: 99px; background: var(--accent-soft); color: #c7d2fe; }
+    .ref-peek-head { padding: 7px 10px; border-bottom: 1px solid var(--border); background: rgba(var(--accent-rgb), 0.08); display: flex; align-items: center; gap: 7px; font-size: 11.5px; }
+    .ref-peek-kind { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 2px 6px; border-radius: 99px; background: var(--accent-soft); color: var(--accent-light); }
     [data-theme="light"] .ref-peek-kind { color: var(--accent); }
     .ref-peek-kind.missing { background: rgba(248, 113, 113, 0.22); color: #fca5a5; }
     [data-theme="light"] .ref-peek-kind.missing { color: #b91c1c; }
@@ -775,7 +775,7 @@
     dgSvg.innerHTML = `
       <defs>
         <marker id="dgArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="${isLight ? '#64748b' : '#818cf8'}" />
+          <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="${isLight ? '#64748b' : 'var(--accent-hover)'}" />
         </marker>
         <marker id="dgArrowRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#f87171" />
@@ -796,7 +796,7 @@
         : `M ${a.x + NODE_W} ${a.y + NODE_H / 2} C ${a.x + NODE_W + 70} ${a.y}, ${b.x + NODE_W + 70} ${b.y + NODE_H}, ${b.x + NODE_W + 2} ${b.y + NODE_H / 2}`;
       const p = document.createElementNS(ns, 'path');
       p.setAttribute('d', d); p.setAttribute('fill', 'none');
-      p.setAttribute('stroke', isCyc ? '#f87171' : (isHi ? '#a78bfa' : (isLight ? '#94a3b8' : 'rgba(129, 140, 248, 0.52)')));
+      p.setAttribute('stroke', isCyc ? '#f87171' : (isHi ? 'var(--accent-hover)' : (isLight ? '#94a3b8' : 'rgba(var(--accent-rgb), 0.52)')));
       p.setAttribute('stroke-width', isCyc || isHi ? '2.4' : '1.6');
       if (isCyc || e.kind === 'statement') p.setAttribute('stroke-dasharray', isCyc ? '6,4' : '3,3');
       p.setAttribute('marker-end', isCyc ? 'url(#dgArrowRed)' : 'url(#dgArrow)');
@@ -828,7 +828,7 @@
 
       const subTxt = document.createElementNS(ns, 'text');
       subTxt.setAttribute('x', '10'); subTxt.setAttribute('y', '38'); subTxt.setAttribute('font-size', '11.5');
-      subTxt.setAttribute('font-family', 'sans-serif'); subTxt.setAttribute('fill', isLight ? '#0f172a' : '#eef2ff');
+      subTxt.setAttribute('font-family', 'sans-serif'); subTxt.setAttribute('fill', isLight ? '#0f172a' : 'var(--accent-light)');
       const cleanPreview = String(n.title || n.label || n.snippet || '')
         .replace(/\\leavevmode|\\begin\{[^}]+\}|\\end\{[^}]+\}|\\item\b/g, ' ')
         .replace(/\\cite(?:\[[^\]]*\])?\{([^}]+)\}/g, '[$1]')

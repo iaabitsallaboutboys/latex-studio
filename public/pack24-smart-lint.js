@@ -110,7 +110,7 @@
     }
     .sl-sev.err { background: rgba(239,68,68,0.18); color: #ef4444; }
     .sl-sev.warn { background: rgba(245,158,11,0.18); color: #d97706; }
-    .sl-sev.style { background: rgba(99,102,241,0.16); color: #6366f1; }
+    .sl-sev.style { background: rgba(var(--accent-rgb), 0.16); color: var(--accent); }
     .sl-sev.info { background: rgba(16,185,129,0.16); color: #10b981; }
     .sl-foot {
       padding: 8px 12px;

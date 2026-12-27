@@ -25,11 +25,11 @@
       transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
     }
     .p30-help-btn:hover {
-      background: var(--accent-soft, rgba(99, 102, 241, 0.2)) !important;
-      border-color: var(--accent, #6366f1) !important;
-      color: var(--accent-hover, #a5b4fc) !important;
+      background: var(--accent-soft) !important;
+      border-color: var(--accent) !important;
+      color: var(--accent-hover) !important;
     }
-    [data-theme="light"] .p30-help-btn:hover { color: #4338ca !important; }
+    [data-theme="light"] .p30-help-btn:hover { color: var(--accent-dark) !important; }
 
     .p30-help-pill {
       display: inline-flex !important;
@@ -39,17 +39,17 @@
       padding: 0 8px !important;
       margin-top: 5px;
       border-radius: 999px !important;
-      border: 1px solid rgba(129, 140, 248, 0.35) !important;
-      background: rgba(99, 102, 241, 0.12) !important;
-      color: var(--accent-hover, #a5b4fc) !important;
+      border: 1px solid rgba(var(--accent-rgb), 0.35) !important;
+      background: rgba(var(--accent-rgb), 0.12) !important;
+      color: var(--accent-hover) !important;
       font-size: 11px !important;
       font-weight: 600;
       cursor: pointer;
       width: fit-content;
     }
     [data-theme="light"] .p30-help-pill {
-      background: rgba(79, 70, 229, 0.09) !important;
-      color: #4338ca !important;
+      background: rgba(var(--accent-rgb), 0.09) !important;
+      color: var(--accent-dark) !important;
     }
 
     /* Centered Frosted Help Modal (sits cleanly above all other modals) */
@@ -106,7 +106,7 @@
       width: 24px;
       height: 24px;
       border-radius: 8px;
-      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      background: linear-gradient(135deg, var(--accent), var(--accent));
       color: #fff;
       font-size: 13px;
       font-weight: 800;
@@ -149,14 +149,14 @@
     .p30-tip {
       padding: 9px 12px;
       border-radius: 10px;
-      background: rgba(99, 102, 241, 0.11);
-      border: 1px solid rgba(129, 140, 248, 0.28);
+      background: rgba(var(--accent-rgb), 0.11);
+      border: 1px solid rgba(var(--accent-rgb), 0.28);
       color: var(--text);
       font-size: 12px;
     }
     [data-theme="light"] .p30-tip {
-      background: rgba(79, 70, 229, 0.07);
-      border-color: rgba(79, 70, 229, 0.22);
+      background: rgba(var(--accent-rgb), 0.07);
+      border-color: rgba(var(--accent-rgb), 0.22);
     }
     .p30-link-btn {
       display: inline-flex;
@@ -164,7 +164,7 @@
       gap: 6px;
       padding: 7px 12px;
       border-radius: 9px;
-      background: linear-gradient(135deg, #6366f1, #7c3aed);
+      background: linear-gradient(135deg, var(--accent), var(--accent));
       color: #fff !important;
       text-decoration: none;
       font-weight: 600;

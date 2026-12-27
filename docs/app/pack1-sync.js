@@ -16,9 +16,9 @@
     .synctex-pulse {
       position: absolute;
       border-radius: 4px;
-      background: rgba(99, 102, 241, 0.32);
-      border: 2px solid #818cf8;
-      box-shadow: 0 0 18px rgba(99, 102, 241, 0.65);
+      background: rgba(var(--accent-rgb), 0.32);
+      border: 2px solid var(--accent-hover);
+      box-shadow: 0 0 18px rgba(var(--accent-rgb), 0.65);
       pointer-events: none;
       animation: syncFade 1.9s ease-out forwards;
       z-index: 5;
@@ -39,7 +39,7 @@
       box-shadow: inset 3px 0 0 #f59e0b;
     }
     .cm-synctex-jump {
-      background: rgba(99, 102, 241, 0.34) !important;
+      background: rgba(var(--accent-rgb), 0.34) !important;
       transition: background 1.2s ease;
     }
 
@@ -92,7 +92,7 @@
     .log-line.warn { color: #fcd34d; }
     [data-theme="light"] .log-line.err { color: #b91c1c; background: #fee2e2; }
     [data-theme="light"] .log-line.warn { color: #b45309; }
-    .log-line.clickable:hover { background: rgba(99, 102, 241, 0.24); }
+    .log-line.clickable:hover { background: rgba(var(--accent-rgb), 0.24); }
 
     /* Auto-Compile Pill Button */
     button.auto-btn {
@@ -204,7 +204,7 @@
     .dp-tab.active {
       background: var(--accent-soft);
       border-color: var(--accent);
-      color: var(--accent-hover, #c7d2fe);
+      color: var(--accent-hover);
     }
     [data-theme="light"] .dp-tab.active { color: var(--accent); }
     .dp-list {
@@ -255,16 +255,16 @@
       height: 22px;
       padding: 0 7px;
       border-radius: 6px;
-      border: 1px solid rgba(129, 140, 248, 0.4);
-      background: rgba(99, 102, 241, 0.14);
-      color: #c7d2fe;
+      border: 1px solid rgba(var(--accent-rgb), 0.4);
+      background: rgba(var(--accent-rgb), 0.14);
+      color: var(--accent-light);
       font-size: 10.5px;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
       flex-shrink: 0;
     }
-    .dp-ask-btn:hover { background: rgba(99, 102, 241, 0.28); }
+    .dp-ask-btn:hover { background: rgba(var(--accent-rgb), 0.28); }
     [data-theme="light"] .dp-ask-btn { color: var(--accent); }
     .dp-foot {
       padding: 8px 12px;

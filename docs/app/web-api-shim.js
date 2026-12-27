@@ -3300,64 +3300,44 @@
         display: none !important;
       }
 
-      /* WASM Readiness Badge */
-      .ls-wasm-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        height: 28px;
-        padding: 0 10px;
-        border-radius: 999px;
-        border: 1px solid rgba(99, 102, 241, 0.35);
-        background: rgba(99, 102, 241, 0.12);
-        color: #c7d2fe;
-        font-size: 11.2px;
-        font-weight: 600;
-        cursor: pointer;
-        white-space: nowrap;
-        flex-shrink: 0;
-        transition: background 0.16s ease, border-color 0.16s ease;
-      }
-      .ls-wasm-badge:hover { background: rgba(99, 102, 241, 0.22); }
-      .ls-wasm-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: #818cf8; }
-      .ls-wasm-badge.ready { border-color: rgba(16, 185, 129, 0.36); background: rgba(16, 185, 129, 0.1); color: #6ee7b7; }
-      .ls-wasm-badge.ready .ls-wasm-dot { background: #10b981; box-shadow: 0 0 8px rgba(16, 185, 129, 0.7); }
-      .ls-wasm-badge.compiling .ls-wasm-dot { background: #fbbf24; box-shadow: 0 0 8px rgba(251, 191, 36, 0.7); }
-      [data-theme="light"] .ls-wasm-badge { color: #3730a3; background: rgba(79, 70, 229, 0.09); border-color: rgba(79, 70, 229, 0.25); }
-      [data-theme="light"] .ls-wasm-badge.ready { color: #047857; background: rgba(16, 185, 129, 0.1); border-color: rgba(5, 150, 105, 0.28); }
-      @media (max-width: 640px) {
-        .ls-wasm-badge .ls-wasm-lbl { display: none; }
-        .ls-wasm-badge { width: 28px; padding: 0; justify-content: center; }
-      }
-
-      #lsWasmPopover {
-        position: fixed;
-        z-index: 310;
-        width: 290px;
-        max-width: calc(100vw - 16px);
-        padding: 13px 14px;
-        border-radius: 14px;
-        background: rgba(17, 21, 34, 0.96);
-        backdrop-filter: blur(20px);
-        -webkit-backdrop-filter: blur(20px);
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        box-shadow: 0 22px 54px rgba(0, 0, 0, 0.56);
-        color: var(--text, #edf2fa);
-        display: none;
+      /* Offline TeX Cache block in Settings -> Workflow */
+      #lsWebEngineCacheBox {
+        border-top: 1px solid var(--border);
+        margin-top: 10px;
+        padding-top: 10px;
+        display: flex;
         flex-direction: column;
-        gap: 10px;
-        font-size: 12px;
+        gap: 8px;
       }
-      [data-theme="light"] #lsWasmPopover {
-        background: rgba(255, 255, 255, 0.98);
-        border-color: rgba(15, 23, 42, 0.12);
-        color: #0f172a;
+      .ls-wec-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
       }
-      #lsWasmPopover.open { display: flex; }
-      .ls-wp-row { display: flex; justify-content: space-between; font-size: 11.4px; color: var(--muted, #9aa5be); }
-      .ls-wp-row b { color: var(--text, #edf2fa); font-variant-numeric: tabular-nums; }
-      [data-theme="light"] .ls-wp-row b { color: #0f172a; }
-      .ls-wp-status { font-size: 11.2px; color: var(--muted, #9aa5be); line-height: 1.4; }
+      .ls-wec-stats {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        font-size: 11.4px;
+        color: var(--muted, #9aa5be);
+      }
+      .ls-wec-stats b {
+        color: var(--text, #edf2fa);
+        font-variant-numeric: tabular-nums;
+      }
+      [data-theme="light"] .ls-wec-stats b { color: #0f172a; }
+      .ls-wec-status {
+        font-size: 11.2px;
+        color: var(--muted, #9aa5be);
+        line-height: 1.4;
+      }
+      .ls-wec-actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
     `;
     document.head.appendChild(style);
   }
@@ -3382,95 +3362,7 @@
         }
       }
     }
-  }
-
-  let wasmPopover = null;
-  function ensureWasmPopover() {
-    if (wasmPopover) return wasmPopover;
-    wasmPopover = document.createElement('div');
-    wasmPopover.id = 'lsWasmPopover';
-
-    const head = document.createElement('div');
-    head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:13px;';
-    head.textContent = 'WebAssembly pdfTeX Engine';
-    wasmPopover.appendChild(head);
-
-    const status = document.createElement('div');
-    status.className = 'ls-wp-status';
-    status.id = 'lsWpStatus';
-    status.textContent = 'Compiles 100% locally in your browser. TeX packages download once and stay cached offline in IndexedDB.';
-    wasmPopover.appendChild(status);
-
-    const row1 = document.createElement('div');
-    row1.className = 'ls-wp-row';
-    const r1l = document.createElement('span'); r1l.textContent = 'Cached TeX Files';
-    const r1v = document.createElement('b'); r1v.id = 'lsWpFiles'; r1v.textContent = '0';
-    row1.append(r1l, r1v);
-    wasmPopover.appendChild(row1);
-
-    const row2 = document.createElement('div');
-    row2.className = 'ls-wp-row';
-    const r2l = document.createElement('span'); r2l.textContent = 'Cache Size';
-    const r2v = document.createElement('b'); r2v.id = 'lsWpBytes'; r2v.textContent = '0 MB';
-    row2.append(r2l, r2v);
-    wasmPopover.appendChild(row2);
-
-    const row3 = document.createElement('div');
-    row3.className = 'ls-wp-row';
-    const r3l = document.createElement('span'); r3l.textContent = 'Browser Storage';
-    const r3v = document.createElement('b'); r3v.id = 'lsWpQuota'; r3v.textContent = '—';
-    row3.append(r3l, r3v);
-    wasmPopover.appendChild(row3);
-
-    const cacheBtn = document.createElement('button');
-    cacheBtn.type = 'button';
-    cacheBtn.className = 'primary';
-    cacheBtn.style.cssText = 'height:30px;font-size:11.6px;width:100%;';
-    cacheBtn.textContent = 'Cache Starter Pack Offline';
-    cacheBtn.onclick = async () => {
-      if (!wasmCompiler) return;
-      cacheBtn.disabled = true;
-      try {
-        const added = await wasmCompiler.prewarmStarterTemplates((step) => {
-          status.textContent = `Caching ${step.name}${step.detail ? ': ' + step.detail : ''}…`;
-        });
-        status.textContent = `Done! Saved ${added} new TeX file(s) for offline compiling.`;
-      } catch (err) {
-        status.textContent = 'Error: ' + (err && err.message ? err.message : String(err));
-      } finally {
-        cacheBtn.disabled = false;
-        await updateWasmPopoverStats();
-        await refreshWasmBadge();
-      }
-    };
-    wasmPopover.appendChild(cacheBtn);
-
-    const clearBtn = document.createElement('button');
-    clearBtn.type = 'button';
-    clearBtn.className = 'ghost-btn';
-    clearBtn.style.cssText = 'height:28px;font-size:11.2px;width:100%;';
-    clearBtn.textContent = 'Clear TeX Package Cache';
-    clearBtn.onclick = async () => {
-      if (!wasmCompiler) return;
-      clearBtn.disabled = true;
-      try {
-        await wasmCompiler.clearTexCache();
-        status.textContent = 'TeX package cache cleared. Projects are untouched.';
-      } finally {
-        clearBtn.disabled = false;
-        await updateWasmPopoverStats();
-        await refreshWasmBadge();
-      }
-    };
-    wasmPopover.appendChild(clearBtn);
-
-    document.body.appendChild(wasmPopover);
-    document.addEventListener('click', (e) => {
-      if (wasmPopover.classList.contains('open') && !wasmPopover.contains(e.target) && !e.target.closest('.ls-wasm-badge')) {
-        wasmPopover.classList.remove('open');
-      }
-    });
-    return wasmPopover;
+    mountWebEngineSettingsControls();
   }
 
   async function updateWasmPopoverStats() {
@@ -3494,64 +3386,117 @@
     }
   }
 
-  function makeWasmBadge(id) {
-    const btn = document.createElement('button');
-    btn.id = id;
-    btn.type = 'button';
-    btn.className = 'ls-wasm-badge ready';
-    btn.title = 'WebAssembly pdfTeX Status & Offline Cache';
-    const dot = document.createElement('span');
-    dot.className = 'ls-wasm-dot';
-    const lbl = document.createElement('span');
-    lbl.className = 'ls-wasm-lbl';
-    lbl.textContent = wasmBadgeState.text;
-    btn.append(dot, lbl);
-    btn.onclick = async (e) => {
-      e.stopPropagation();
-      const pop = ensureWasmPopover();
-      if (pop.classList.contains('open')) {
-        pop.classList.remove('open');
-        return;
+  function mountWebEngineSettingsControls() {
+    const wfPane = document.querySelector('#genSettingsModal .gset-pane[data-pane="workflow"]');
+    if (!wfPane) return;
+    if (document.getElementById('lsWebEngineCacheBox')) {
+      updateWasmPopoverStats();
+      return;
+    }
+
+    const box = document.createElement('div');
+    box.id = 'lsWebEngineCacheBox';
+
+    const head = document.createElement('div');
+    head.className = 'ls-wec-head';
+    const label = document.createElement('div');
+    label.className = 'gset-label';
+    const title = document.createElement('b');
+    title.textContent = 'Offline Package Cache';
+    const status = document.createElement('span');
+    status.id = 'lsWpStatus';
+    status.className = 'ls-wec-status';
+    status.textContent = 'TeX packages download once and stay cached offline on this device.';
+    label.append(title, status);
+    head.appendChild(label);
+    box.appendChild(head);
+
+    const stats = document.createElement('div');
+    stats.className = 'ls-wec-stats';
+    stats.innerHTML = '<span>Cached TeX Files: <b id="lsWpFiles">0</b></span><span>Cache Size: <b id="lsWpBytes">0 MB</b></span><span>Browser Storage: <b id="lsWpQuota">—</b></span>';
+    box.appendChild(stats);
+
+    const actions = document.createElement('div');
+    actions.className = 'ls-wec-actions';
+
+    const cacheBtn = document.createElement('button');
+    cacheBtn.id = 'lsCacheStarterBtn';
+    cacheBtn.type = 'button';
+    cacheBtn.className = 'primary';
+    cacheBtn.style.cssText = 'height:30px;font-size:11.6px;';
+    cacheBtn.textContent = 'Cache Starter Pack Offline';
+    cacheBtn.onclick = async () => {
+      if (!wasmCompiler) return;
+      cacheBtn.disabled = true;
+      try {
+        const added = await wasmCompiler.prewarmStarterTemplates((step) => {
+          status.textContent = `Caching ${step.name}${step.detail ? ': ' + step.detail : ''}…`;
+        });
+        status.textContent = `Done! Saved ${added} new TeX file(s) for offline compiling.`;
+      } catch (err) {
+        status.textContent = 'Error: ' + (err && err.message ? err.message : String(err));
+      } finally {
+        cacheBtn.disabled = false;
+        await updateWasmPopoverStats();
+        await refreshWasmBadge();
       }
-      document.getElementById('lsStatusPop')?.classList.remove('open');
-      document.getElementById('statusPill')?.setAttribute('aria-expanded', 'false');
-      document.getElementById('turboPop')?.classList.remove('open');
-      document.getElementById('lsNetPopover')?.classList.remove('open');
-      await updateWasmPopoverStats();
-      const r = btn.getBoundingClientRect();
-      pop.classList.add('open');
-      const pw = pop.offsetWidth || 290;
-      pop.style.top = (r.bottom + 8) + 'px';
-      pop.style.left = Math.max(8, Math.min(r.right - pw, global.innerWidth - pw - 8)) + 'px';
     };
-    return btn;
+
+    const clearBtn = document.createElement('button');
+    clearBtn.id = 'lsClearTexCacheBtn';
+    clearBtn.type = 'button';
+    clearBtn.className = 'ghost-btn';
+    clearBtn.style.cssText = 'height:30px;font-size:11.6px;';
+    clearBtn.textContent = 'Clear TeX Package Cache';
+    clearBtn.onclick = async () => {
+      if (!wasmCompiler) return;
+      clearBtn.disabled = true;
+      try {
+        await wasmCompiler.clearTexCache();
+        status.textContent = 'TeX package cache cleared. Projects are untouched.';
+      } finally {
+        clearBtn.disabled = false;
+        await updateWasmPopoverStats();
+        await refreshWasmBadge();
+      }
+    };
+
+    actions.append(cacheBtn, clearBtn);
+    box.appendChild(actions);
+
+    const setupRow = document.getElementById('gsetSetupRow');
+    if (setupRow && setupRow.parentNode === wfPane) {
+      wfPane.insertBefore(box, setupRow.nextSibling);
+    } else {
+      wfPane.appendChild(box);
+    }
+
+    updateWasmPopoverStats();
   }
 
   function mountWasmBadges() {
     injectWebModeStyles();
     hideImpossibleWorkflowRows();
 
-    const header = document.querySelector('header');
-    if (header && !document.getElementById('lsWasmBadgeHeader')) {
-      const anchor = document.getElementById('lsNetPill') || document.getElementById('toggleAiBtn') || header.lastElementChild;
-      if (anchor && anchor.parentNode === header) {
-        header.insertBefore(makeWasmBadge('lsWasmBadgeHeader'), anchor);
-      } else {
-        header.appendChild(makeWasmBadge('lsWasmBadgeHeader'));
-      }
-    }
-
-    const homeTopbar = document.querySelector('.home-topbar');
-    if (homeTopbar && !document.getElementById('lsWasmBadgeHome')) {
-      const anchor = document.getElementById('homeThemeBtn') || homeTopbar.lastElementChild;
-      if (anchor && anchor.parentNode === homeTopbar) {
-        homeTopbar.insertBefore(makeWasmBadge('lsWasmBadgeHome'), anchor);
-      } else {
-        homeTopbar.appendChild(makeWasmBadge('lsWasmBadgeHome'));
-      }
-    }
+    // Ensure no legacy WASM badge pills remain in headers
+    document.querySelectorAll('.ls-wasm-badge').forEach((el) => el.remove());
 
     refreshWasmBadge();
+  }
+
+  let settingsStatsObserverAttached = false;
+  function attachSettingsObserver() {
+    if (settingsStatsObserverAttached) return;
+    settingsStatsObserverAttached = true;
+    document.addEventListener('click', (e) => {
+      const target = e.target;
+      if (target && target.closest && (target.closest('.gset-tab[data-pane="workflow"]') || target.closest('#openSettingsBtn, #settingsBtn, #genSettingsBtn'))) {
+        setTimeout(() => {
+          hideImpossibleWorkflowRows();
+          updateWasmPopoverStats();
+        }, 60);
+      }
+    });
   }
 
   function installOverlayWatchdog() {
@@ -3582,12 +3527,14 @@
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
       injectWebModeStyles();
+      attachSettingsObserver();
       installOverlayWatchdog();
       setTimeout(mountWasmBadges, 400);
       setTimeout(hideImpossibleWorkflowRows, 900);
     });
   } else {
     injectWebModeStyles();
+    attachSettingsObserver();
     installOverlayWatchdog();
     setTimeout(mountWasmBadges, 400);
     setTimeout(hideImpossibleWorkflowRows, 900);

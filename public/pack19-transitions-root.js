@@ -51,7 +51,7 @@
     [data-theme="light"] .p19-stage-card {
       background: rgba(255, 255, 255, 0.96);
       border-color: rgba(15, 23, 42, 0.1);
-      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(99, 102, 241, 0.08);
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(var(--accent-rgb), 0.08);
     }
     #p19StageOverlay.active .p19-stage-card {
       transform: translateY(0) scale(1);
@@ -75,8 +75,8 @@
       inset: -4px;
       border-radius: 16px;
       border: 2px solid transparent;
-      border-top-color: #6366f1;
-      border-right-color: #8b5cf6;
+      border-top-color: var(--accent);
+      border-right-color: var(--accent);
       animation: p19Spin 0.85s linear infinite;
     }
     @keyframes p19Spin {
@@ -86,7 +86,7 @@
       width: 44px;
       height: 44px;
       border-radius: 13px;
-      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      background: linear-gradient(135deg, var(--accent), var(--accent));
       color: #ffffff;
       font-family: system-ui, -apple-system, sans-serif;
       font-weight: 800;
@@ -94,7 +94,7 @@
       letter-spacing: -0.02em;
       display: grid;
       place-items: center;
-      box-shadow: 0 8px 22px rgba(99, 102, 241, 0.42);
+      box-shadow: 0 8px 22px rgba(var(--accent-rgb), 0.42);
       animation: p19Pop 0.34s var(--p19-spring) both;
     }
     @keyframes p19Pop {
@@ -119,15 +119,15 @@
       gap: 6px;
       padding: 3px 10px;
       border-radius: 99px;
-      background: var(--accent-soft, rgba(99, 102, 241, 0.14));
-      color: var(--accent-hover, #6366f1);
+      background: var(--accent-soft);
+      color: var(--accent-hover);
       font-size: 11.5px;
       font-weight: 600;
       font-family: "JetBrains Mono", Menlo, monospace;
     }
     [data-theme="light"] .p19-stage-sub {
-      background: #eef2ff;
-      color: #4338ca;
+      background: var(--accent-light);
+      color: var(--accent-dark);
     }
 
     /* Clicked Project Card tactile launch bounce */
@@ -139,7 +139,7 @@
     body.smooth-motion .proj-card.p19-launching,
     body.smooth-motion .proj-row.p19-launching {
       animation: p19CardLaunch 0.22s var(--p19-spring) both !important;
-      border-color: var(--accent, #6366f1) !important;
+      border-color: var(--accent) !important;
     }
 
     /* Smooth Home Dashboard & Workspace Entrance */

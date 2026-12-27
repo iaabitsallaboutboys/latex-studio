@@ -26,8 +26,8 @@
       border-radius: 4px;
       font-size: 11px;
       background: var(--accent-soft);
-      border: 1px solid rgba(129, 140, 248, 0.4);
-      color: #c7d2fe;
+      border: 1px solid rgba(var(--accent-rgb), 0.4);
+      color: var(--accent-light);
       cursor: pointer;
       text-shadow: none;
     }
@@ -36,15 +36,15 @@
     /* Matching Brackets & \begin/\end Environment Highlights */
     .CodeMirror-matchingbracket {
       color: #fff !important;
-      background: rgba(99, 102, 241, 0.42);
-      border-bottom: 1.5px solid #818cf8;
+      background: rgba(var(--accent-rgb), 0.42);
+      border-bottom: 1.5px solid var(--accent-hover);
       border-radius: 2px;
       font-weight: 700;
     }
     [data-theme="light"] .CodeMirror-matchingbracket {
-      color: #1e1b4b !important;
-      background: rgba(79, 70, 229, 0.2);
-      border-bottom-color: #4f46e5;
+      color: var(--accent-dark) !important;
+      background: rgba(var(--accent-rgb), 0.2);
+      border-bottom-color: var(--accent);
     }
     .CodeMirror-nonmatchingbracket {
       color: #fecaca !important;
@@ -96,7 +96,7 @@
     .bib-meta { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
     .bib-title { font-size: 11.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .bib-item.active .bib-meta, .bib-item:hover .bib-meta,
-    .bib-item.active .bib-title, .bib-item:hover .bib-title { color: #eef2ff; }
+    .bib-item.active .bib-title, .bib-item:hover .bib-title { color: var(--accent-light); }
 
     /* Offline KaTeX Inline Math Preview Tooltip */
     .math-preview-pop {
@@ -110,7 +110,7 @@
       background: rgba(16, 20, 30, 0.95);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
-      border: 1px solid rgba(129, 140, 248, 0.35);
+      border: 1px solid rgba(var(--accent-rgb), 0.35);
       box-shadow: 0 14px 34px rgba(0, 0, 0, 0.58);
       color: #f1f5f9;
       display: none;
@@ -120,7 +120,7 @@
     [data-theme="light"] .math-preview-pop {
       background: rgba(255, 255, 255, 0.97);
       color: #0f172a;
-      border-color: rgba(79, 70, 229, 0.3);
+      border-color: rgba(var(--accent-rgb), 0.3);
       box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
     }
     .math-preview-pop .katex-display { margin: 2px 0; }

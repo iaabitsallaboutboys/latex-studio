@@ -111,7 +111,7 @@
     [data-theme="light"] .docx-tag.img { background: #fef3c7; color: #92400e; }
     .docx-prog-wrap { height: 6px; border-radius: 99px; background: var(--panel-2); overflow: hidden; display: none; }
     .docx-prog-wrap.show { display: block; }
-    .docx-prog-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #6366f1, #34d399); transition: width 0.15s; }
+    .docx-prog-bar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), #34d399); transition: width 0.15s; }
 
     /* Share Modal */
     .sh-create-box { padding: 12px; border-radius: 11px; border: 1px solid var(--border); background: var(--bg); display: flex; flex-direction: column; gap: 9px; }
@@ -201,14 +201,14 @@
       word-break: break-word;
     }
     .chat-msg.mine .chat-bubble {
-      background: var(--accent-soft); border-color: rgba(129, 140, 248, 0.45);
+      background: var(--accent-soft); border-color: rgba(var(--accent-rgb), 0.45);
     }
     .chat-line-chip {
       display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; margin-top: 4px;
       border-radius: 99px; font-size: 10.5px; font-family: monospace; font-weight: 600;
-      background: rgba(99, 102, 241, 0.22); color: #c7d2fe; border: none; cursor: pointer;
+      background: rgba(var(--accent-rgb), 0.22); color: var(--accent-light); border: none; cursor: pointer;
     }
-    [data-theme="light"] .chat-line-chip { background: #e0e7ff; color: #3730a3; }
+    [data-theme="light"] .chat-line-chip { background: var(--accent-light); color: var(--accent-dark); }
     .chat-typing-bar {
       padding: 3px 12px; font-size: 11px; color: var(--muted); min-height: 18px; font-style: italic;
     }
@@ -907,7 +907,7 @@
       const lineHtml = m.lineRef ? `<div><button class="chat-line-chip" data-ln="${m.lineRef}">&#8627; Line ${m.lineRef}</button></div>` : '';
       wrap.innerHTML = `
         <div class="chat-meta">
-          <span class="ch-dot" style="background:${esc(m.color || '#6366f1')};width:7px;height:7px;"></span>
+          <span class="ch-dot" style="background:${esc(m.color || 'var(--accent)')};width:7px;height:7px;"></span>
           <b>${esc(m.author)}</b>
           <span>${t}</span>
         </div>

@@ -45,8 +45,8 @@
     }
     .bi-dropzone:hover,
     .bi-dropzone.dragover {
-      border-color: var(--accent, #6366f1);
-      background: var(--accent-soft, rgba(99, 102, 241, 0.08));
+      border-color: var(--accent);
+      background: var(--accent-soft);
     }
     .bi-dropzone b { font-size: 13px; color: var(--text); }
     .bi-dropzone span { font-size: 11.5px; color: var(--muted); line-height: 1.4; max-width: 440px; }
@@ -119,8 +119,8 @@
       gap: 8px;
       padding: 8px 11px;
       border-radius: 9px;
-      background: var(--accent-soft, rgba(99, 102, 241, 0.12));
-      border: 1px solid rgba(99, 102, 241, 0.3);
+      background: var(--accent-soft);
+      border: 1px solid rgba(var(--accent-rgb), 0.3);
       font-size: 12px;
       color: var(--text);
       flex-wrap: wrap;
@@ -205,7 +205,7 @@
       height: 100%;
       width: 0%;
       border-radius: 99px;
-      background: linear-gradient(90deg, #6366f1, #10b981);
+      background: linear-gradient(90deg, var(--accent), #10b981);
       transition: width 0.16s ease;
     }
   `;
@@ -537,7 +537,7 @@
     const isAndroidApk = Boolean(window.AndroidBridge);
     if (isAndroidApk) {
       const note = document.createElement('div');
-      note.style.cssText = 'font-size:11.5px;color:var(--muted);padding:7px 10px;border-radius:9px;background:var(--accent-soft);border:1px solid rgba(99,102,241,0.28);';
+      note.style.cssText = 'font-size:11.5px;color:var(--muted);padding:7px 10px;border-radius:9px;background:var(--accent-soft);border:1px solid rgba(var(--accent-rgb), 0.28);';
       note.innerHTML = '<b>Tip on Android:</b> Importing a <code>.zip</code> archive via the <b>Import .zip / Backup</b> tab is the fastest &amp; most reliable way to import multiple projects on tablets.';
       pane.insertBefore(note, pane.firstChild);
     }

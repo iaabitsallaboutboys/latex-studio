@@ -41,7 +41,7 @@
       border-color: rgba(15, 23, 42, 0.09);
     }
     #editorPane:focus-within, .editor-pane:focus-within {
-      border-color: rgba(99, 102, 241, 0.34);
+      border-color: rgba(var(--accent-rgb), 0.34);
     }
 
     /* Illuminated center grip pill on the split resizer */
@@ -69,9 +69,9 @@
     #resizer.dragging::after, .resizer.dragging::after {
       height: 54px;
       width: 5px;
-      background: var(--accent, #6366f1);
+      background: var(--accent);
       opacity: 1;
-      box-shadow: 0 0 12px rgba(99, 102, 241, 0.45);
+      box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.45);
     }
 
     /* Gliding active indicator bar under Open File Tabs */
@@ -83,7 +83,7 @@
       bottom: 0;
       height: 2.5px;
       border-radius: 99px;
-      background: var(--accent, #6366f1);
+      background: var(--accent);
       pointer-events: none;
       z-index: 4;
       transition: left 0.24s var(--ls-spring), width 0.24s var(--ls-spring), opacity 0.16s ease;
@@ -94,8 +94,8 @@
 
     /* Subtle compiling shimmer glow on Compile button */
     @keyframes lsCompilePulse {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.45); }
-      50%      { box-shadow: 0 0 0 6px rgba(99, 102, 241, 0.0); }
+      0%, 100% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.45); }
+      50%      { box-shadow: 0 0 0 6px rgba(var(--accent-rgb), 0.0); }
     }
     body.smooth-motion #compileBtn:disabled {
       animation: lsCompilePulse 1.15s ease-in-out infinite;
@@ -169,11 +169,11 @@
     }
     [data-theme="light"] .ls-sel-btn:hover {
       background: #f8fafc;
-      border-color: rgba(99, 102, 241, 0.4);
+      border-color: rgba(var(--accent-rgb), 0.4);
     }
     .ls-sel-btn.open {
-      border-color: var(--accent, #6366f1) !important;
-      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16);
+      border-color: var(--accent) !important;
+      box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.16);
     }
     .ls-sel-btn:disabled {
       opacity: 0.48;
@@ -196,20 +196,29 @@
     }
     .ls-sel-btn.open .ls-sel-chev {
       transform: rotate(180deg);
-      color: var(--accent, #6366f1);
+      color: var(--accent);
     }
 
     /* Header select sizing (matches existing compact pill proportions) */
     header .ls-sel-btn {
       height: 30px;
       font-size: 12.2px;
-      max-width: 170px;
+      max-width: 150px;
     }
     header .ls-sel-btn[data-for="projectSelect"] {
-      max-width: 215px;
+      max-width: 190px;
     }
     header .ls-sel-btn[data-for="mainFileSelect"] {
-      max-width: 135px;
+      max-width: 118px;
+    }
+    @media (max-width: 1400px) {
+      header .ls-sel-btn[data-for="projectSelect"],
+      .ls-sel-btn.ls-proj-split {
+        max-width: 132px;
+      }
+      header .ls-sel-btn[data-for="mainFileSelect"] {
+        max-width: 96px;
+      }
     }
 
     /* Split Projects Pill: click name to rename inline, click arrow to switch projects */
@@ -217,8 +226,8 @@
       padding: 0 !important;
       gap: 0;
       overflow: hidden;
-      min-width: 96px;
-      max-width: 215px;
+      min-width: 86px;
+      max-width: 190px;
     }
     .ls-proj-name-btn {
       flex: 1;
@@ -240,7 +249,7 @@
       transition: background-color 0.14s ease, color 0.14s ease;
     }
     .ls-proj-name-btn:hover {
-      background: rgba(129, 140, 248, 0.1) !important;
+      background: rgba(var(--accent-rgb), 0.1) !important;
       color: var(--text);
     }
     .ls-proj-edit-ic {
@@ -279,7 +288,7 @@
       transition: background-color 0.14s ease, color 0.14s ease;
     }
     .ls-proj-arrow-btn:hover {
-      background: rgba(129, 140, 248, 0.14) !important;
+      background: rgba(var(--accent-rgb), 0.14) !important;
       color: var(--text);
     }
     .ls-proj-rename-input {
@@ -299,8 +308,8 @@
       font-weight: 500;
     }
     .ls-sel-btn.ls-proj-split.renaming {
-      border-color: var(--accent, #6366f1) !important;
-      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
+      border-color: var(--accent) !important;
+      box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.18);
     }
 
     /* Compact sizing inside toolbars & modals */
@@ -385,7 +394,7 @@
     .ls-sel-opt:hover,
     .ls-sel-opt.kb-focus,
     .ls-sel-opt:focus-visible {
-      background: var(--accent-soft, rgba(99, 102, 241, 0.14));
+      background: var(--accent-soft);
       transform: translateX(2px);
       outline: none;
     }
@@ -393,12 +402,12 @@
       transform: scale(0.98);
     }
     .ls-sel-opt.selected {
-      background: var(--accent-soft, rgba(99, 102, 241, 0.18));
-      color: var(--accent-hover, #6366f1);
+      background: var(--accent-soft);
+      color: var(--accent-hover);
       font-weight: 600;
     }
     [data-theme="light"] .ls-sel-opt.selected {
-      color: #4f46e5;
+      color: var(--accent);
     }
     .ls-sel-opt.disabled {
       opacity: 0.42;
@@ -416,7 +425,7 @@
       height: 13px !important;
       flex-shrink: 0;
       opacity: 0;
-      color: var(--accent, #6366f1);
+      color: var(--accent);
       transition: opacity 0.15s ease, transform 0.2s var(--ls-spring);
       transform: scale(0.7);
     }

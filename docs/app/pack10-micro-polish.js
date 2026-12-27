@@ -403,11 +403,14 @@
 
     const addBtn = document.createElement('button');
     addBtn.className = 'ed-tab-more';
-    addBtn.title = 'Open another file (Ctrl+P)';
+    addBtn.title = 'Create new file';
+    addBtn.setAttribute('aria-label', 'Create new file');
     addBtn.innerHTML = '<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
     addBtn.onclick = (e) => {
       e.stopPropagation();
-      openQuickSwitcher(addBtn);
+      const newFileBtn = document.getElementById('newFileBtn');
+      if (newFileBtn) newFileBtn.click();
+      else openQuickSwitcher(addBtn);
     };
     tabsStrip.appendChild(addBtn);
 

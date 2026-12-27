@@ -22,13 +22,13 @@
     }
     .pdf-floating-bar::-webkit-scrollbar { display: none; }
     .pdf-floating-bar button.p28-pill-active {
-      background: var(--accent-soft, rgba(99, 102, 241, 0.24)) !important;
-      color: var(--accent-hover, #818cf8) !important;
-      box-shadow: inset 0 0 0 1px rgba(129, 140, 248, 0.4);
+      background: var(--accent-soft) !important;
+      color: var(--accent-hover) !important;
+      box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.4);
     }
     [data-theme="light"] .pdf-floating-bar button.p28-pill-active {
-      background: rgba(79, 70, 229, 0.14) !important;
-      color: #4338ca !important;
+      background: rgba(var(--accent-rgb), 0.14) !important;
+      color: var(--accent-dark) !important;
     }
 
     .pdf-pane.p28-pdf-night .pdf-page-wrap {
@@ -64,7 +64,7 @@
       background: rgba(15, 19, 30, 0.92);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
-      border: 1px solid rgba(129, 140, 248, 0.34);
+      border: 1px solid rgba(var(--accent-rgb), 0.34);
       box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
       color: #f8fafc;
       font-size: 11.4px;
@@ -76,7 +76,7 @@
     [data-theme="light"] #p28RulerHud {
       background: rgba(255, 255, 255, 0.94);
       color: #0f172a;
-      border-color: rgba(79, 70, 229, 0.25);
+      border-color: rgba(var(--accent-rgb), 0.25);
       box-shadow: 0 10px 26px rgba(15, 23, 42, 0.16);
     }
     #p28RulerHud.open { display: flex; }
@@ -86,10 +86,10 @@
       font-size: 11.4px;
       padding: 2px 7px;
       border-radius: 6px;
-      background: rgba(99, 102, 241, 0.16);
-      color: var(--accent-hover, #a5b4fc);
+      background: rgba(var(--accent-rgb), 0.16);
+      color: var(--accent-hover);
     }
-    [data-theme="light"] .p28-hud-readout { color: #4338ca; background: rgba(79, 70, 229, 0.1); }
+    [data-theme="light"] .p28-hud-readout { color: var(--accent-dark); background: rgba(var(--accent-rgb), 0.1); }
     .p28-hud-btn {
       height: 24px !important;
       padding: 0 7px !important;
@@ -102,7 +102,7 @@
       cursor: pointer;
     }
     .p28-hud-btn.active {
-      background: var(--accent, #6366f1) !important;
+      background: var(--accent) !important;
       border-color: transparent !important;
       color: #fff !important;
     }
@@ -111,7 +111,7 @@
       position: absolute;
       pointer-events: none;
       z-index: 12;
-      border: 1px dashed rgba(99, 102, 241, 0.65);
+      border: 1px dashed rgba(var(--accent-rgb), 0.65);
       box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
     }
     .p28-crosshair-layer {
@@ -188,7 +188,7 @@
       font-size: 12px !important;
       outline: none;
     }
-    #p28PdfSearchInput:focus { border-color: var(--accent, #6366f1) !important; }
+    #p28PdfSearchInput:focus { border-color: var(--accent) !important; }
     #p28PdfSearchCount {
       min-width: 44px;
       text-align: center;
@@ -237,7 +237,7 @@
     }
     .p28-swatch:hover {
       transform: scale(1.26);
-      box-shadow: 0 0 0 2px var(--accent, #6366f1), 0 3px 8px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 0 0 2px var(--accent), 0 3px 8px rgba(0, 0, 0, 0.35);
       z-index: 5;
     }
     .p28-swatch.p28-sw-ref {
@@ -254,7 +254,7 @@
       backdrop-filter: blur(20px);
       -webkit-backdrop-filter: blur(20px);
       border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(129, 140, 248, 0.14);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(var(--accent-rgb), 0.14);
       color: var(--text);
       display: none;
       flex-direction: column;
@@ -487,8 +487,8 @@
     .p28-git-badge {
       padding: 3px 9px;
       border-radius: 999px;
-      background: var(--accent-soft, rgba(99, 102, 241, 0.16));
-      color: var(--accent-hover, #818cf8);
+      background: var(--accent-soft);
+      color: var(--accent-hover);
       font-weight: 600;
       font-family: ui-monospace, monospace;
       font-size: 11px;

@@ -41,9 +41,9 @@
     }
     .ft-folder.collapsed > .ft-folder-body { display: none; }
     .CodeMirror.p13-drop-active {
-      outline: 2px dashed var(--accent, #6366f1);
+      outline: 2px dashed var(--accent);
       outline-offset: -4px;
-      background: rgba(99, 102, 241, 0.06);
+      background: rgba(var(--accent-rgb), 0.06);
     }
 
     #fileList .file-item .ft-item-acts {
@@ -218,7 +218,7 @@
     .snip-card-top { display: flex; align-items: center; gap: 7px; }
     .snip-cat {
       font-size: 10px; padding: 1px 6px; border-radius: 99px;
-      background: var(--accent-soft); color: #c7d2fe; font-weight: 600;
+      background: var(--accent-soft); color: var(--accent-light); font-weight: 600;
     }
     [data-theme="light"] .snip-cat { color: var(--accent); }
     .snip-code-prev {
@@ -226,7 +226,7 @@
       white-space: pre-wrap; max-height: 48px; overflow: hidden;
     }
     .custom-snip-chip {
-      border-color: rgba(129, 140, 248, 0.36) !important;
+      border-color: rgba(var(--accent-rgb), 0.36) !important;
     }
     .snip-mgr-pill {
       background: var(--accent-soft) !important;
@@ -326,9 +326,25 @@
 
   async function promptNewFileInFolder(folderPath) {
     if (!currentProject) return;
-    const raw = (await window.lsPrompt(`New file inside "${folderPath}/" (e.g. chapter4.tex):`));
-    if (!raw || !raw.trim()) return;
-    const rel = `${folderPath}/${raw.trim().replace(/^\/+/, '')}`;
+    const raw = await window.lsPrompt(
+      `New file inside "${folderPath}/" (defaults to .tex if no extension is given):`,
+      '',
+      { title: 'Create New File', okText: 'Create File', placeholder: 'e.g. chapter2.tex (defaults to .tex)' }
+    );
+    const normalize = (s) => {
+      if (typeof window.lsNormalizeNewFileName === 'function') return window.lsNormalizeNewFileName(s);
+      let clean = String(s || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+      if (!clean) return '';
+      const parts = clean.split('/').filter(Boolean);
+      if (!parts.length) return '';
+      let base = parts[parts.length - 1].trim();
+      if (!/\.[^./]+$/.test(base)) base = base.replace(/\.+$/, '') + '.tex';
+      parts[parts.length - 1] = base;
+      return parts.join('/');
+    };
+    const norm = normalize(raw);
+    if (!norm) return;
+    const rel = `${folderPath}/${norm}`;
     const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/file?name=${encodeURIComponent(rel)}&exclusive=1`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: rel, content: rel.endsWith('.tex') ? `% ${rel}\n` : '', exclusive: true })

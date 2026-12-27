@@ -9,19 +9,20 @@
        ===================================================================== */
     header {
       overflow: visible !important;
-      gap: 6px !important;
-      padding: 0 10px !important;
+      gap: 5px !important;
+      padding: 0 8px !important;
     }
     .brand-wrap .brand-stack, .brand-wrap .brand { display: none; }
     @media (min-width: 1320px) { .brand-wrap .brand-stack { display: inline-flex; } .brand-wrap .brand { display: inline; } }
-    .brand-wrap { padding: 3px !important; }
+    .brand-wrap { padding: 2px !important; }
 
-    header .seg-group select { max-width: 122px; padding: 4px 6px; font-size: 12px; }
-    #mainFileSelect { max-width: 96px !important; }
+    header .seg-group select { max-width: 118px; padding: 4px 6px; font-size: 12px; }
+    .seg-group button.primary { padding: 0 9px !important; }
+    #mainFileSelect { max-width: 92px !important; }
     #newProjectBtn span { display: none; }
     #newProjectBtn { width: 28px; padding: 0; }
 
-    #statusPill { max-width: 130px; overflow: hidden; }
+    #statusPill { max-width: 112px; padding: 0 8px; overflow: hidden; }
     #statusText { overflow: hidden; text-overflow: ellipsis; }
 
     /* Compact Icon-Only Secondary Top Bar Buttons */
@@ -32,16 +33,16 @@
     #findToolbarBtn,
     #logsBtn,
     #downloadPdfBtn {
-      width: 30px;
+      width: 29px;
       padding: 0 !important;
     }
     body #toggleSnippetsBtn {
-      width: 30px;
+      width: 29px;
       padding: 0 !important;
       font-size: 15px;
       font-weight: 600;
     }
-    #toggleAiBtn { padding: 0 9px; }
+    #toggleAiBtn { padding: 0 8px; }
 
     /* Compact Layout Dropdown Button (replaces 4 cramped icons) */
     .layout-menu-wrap { position: relative; display: inline-flex; }
@@ -163,8 +164,8 @@
       width: 24px;
       height: 24px;
       border-radius: 50%;
-      border: 2px solid #6366f1;
-      background: rgba(99, 102, 241, 0.25);
+      border: 2px solid var(--accent);
+      background: rgba(var(--accent-rgb), 0.25);
       transform: translate(-50%, -50%) scale(0.5);
       pointer-events: none;
       animation: syncRipple 0.55s ease-out forwards;

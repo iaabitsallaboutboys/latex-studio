@@ -145,8 +145,8 @@
       cursor: pointer;
       transition: border-color 0.14s ease, background-color 0.14s ease;
     }
-    .bm-avail-row:hover { border-color: var(--accent, #6366f1); background: var(--accent-soft, rgba(99,102,241,0.1)); }
-    .bm-avail-row.picked { border-color: rgba(99,102,241,0.45); background: var(--accent-soft, rgba(99,102,241,0.12)); }
+    .bm-avail-row:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .bm-avail-row.picked { border-color: rgba(var(--accent-rgb), 0.45); background: var(--accent-soft); }
     .bm-meta { flex: 1; min-width: 0; }
     .bm-meta b { display: block; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .bm-meta span { display: block; font-size: 10.5px; color: var(--muted); }
@@ -164,8 +164,8 @@
       width: 20px;
       height: 20px;
       border-radius: 6px;
-      background: var(--accent-soft, rgba(99,102,241,0.16));
-      color: var(--accent-hover, #6366f1);
+      background: var(--accent-soft);
+      color: var(--accent-hover);
       font-size: 10.5px;
       font-weight: 700;
       display: grid;

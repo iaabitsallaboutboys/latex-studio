@@ -177,7 +177,7 @@
     /* Subtle hover lifts & playful icon micro-nudges */
     body.smooth-motion button.primary:not(:disabled):hover {
       transform: translateY(-1px);
-      box-shadow: 0 6px 16px rgba(99, 102, 241, 0.32);
+      box-shadow: 0 6px 16px rgba(var(--accent-rgb), 0.32);
     }
     body.smooth-motion button.primary:not(:disabled):active {
       transform: translateY(0) scale(0.96);
@@ -299,7 +299,7 @@
       transition: background-color 0.15s var(--ease-glide);
     }
     #genSettingsModal .gset-item:hover {
-      background: rgba(129, 140, 248, 0.06);
+      background: rgba(var(--accent-rgb), 0.06);
     }
     #genSettingsModal .gset-ctrl input[type="checkbox"] {
       -webkit-appearance: none;
@@ -329,9 +329,9 @@
       transition: transform 0.24s var(--ease-spring), width 0.16s ease;
     }
     #genSettingsModal .gset-ctrl input[type="checkbox"]:checked {
-      background: var(--accent, #6366f1);
-      border-color: var(--accent, #6366f1);
-      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16);
+      background: var(--accent);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.16);
     }
     #genSettingsModal .gset-ctrl input[type="checkbox"]:checked::before {
       transform: translateX(16px);
@@ -351,8 +351,8 @@
     .gset-glide-pill {
       position: absolute;
       border-radius: 8px;
-      background: var(--accent-soft, rgba(99, 102, 241, 0.16));
-      border: 1px solid rgba(129, 140, 248, 0.35);
+      background: var(--accent-soft);
+      border: 1px solid rgba(var(--accent-rgb), 0.35);
       pointer-events: none;
       z-index: 0;
       transition:
