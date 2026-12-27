@@ -20,7 +20,6 @@ android/app/build/
 android/app/src/main/jniLibs/
 android/app/src/main/assets/app_bundle.zip
 android/app/src/main/assets/ssl/
-android/app/src/main/res/mipmap-*/
 android/app/release-keystore.p12
 bundle-meta.json
 android/app/src/main/assets/tectonic_cache.zip

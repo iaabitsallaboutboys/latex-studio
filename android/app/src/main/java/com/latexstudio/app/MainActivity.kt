@@ -61,7 +61,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var splashErrorBox: ScrollView
     private lateinit var splashErrorText: TextView
     private lateinit var retryBtn: Button
-    private lateinit var progressBar: ProgressBar
+    private var statusRevealRunnable: Runnable? = null
 
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var loadedOnce = false
@@ -105,11 +105,11 @@ class MainActivity : AppCompatActivity() {
         serverManager = ServerManager(applicationContext)
 
         rootView = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#0D0F15"))
+            setBackgroundColor(Color.parseColor("#F8FAFC"))
         }
 
         webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#08090E"))
+            setBackgroundColor(Color.parseColor("#F8FAFC"))
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
@@ -137,13 +137,9 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                super.onPageStarted(view, url, favicon)
-                // Prevent duplicate web splash right after our native splash
-                view?.evaluateJavascript(
-                    "try{sessionStorage.setItem('latex_splash_seen_session_v1','1');}catch(e){}",
-                    null
-                )
+            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                super.onPageCommitVisible(view, url)
+                hideBootBackdrop()
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -151,9 +147,7 @@ class MainActivity : AppCompatActivity() {
                 pageLoaded = true
                 injectBlobDownloadHook()
                 injectSafeAreaInsetsToWeb()
-                splashOverlay.animate().alpha(0f).setDuration(300).withEndAction {
-                    splashOverlay.visibility = View.GONE
-                }.start()
+                hideBootBackdrop()
             }
         }
 
@@ -314,6 +308,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        statusRevealRunnable?.let { rootView.removeCallbacks(it) }
+        statusRevealRunnable = null
         filePathCallback?.onReceiveValue(null)
         filePathCallback = null
         try {
@@ -366,28 +362,18 @@ class MainActivity : AppCompatActivity() {
         webView.evaluateJavascript(js, null)
     }
 
+    private fun hideBootBackdrop() {
+        statusRevealRunnable?.let { rootView.removeCallbacks(it) }
+        statusRevealRunnable = null
+        splashOverlay.animate().cancel()
+        splashOverlay.visibility = View.GONE
+        splashOverlay.alpha = 0f
+    }
+
     private fun buildSplashOverlay(): FrameLayout {
         val overlay = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#08090E"))
+            setBackgroundColor(Color.parseColor("#F8FAFC"))
         }
-
-        // Soft centered purple radial glow (matching pack7 .ls-splash-glow)
-        val glowView = View(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                gradientType = GradientDrawable.RADIAL_GRADIENT
-                gradientRadius = dp(170).toFloat()
-                colors = intArrayOf(
-                    Color.parseColor("#4D6366F1"),
-                    Color.parseColor("#248B5CF6"),
-                    Color.TRANSPARENT
-                )
-            }
-        }
-        overlay.addView(
-            glowView,
-            FrameLayout.LayoutParams(dp(340), dp(340), Gravity.CENTER)
-        )
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -395,78 +381,21 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(28), dp(28), dp(28), dp(28))
         }
 
-        // Centered 74dp x 74dp rounded purple-violet gradient TeX badge
-        val badgeBg = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.parseColor("#6366F1"), Color.parseColor("#8B5CF6"))
-        ).apply {
-            cornerRadius = dp(20).toFloat()
-            setStroke(dp(1), Color.parseColor("#3DFFFFFF"))
-        }
-        val badge = TextView(this).apply {
-            text = "TeX"
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            letterSpacing = -0.04f
-            background = badgeBg
-            elevation = dp(14).toFloat()
-        }
-        content.addView(badge, LinearLayout.LayoutParams(dp(74), dp(74)).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-        })
-
-        // Centered "LaTeX Studio" title
-        val title = TextView(this).apply {
-            text = "LoTusX Studio"
-            gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#F1F5F9"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            letterSpacing = -0.02f
-        }
-        content.addView(title, LinearLayout.LayoutParams(-2, -2).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = dp(16)
-        })
-
-        // Uppercase subtle subtitle
-        val subtitle = TextView(this).apply {
-            text = "by Lanzilotus"
-            gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#8B95AD"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-            letterSpacing = 0.03f
-        }
-        content.addView(subtitle, LinearLayout.LayoutParams(-2, -2).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = dp(4)
-        })
-
-        // Sleek horizontal indigo bar (replaces default green spinner)
-        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            isIndeterminate = true
-            indeterminateTintList = ColorStateList.valueOf(Color.parseColor("#818CF8"))
-        }
-        content.addView(progressBar, LinearLayout.LayoutParams(dp(128), dp(14)).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = dp(14)
-        })
-
+        // Hidden by default so fast launches show zero competing splash; revealed only if boot takes >1.2s
         splashStatus = TextView(this).apply {
-            text = "Starting local engine..."
+            text = ""
+            visibility = View.GONE
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#64748B"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
         content.addView(splashStatus, LinearLayout.LayoutParams(-2, -2).apply {
             gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = dp(6)
         })
 
         splashErrorText = TextView(this).apply {
-            setTextColor(Color.parseColor("#FCA5A5"))
+            setTextColor(Color.parseColor("#991B1B"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             typeface = Typeface.MONOSPACE
             setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -474,9 +403,9 @@ class MainActivity : AppCompatActivity() {
         splashErrorBox = ScrollView(this).apply {
             visibility = View.GONE
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#141824"))
+                setColor(Color.parseColor("#FEF2F2"))
                 cornerRadius = dp(12).toFloat()
-                setStroke(dp(1), Color.parseColor("#33EF4444"))
+                setStroke(dp(1), Color.parseColor("#FECACA"))
             }
             addView(splashErrorText)
         }
@@ -506,16 +435,30 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bootStudio() {
+        statusRevealRunnable?.let { rootView.removeCallbacks(it) }
+        statusRevealRunnable = null
         splashOverlay.animate().cancel()
         splashOverlay.visibility = View.VISIBLE
         splashOverlay.alpha = 1f
-        progressBar.visibility = View.VISIBLE
+        splashStatus.visibility = View.GONE
+        splashStatus.text = ""
         splashErrorBox.visibility = View.GONE
         retryBtn.visibility = View.GONE
-        splashStatus.text = "Starting local engine..."
+
+        val reveal = Runnable {
+            if (splashOverlay.visibility == View.VISIBLE && splashErrorBox.visibility != View.VISIBLE) {
+                if (splashStatus.text.isNotEmpty()) {
+                    splashStatus.visibility = View.VISIBLE
+                }
+            }
+        }
+        statusRevealRunnable = reveal
+        rootView.postDelayed(reveal, 1_200L)
 
         serverManager.ensureStarted(
-            onStatus = { msg -> splashStatus.text = msg },
+            onStatus = { msg ->
+                splashStatus.text = msg
+            },
             onReady = {
                 if (!loadedOnce) {
                     loadedOnce = true
@@ -525,7 +468,9 @@ class MainActivity : AppCompatActivity() {
                 }
             },
             onError = { err ->
-                progressBar.visibility = View.GONE
+                statusRevealRunnable?.let { rootView.removeCallbacks(it) }
+                statusRevealRunnable = null
+                splashStatus.visibility = View.VISIBLE
                 splashStatus.text = "Could not start engine"
                 splashErrorText.text = err
                 splashErrorBox.visibility = View.VISIBLE

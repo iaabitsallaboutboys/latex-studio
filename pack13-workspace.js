@@ -950,7 +950,7 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
         ok: true,
         format: 'lotusx-studio-backup-v1',
         app: 'LoTusX Studio',
-        version: '1.0.0',
+        version: '1.1.0',
         exportedAt: new Date().toISOString(),
         projects,
         templates,

@@ -164,7 +164,6 @@ class ServerManager(private val context: Context) {
                     launchNodeProcess(appDir, baseEnv)
                 }
 
-                mainHandler.post { onStatus("Opening LoTusX Studio...") }
                 val deadline = System.currentTimeMillis() + 25_000L
                 while (System.currentTimeMillis() < deadline) {
                     if (isServerResponding()) {

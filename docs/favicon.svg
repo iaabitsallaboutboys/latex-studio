@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6366F1"/>
+      <stop offset="62%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#EC4899"/>
+    </linearGradient>
+    <linearGradient id="glossGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="48%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.08"/>
+    </linearGradient>
+    <filter id="lotusShadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.24"/>
+    </filter>
+    <filter id="pillShadow" x="-15%" y="-25%" width="130%" height="165%">
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#0F172A" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+
+  <!-- Rounded-square purple-to-pink gradient emblem -->
+  <rect x="8" y="8" width="496" height="496" rx="136" fill="url(#bgGrad)"/>
+  <rect x="8" y="8" width="496" height="496" rx="136" fill="url(#glossGrad)"/>
+  <rect x="10" y="10" width="492" height="492" rx="134" fill="none" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="4"/>
+
+  <!-- Blooming Lotus (exact geometry from pack7-speed-splash.js) -->
+  <g transform="translate(52, 40) scale(5.1)" filter="url(#lotusShadow)">
+    <path d="M40 54 C24 54 11 45 10 31 C22 30 33 38 40 54 Z" fill="rgba(255,255,255,0.68)"/>
+    <path d="M40 54 C56 54 69 45 70 31 C58 30 47 38 40 54 Z" fill="rgba(255,255,255,0.68)"/>
+    <path d="M40 54 C25 49 18 35 21 19 C32 23 39 36 40 54 Z" fill="rgba(255,255,255,0.88)"/>
+    <path d="M40 54 C55 49 62 35 59 19 C48 23 41 36 40 54 Z" fill="rgba(255,255,255,0.88)"/>
+    <path d="M40 54 C30 42 30 24 40 12 C50 24 50 42 40 54 Z" fill="#FFFFFF"/>
+    <path d="M40 43 L44 49 L40 55 L36 49 Z" fill="#FDE68A"/>
+  </g>
+
+  <!-- Crisp white TeX pill -->
+  <g filter="url(#pillShadow)">
+    <rect x="148" y="346" width="216" height="86" rx="43" fill="#FFFFFF" stroke="#6366F1" stroke-opacity="0.3" stroke-width="5"/>
+    <text x="256" y="408" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="56" font-weight="800" letter-spacing="2" fill="#312E81">TeX</text>
+  </g>
+</svg>

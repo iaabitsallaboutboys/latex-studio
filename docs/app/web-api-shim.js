@@ -1759,16 +1759,16 @@
 
     // ----- /api/studio/* -----
     if (pathname === '/api/studio/version') {
-      return jsonResponse({ ok: true, version: '1.0.0', versionName: '1.0.0', webMode: true });
+      return jsonResponse({ ok: true, version: '1.1.0', versionName: '1.1.0', webMode: true });
     }
     if (pathname === '/api/studio/check-update') {
       return jsonResponse({
         ok: true,
         reachable: true,
         hasUpdate: false,
-        currentVersion: '1.0.0',
-        current: { versionName: '1.0.0', versionCode: 100 },
-        remote: { versionName: '1.0.0', versionCode: 100 }
+        currentVersion: '1.1.0',
+        current: { versionName: '1.1.0', versionCode: 110 },
+        remote: { versionName: '1.1.0', versionCode: 110 }
       });
     }
     if (pathname === '/api/studio/diag') {
@@ -2314,7 +2314,7 @@
         ok: true,
         format: 'lotusx-studio-backup-v1',
         app: 'LoTusX Studio',
-        version: '1.0.0',
+        version: '1.1.0',
         exportedAt: new Date().toISOString(),
         projects,
         templates,

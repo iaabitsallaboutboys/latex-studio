@@ -86,16 +86,17 @@
       width: 44px;
       height: 44px;
       border-radius: 13px;
-      background: linear-gradient(135deg, var(--accent), var(--accent));
-      color: #ffffff;
-      font-family: system-ui, -apple-system, sans-serif;
-      font-weight: 800;
-      font-size: 16px;
-      letter-spacing: -0.02em;
+      overflow: hidden;
+      background: transparent;
       display: grid;
       place-items: center;
       box-shadow: 0 8px 22px rgba(var(--accent-rgb), 0.42);
       animation: p19Pop 0.34s var(--p19-spring) both;
+    }
+    .p19-logo-badge img {
+      width: 100%;
+      height: 100%;
+      display: block;
     }
     @keyframes p19Pop {
       0%   { transform: scale(0.75) rotate(-8deg); }
@@ -176,7 +177,7 @@
     <div class="p19-stage-card">
       <div class="p19-logo-wrap">
         <div class="p19-logo-ring"></div>
-        <div class="p19-logo-badge">TeX</div>
+        <div class="p19-logo-badge"><img src="/logo.svg?v=1.1.0" alt="LoTusX Studio" width="44" height="44" /></div>
       </div>
       <div id="p19StageTitle" class="p19-stage-title">LoTusX Studio</div>
       <div id="p19StageSub" class="p19-stage-sub">Loading...</div>

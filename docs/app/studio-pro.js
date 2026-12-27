@@ -556,7 +556,8 @@
   if (!document.querySelector('link[rel="icon"]')) {
     const fav = document.createElement('link');
     fav.rel = 'icon';
-    fav.href = './favicon.png?v=2';
+    fav.type = 'image/svg+xml';
+    fav.href = './favicon.svg?v=1.1.0';
     document.head.appendChild(fav);
   }
 
@@ -906,7 +907,7 @@
   gModalBg.innerHTML = `
     <div class="modal gset-modal">
       <div class="gset-head">
-        <h3>General Settings <span style="font-size:10.5px;font-weight:650;padding:2px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent-light);margin-left:6px;vertical-align:middle;">v1.0.0</span></h3>
+        <h3>General Settings <span style="font-size:10.5px;font-weight:650;padding:2px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent-light);margin-left:6px;vertical-align:middle;">v1.1.0</span></h3>
         <button id="gsetCloseBtn" class="icon-btn" title="Close">
           <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
@@ -1266,7 +1267,7 @@
       const payload = {
         format: 'lotusx-studio-backup-v1',
         app: 'LoTusX Studio',
-        version: '1.0.0',
+        version: '1.1.0',
         exportedAt: new Date().toISOString(),
         projects: Array.isArray(d.projects) ? d.projects : [],
         templates: Array.isArray(d.templates) ? d.templates : [],
@@ -1496,7 +1497,7 @@
   homeEl.innerHTML = `
     <div class="home-topbar">
       <div class="home-brand">
-        <span class="brand-mark" style="width:30px;height:30px;border-radius:8px;font-size:12.5px;">TeX</span>
+        <span class="brand-mark" style="width:30px;height:30px;border-radius:8px;"><img src="./logo.svg?v=1.1.0" alt="LoTusX Studio" width="30" height="30" /></span>
         <div class="brand-stack">
           <span style="font-size:15px;font-weight:700;letter-spacing:-0.02em;color:var(--text);">LoTusX Studio</span>
           <span class="brand-by" style="font-size:10.5px;">by Lanzilotus</span>
@@ -1598,6 +1599,7 @@
   });
 
   let cachedProjects = [];
+  window.__lsHomeReady = false;
 
   function relTime(ms) {
     if (!ms) return '';
@@ -2040,6 +2042,9 @@
       renderHomeItems();
     } catch (err) {
       document.getElementById('homeBody').innerHTML = `<div class="empty-state">Failed to load projects: ${err.message}</div>`;
+    } finally {
+      window.__lsHomeReady = true;
+      window.dispatchEvent(new CustomEvent('ls-home-ready'));
     }
   }
   window.renderHomeDashboard = refreshHome;

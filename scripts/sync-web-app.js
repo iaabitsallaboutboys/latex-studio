@@ -289,8 +289,6 @@ function patchIndexHtml() {
   // 6. Add iOS/iPadOS full-screen PWA meta tags + icons + safe-area CSS + web shim scripts in <head>
   const webHeadInject = `
 <meta name="apple-mobile-web-app-title" content="LoTusX Studio" />
-<link rel="apple-touch-icon" href="./icon-192.png" />
-<link rel="icon" type="image/png" href="./favicon.png" />
 <style id="lsWebSafeAreaStyles">
   html, body {
     padding-left: env(safe-area-inset-left, 0px);
@@ -337,12 +335,22 @@ function patchPackFiles() {
   const studioProPath = path.join(OUT_DIR, 'studio-pro.js');
   if (fs.existsSync(studioProPath)) {
     let s = fs.readFileSync(studioProPath, 'utf8');
-    s = s.replace("fav.href = '/favicon.png?v=2';", "fav.href = './favicon.png?v=2';");
+    s = s.replaceAll("'/favicon.svg?v=1.1.0'", "'./favicon.svg?v=1.1.0'");
+    s = s.replaceAll("'/logo.svg?v=1.1.0'", "'./logo.svg?v=1.1.0'");
+    s = s.replaceAll('"/logo.svg?v=1.1.0"', '"./logo.svg?v=1.1.0"');
     s = s.replace(
       'window.location.href = `/api/projects/${encodeURIComponent(p.name)}/export-zip`;',
       'window.__lsWebDownload(`/api/projects/${encodeURIComponent(p.name)}/export-zip`, `${p.name}.zip`);'
     );
     fs.writeFileSync(studioProPath, s, 'utf8');
+  }
+
+  const p19Path = path.join(OUT_DIR, 'pack19-transitions-root.js');
+  if (fs.existsSync(p19Path)) {
+    let s = fs.readFileSync(p19Path, 'utf8');
+    s = s.replaceAll('"/logo.svg?v=1.1.0"', '"./logo.svg?v=1.1.0"');
+    s = s.replaceAll("'/logo.svg?v=1.1.0'", "'./logo.svg?v=1.1.0'");
+    fs.writeFileSync(p19Path, s, 'utf8');
   }
 
   const p13Path = path.join(OUT_DIR, 'pack13-workspace.js');
@@ -403,21 +411,27 @@ function writeManifest() {
     scope: './',
     display: 'standalone',
     orientation: 'any',
-    background_color: '#0c0e14',
+    background_color: '#f8fafc',
     theme_color: '#0c0e14',
     categories: ['productivity', 'education', 'utilities'],
     icons: [
       {
-        src: './icon-192.png',
+        src: './icon-192.png?v=1.1.0',
         sizes: '192x192',
         type: 'image/png',
         purpose: 'any maskable'
       },
       {
-        src: './icon-512.png',
+        src: './icon-512.png?v=1.1.0',
         sizes: '512x512',
         type: 'image/png',
         purpose: 'any maskable'
+      },
+      {
+        src: './logo.svg?v=1.1.0',
+        sizes: 'any',
+        type: 'image/svg+xml',
+        purpose: 'any'
       }
     ]
   };
@@ -448,7 +462,7 @@ function writeServiceWorker() {
  */
 'use strict';
 
-const CACHE_VERSION = 'lotusx-full-pwa-v8';
+const CACHE_VERSION = 'lotusx-full-pwa-v9-1.1.0';
 
 const PRECACHE_URLS = ${JSON.stringify(precacheUrls, null, 2)};
 

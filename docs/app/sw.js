@@ -4,16 +4,19 @@
  */
 'use strict';
 
-const CACHE_VERSION = 'lotusx-full-pwa-v8';
+const CACHE_VERSION = 'lotusx-full-pwa-v9-1.1.0';
 
 const PRECACHE_URLS = [
   "./",
+  "./apple-touch-icon.png",
   "./autocomplete.js",
   "./autopairs.js",
   "./engine/LICENSE-SWIFTLATEX.txt",
   "./engine/pdftex-worker.js",
   "./engine/swiftlatexpdftex.wasm",
+  "./favicon.ico",
   "./favicon.png",
+  "./favicon.svg",
   "./findreplace.js",
   "./icon-192.png",
   "./icon-512.png",
@@ -24,6 +27,7 @@ const PRECACHE_URLS = [
   "./js/web-math-analyzer.js",
   "./js/web-templates.js",
   "./js/zip.js",
+  "./logo.svg",
   "./ls-bus.js",
   "./manifest.webmanifest",
   "./pack1-sync.js",

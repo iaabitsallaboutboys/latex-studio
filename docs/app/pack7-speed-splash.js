@@ -10,16 +10,16 @@
   const style = document.createElement('style');
   style.textContent = `
     /* =====================================================================
-       1. ANIMATED LOTUS OPENING SPLASH (First Visit ~2.8s · Repeat ~0.9s)
+       1. UNIFIED LIGHT LOTUS + TeX OPENING SPLASH (~2.5s on launch)
        ===================================================================== */
     .ls-splash {
-      --ls-splash-dur: 2.55s;
+      --ls-splash-dur: 2.35s;
       position: fixed;
       inset: 0;
       z-index: 9999;
       background:
-        radial-gradient(ellipse 68% 54% at 50% 40%, rgba(var(--accent-rgb, 99, 102, 241), 0.14) 0%, transparent 70%),
-        #08090e;
+        radial-gradient(ellipse 68% 54% at 50% 40%, rgba(var(--accent-rgb, 99, 102, 241), 0.13) 0%, transparent 72%),
+        #f8fafc;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -30,16 +30,7 @@
       cursor: pointer;
       user-select: none;
       -webkit-user-select: none;
-      transition: opacity 0.46s cubic-bezier(0.22, 1, 0.36, 1), transform 0.46s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .ls-splash.ls-splash--repeat {
-      --ls-splash-dur: 0.78s;
-      transition: opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1), transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    [data-theme="light"] .ls-splash {
-      background:
-        radial-gradient(ellipse 68% 54% at 50% 40%, rgba(var(--accent-rgb, 99, 102, 241), 0.13) 0%, transparent 72%),
-        #f8fafc;
+      transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .ls-splash.out {
       opacity: 0;
@@ -51,7 +42,7 @@
       width: 380px;
       height: 380px;
       border-radius: 50%;
-      background: radial-gradient(circle, rgba(var(--accent-rgb, 99, 102, 241), 0.32) 0%, rgba(139, 92, 246, 0.14) 44%, transparent 72%);
+      background: radial-gradient(circle, rgba(var(--accent-rgb, 99, 102, 241), 0.28) 0%, rgba(139, 92, 246, 0.12) 44%, transparent 72%);
       filter: blur(28px);
       animation: lsGlowIn 1.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
       pointer-events: none;
@@ -61,16 +52,10 @@
       width: 170px;
       height: 170px;
       border-radius: 50%;
-      border: 1px solid rgba(var(--accent-rgb, 99, 102, 241), 0.24);
+      border: 1px solid rgba(var(--accent-rgb, 99, 102, 241), 0.2);
       opacity: 0;
       pointer-events: none;
       animation: lsRingPulse 2.4s cubic-bezier(0.16, 1, 0.3, 1) 0.15s infinite;
-    }
-    .ls-splash--repeat .ls-splash-ring {
-      animation: lsRingPulse 1.1s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    }
-    [data-theme="light"] .ls-splash-ring {
-      border-color: rgba(var(--accent-rgb, 99, 102, 241), 0.2);
     }
 
     .ls-splash-stage {
@@ -85,15 +70,11 @@
       width: 6px;
       height: 6px;
       border-radius: 50%;
-      background: #fff;
-      box-shadow: 0 0 10px rgba(255, 255, 255, 0.9), 0 0 18px rgba(var(--accent-rgb, 99, 102, 241), 0.8);
+      background: var(--accent, #6366f1);
+      box-shadow: 0 0 8px rgba(var(--accent-rgb, 99, 102, 241), 0.55);
       opacity: 0;
       pointer-events: none;
       animation: lsTwinkle 1.8s ease-in-out infinite;
-    }
-    [data-theme="light"] .ls-sparkle {
-      background: var(--accent, #6366f1);
-      box-shadow: 0 0 8px rgba(var(--accent-rgb, 99, 102, 241), 0.55);
     }
     .ls-sparkle.s1 { top: -8px; right: -16px; width: 5px; height: 5px; animation-delay: 0.25s; }
     .ls-sparkle.s2 { top: 18px; left: -24px; width: 6px; height: 6px; animation-delay: 0.7s; }
@@ -107,8 +88,8 @@
       background: linear-gradient(145deg, var(--accent, #6366f1) 0%, #8b5cf6 62%, #ec4899 100%);
       box-shadow:
         0 0 0 1px rgba(255, 255, 255, 0.28) inset,
-        0 10px 24px rgba(0, 0, 0, 0.28),
-        0 20px 52px rgba(var(--accent-rgb, 99, 102, 241), 0.48);
+        0 10px 24px rgba(15, 23, 42, 0.16),
+        0 20px 52px rgba(var(--accent-rgb, 99, 102, 241), 0.38);
       display: grid;
       place-items: center;
       overflow: hidden;
@@ -117,9 +98,6 @@
         lsLogoPop 0.68s cubic-bezier(0.16, 1, 0.3, 1) 0.04s forwards,
         lsLotusFloat 3.2s ease-in-out 0.72s infinite;
     }
-    .ls-splash--repeat .ls-splash-emblem {
-      animation: lsLogoPop 0.42s cubic-bezier(0.16, 1, 0.3, 1) 0.02s forwards;
-    }
     .ls-splash-emblem::after {
       content: "";
       position: absolute;
@@ -127,9 +105,6 @@
       background: linear-gradient(112deg, transparent 36%, rgba(255, 255, 255, 0.45) 50%, transparent 64%);
       transform: translateX(-85%);
       animation: lsSheen 1.05s cubic-bezier(0.22, 1, 0.36, 1) 0.38s forwards;
-    }
-    .ls-splash--repeat .ls-splash-emblem::after {
-      animation: lsSheen 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
     }
     .ls-lotus-svg {
       width: 66px;
@@ -153,12 +128,6 @@
       opacity: 0;
       animation: lsSeedPop 0.55s cubic-bezier(0.16, 1.4, 0.36, 1) 0.42s forwards;
     }
-    .ls-splash--repeat .ls-petal-center { animation-delay: 0.04s; animation-duration: 0.4s; }
-    .ls-splash--repeat .ls-petal-il,
-    .ls-splash--repeat .ls-petal-ir { animation-delay: 0.08s; animation-duration: 0.42s; }
-    .ls-splash--repeat .ls-petal-ol,
-    .ls-splash--repeat .ls-petal-or { animation-delay: 0.12s; animation-duration: 0.44s; }
-    .ls-splash--repeat .ls-lotus-seed { animation-delay: 0.14s; animation-duration: 0.32s; }
 
     .ls-splash-tex-pill {
       position: absolute;
@@ -167,26 +136,16 @@
       transform: translateX(-50%) scale(0.7);
       padding: 2px 8px;
       border-radius: 999px;
-      background: #0f172a;
-      color: #f8fafc;
-      border: 1.5px solid rgba(255, 255, 255, 0.22);
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38);
+      background: #ffffff;
+      color: #312e81;
+      border: 1.5px solid rgba(var(--accent-rgb, 99, 102, 241), 0.32);
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
       font-size: 9.5px;
       font-weight: 800;
       letter-spacing: 0.06em;
       line-height: 1.2;
       opacity: 0;
       animation: lsPillPop 0.45s cubic-bezier(0.16, 1.35, 0.36, 1) 0.46s forwards;
-    }
-    .ls-splash--repeat .ls-splash-tex-pill {
-      animation-delay: 0.12s;
-      animation-duration: 0.32s;
-    }
-    [data-theme="light"] .ls-splash-tex-pill {
-      background: #ffffff;
-      color: #312e81;
-      border-color: rgba(var(--accent-rgb, 99, 102, 241), 0.32);
-      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
     }
 
     .ls-splash-title {
@@ -195,13 +154,11 @@
       font-size: 24px;
       font-weight: 760;
       letter-spacing: -0.03em;
-      color: #f8fafc;
+      color: #0f172a;
       line-height: 1.15;
       opacity: 0;
       animation: lsTextRise 0.56s cubic-bezier(0.16, 1, 0.3, 1) 0.26s forwards;
     }
-    .ls-splash--repeat .ls-splash-title { animation-delay: 0.08s; animation-duration: 0.34s; }
-    [data-theme="light"] .ls-splash-title { color: #0f172a; }
 
     .ls-splash-meta {
       position: relative;
@@ -211,13 +168,11 @@
       gap: 7px;
       font-size: 12.2px;
       font-weight: 500;
-      color: #94a3b8;
+      color: #475569;
       letter-spacing: 0.015em;
       opacity: 0;
       animation: lsTextRise 0.54s cubic-bezier(0.16, 1, 0.3, 1) 0.36s forwards;
     }
-    .ls-splash--repeat .ls-splash-meta { animation-delay: 0.12s; animation-duration: 0.32s; }
-    [data-theme="light"] .ls-splash-meta { color: #475569; }
 
     .ls-splash-ver {
       display: inline-flex;
@@ -227,14 +182,9 @@
       font-size: 10.5px;
       font-weight: 700;
       letter-spacing: 0.02em;
-      color: var(--accent-light, #c7d2fe);
-      background: rgba(var(--accent-rgb, 99, 102, 241), 0.18);
-      border: 1px solid rgba(var(--accent-rgb, 99, 102, 241), 0.36);
-    }
-    [data-theme="light"] .ls-splash-ver {
       color: var(--accent-dark, #4338ca);
       background: rgba(var(--accent-rgb, 99, 102, 241), 0.12);
-      border-color: rgba(var(--accent-rgb, 99, 102, 241), 0.28);
+      border: 1px solid rgba(var(--accent-rgb, 99, 102, 241), 0.28);
     }
 
     .ls-splash-tagline {
@@ -242,29 +192,25 @@
       margin-top: 2px;
       font-size: 13px;
       font-weight: 450;
-      color: #cbd5e1;
+      color: #334155;
       text-align: center;
       max-width: 300px;
       line-height: 1.4;
       opacity: 0;
       animation: lsTextRise 0.56s cubic-bezier(0.16, 1, 0.3, 1) 0.48s forwards;
     }
-    .ls-splash--repeat .ls-splash-tagline { animation-delay: 0.14s; animation-duration: 0.3s; }
-    [data-theme="light"] .ls-splash-tagline { color: #334155; }
 
     .ls-splash-bar {
       position: relative;
       width: 152px;
       height: 3.5px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.1);
+      background: rgba(15, 23, 42, 0.12);
       overflow: hidden;
       margin-top: 6px;
       opacity: 0;
       animation: lsTextRise 0.45s ease 0.44s forwards;
     }
-    .ls-splash--repeat .ls-splash-bar { animation-delay: 0.1s; animation-duration: 0.25s; }
-    [data-theme="light"] .ls-splash-bar { background: rgba(15, 23, 42, 0.12); }
     .ls-splash-bar::after {
       content: "";
       position: absolute;
@@ -276,9 +222,6 @@
       transform: scaleX(0);
       animation: lsBarFill var(--ls-splash-dur) cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
     }
-    .ls-splash--repeat .ls-splash-bar::after {
-      animation-delay: 0.05s;
-    }
 
     .ls-splash-status {
       position: relative;
@@ -288,13 +231,11 @@
       gap: 7px;
       font-size: 11.5px;
       font-weight: 500;
-      color: #8b95ad;
+      color: #64748b;
       letter-spacing: 0.015em;
       opacity: 0;
       animation: lsTextRise 0.5s ease 0.56s forwards;
     }
-    .ls-splash--repeat .ls-splash-status { animation-delay: 0.16s; animation-duration: 0.28s; }
-    [data-theme="light"] .ls-splash-status { color: #64748b; }
     .ls-splash-dot {
       width: 6.5px;
       height: 6.5px;
@@ -311,14 +252,12 @@
       transform: translateX(-50%);
       font-size: 11px;
       font-weight: 500;
-      color: rgba(148, 163, 184, 0.55);
+      color: rgba(71, 85, 105, 0.58);
       letter-spacing: 0.03em;
       opacity: 0;
       animation: lsTextRise 0.6s ease 0.9s forwards;
       pointer-events: none;
     }
-    .ls-splash--repeat .ls-splash-hint { display: none; }
-    [data-theme="light"] .ls-splash-hint { color: rgba(71, 85, 105, 0.58); }
 
     @keyframes lsGlowIn {
       0% { opacity: 0; transform: scale(0.58); }
@@ -431,24 +370,20 @@
   document.head.appendChild(style);
 
   // =========================================================================
-  // 1. PLAY OPENING SPLASH ANIMATION (First Visit ~2.8s · Repeat ~0.9s)
+  // 1. PLAY UNIFIED LIGHT LOTUS + TeX SPLASH (~2.5s while app preloads)
   // =========================================================================
   function playSplash(force = false) {
     if (!force && !splashEnabled) return;
     if (document.querySelector('.ls-splash')) return;
 
-    const isFirstVisit = force || !localStorage.getItem(FIRST_VISIT_KEY);
-    if (!force && isFirstVisit) {
-      try { localStorage.setItem(FIRST_VISIT_KEY, '1'); } catch {}
-    }
-
-    const visibleMs = isFirstVisit ? 2800 : 900;
-    const fadeMs = isFirstVisit ? 460 : 340;
-    const barDur = isFirstVisit ? '2.55s' : '0.78s';
+    const visibleMs = 2500;
+    const fadeMs = 420;
+    const safetyMs = 4500;
+    const barDur = '2.35s';
 
     const el = document.createElement('div');
-    el.className = 'ls-splash' + (isFirstVisit ? '' : ' ls-splash--repeat');
-    el.dataset.splashMode = isFirstVisit ? 'first' : 'repeat';
+    el.className = 'ls-splash';
+    el.dataset.splashMode = force ? 'preview' : 'launch';
     el.dataset.splashMs = String(visibleMs);
     el.style.setProperty('--ls-splash-dur', barDur);
     el.setAttribute('role', 'status');
@@ -475,47 +410,64 @@
       <div class="ls-splash-title">LoTusX Studio</div>
       <div class="ls-splash-meta">
         <span>by Lanzilotus</span>
-        <span class="ls-splash-ver">v1.0.0</span>
+        <span class="ls-splash-ver">v1.1.0</span>
       </div>
       <div class="ls-splash-tagline">Craft papers, slides &amp; diagrams &mdash; offline</div>
       <div class="ls-splash-bar"></div>
       <div class="ls-splash-status">
         <span class="ls-splash-dot"></span>
-        <span class="ls-splash-status-txt">${isFirstVisit ? 'Blooming your workspace...' : 'Welcome back'}</span>
+        <span class="ls-splash-status-txt">Blooming your workspace...</span>
       </div>
       <div class="ls-splash-hint">Tap anywhere to skip</div>
     `;
     document.body.appendChild(el);
 
     let done = false;
+    let timerDone = false;
+    let homeReady = Boolean(force || window.__lsHomeReady);
     let statusTimer = null;
     let autoTimer = null;
+    let safetyTimer = null;
+
     const onKey = (e) => {
       if (e.key === 'Escape' || e.key === ' ') {
         e.preventDefault();
         dismiss();
       }
     };
+    const onHomeReady = () => {
+      homeReady = true;
+      if (timerDone) dismiss();
+    };
     const dismiss = () => {
       if (done) return;
       done = true;
       if (statusTimer) clearTimeout(statusTimer);
       if (autoTimer) clearTimeout(autoTimer);
+      if (safetyTimer) clearTimeout(safetyTimer);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('ls-home-ready', onHomeReady);
       el.classList.add('out');
       setTimeout(() => el.remove(), fadeMs + 20);
     };
 
-    if (isFirstVisit) {
-      statusTimer = setTimeout(() => {
-        const txt = el.querySelector('.ls-splash-status-txt');
-        if (txt) txt.textContent = 'Ready to typeset';
-      }, 1450);
-    }
+    statusTimer = setTimeout(() => {
+      const txt = el.querySelector('.ls-splash-status-txt');
+      if (txt) txt.textContent = 'Ready to typeset';
+    }, 1350);
 
     el.addEventListener('pointerdown', dismiss);
     window.addEventListener('keydown', onKey);
-    autoTimer = setTimeout(dismiss, visibleMs);
+    if (!force && !homeReady) {
+      window.addEventListener('ls-home-ready', onHomeReady);
+    }
+    autoTimer = setTimeout(() => {
+      timerDone = true;
+      if (homeReady) dismiss();
+    }, visibleMs);
+    if (!force) {
+      safetyTimer = setTimeout(dismiss, safetyMs);
+    }
   }
   playSplash(false);
 

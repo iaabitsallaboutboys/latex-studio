@@ -47,9 +47,10 @@ jobs:
         run: |
           node << 'NODE_EOF'
           const fs = require('fs');
-          const verCode = Number(process.env.RUN_NUM || 1);
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const verCode = Math.max(20, Number(process.env.RUN_NUM || 20));
           const shortSha = String(process.env.SHORT_SHA || 'local').slice(0, 8);
-          const versionName = `1.0.${verCode}`;
+          const versionName = String(pkg.version || '1.1.0');
           const bundleId = `${verCode}-${shortSha}`;
           const notes = String(process.env.COMMIT_MSG || 'LoTusX Studio update').split('\n')[0].trim();
           const repo = process.env.REPO_NAME;
@@ -73,16 +74,21 @@ jobs:
           mkdir -p android/app/src/main/assets
           zip -rq android/app/src/main/assets/app_bundle.zip \
             server.js package.json bundle-meta.json pack*.js lib public node_modules \
-            -x "*.bak*" "public/favicon.ico"
+            -x "*.bak*"
           cp android/app/src/main/assets/app_bundle.zip app_bundle.zip
           ls -lh app_bundle.zip
 
-      - name: Install App Launcher Icons
+      - name: Verify App Launcher Icons
         run: |
           for d in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
-            mkdir -p "android/app/src/main/res/$d"
-            cp public/icon-512.png "android/app/src/main/res/$d/ic_launcher.png"
+            test -f "android/app/src/main/res/$d/ic_launcher.png"
+            test -f "android/app/src/main/res/$d/ic_launcher_round.png"
+            test -f "android/app/src/main/res/$d/ic_launcher_foreground.png"
           done
+          test -f "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml"
+          test -f "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml"
+          test -f "android/app/src/main/res/drawable/ic_launcher_background.xml"
+          test -f "android/app/src/main/res/drawable-nodpi/ic_splash_logo.png"
 
       - name: Bundle Native Android ARM64 Node + Tectonic Engine
         run: |
@@ -157,12 +163,25 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.0.${{ github.run_number }}"
+          APP_VER=$(node -e "console.log(JSON.parse(require('fs').readFileSync('update.json','utf8')).versionName)")
+          TAG="v${APP_VER}"
           NOTES=$(node -e "console.log(JSON.parse(require('fs').readFileSync('update.json','utf8')).notes)")
-          gh release create "$TAG" \
-            LoTusX-Studio-arm64.apk \
-            app_bundle.zip \
-            update.json \
-            --title "LoTusX Studio $TAG" \
-            --notes "$NOTES" \
-            --latest
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              LoTusX-Studio-arm64.apk \
+              app_bundle.zip \
+              update.json \
+              --clobber
+            gh release edit "$TAG" \
+              --title "LoTusX Studio $TAG" \
+              --notes "$NOTES" \
+              --latest
+          else
+            gh release create "$TAG" \
+              LoTusX-Studio-arm64.apk \
+              app_bundle.zip \
+              update.json \
+              --title "LoTusX Studio $TAG" \
+              --notes "$NOTES" \
+              --latest
+          fi
