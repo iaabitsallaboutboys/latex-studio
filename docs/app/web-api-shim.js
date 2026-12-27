@@ -1761,6 +1761,9 @@
         ok: true,
         needsSetup: false,
         ready: true,
+        cachedFiles: stats.fileCount,
+        cacheSizeMb: mb,
+        hasFormat: true,
         storage: { summary: `${stats.fileCount} cached TeX Live files (${mb} MB)` },
         kits: [{
           id: 'starter',
@@ -3127,83 +3130,102 @@
     });
   };
 
-  // Patch PDF.js getDocument so /files/:p/*.pdf and /api/projects/:p/tikz-sandbox.pdf load from IDB
+  // Patch PDF.js getDocument using a non-mutating Proxy (PDF.js 3.x defines getDocument as getter-only, non-configurable)
   global.__lsPatchPdfJs = function (pdfjsLib) {
-    if (!pdfjsLib || pdfjsLib.__lsPatched) return;
-    pdfjsLib.__lsPatched = true;
-    const origGetDoc = pdfjsLib.getDocument.bind(pdfjsLib);
-    pdfjsLib.getDocument = function (src) {
-      const rawUrl = typeof src === 'string' ? src : (src && typeof src.url === 'string' ? src.url : '');
-      const vUrl = rawUrl ? matchVirtualPath(rawUrl) : null;
-      if (!vUrl) return origGetDoc(src);
+    try {
+      if (!pdfjsLib || pdfjsLib.__lsPatched) return pdfjsLib;
+      const origLib = pdfjsLib;
+      const origGetDoc = origLib.getDocument.bind(origLib);
+      const wrappedGetDocument = function (src) {
+        const rawUrl = typeof src === 'string' ? src : (src && typeof src.url === 'string' ? src.url : '');
+        const vUrl = rawUrl ? matchVirtualPath(rawUrl) : null;
+        if (!vUrl) return origGetDoc(src);
 
-      let innerTask = null;
-      const promise = (async () => {
-        await ensureInitialized();
-        let bytes = null;
-        if (vUrl.pathname.startsWith('/files/')) {
-          const rest = vUrl.pathname.slice('/files/'.length);
-          const slash = rest.indexOf('/');
-          if (slash !== -1) {
+        let innerTask = null;
+        const promise = (async () => {
+          await ensureInitialized();
+          let bytes = null;
+          if (vUrl.pathname.startsWith('/files/')) {
+            const rest = vUrl.pathname.slice('/files/'.length);
+            const slash = rest.indexOf('/');
+            if (slash !== -1) {
+              const proj = decodeURIComponent(rest.slice(0, slash));
+              const rel = rest.slice(slash + 1).split('/').map(decodeURIComponent).join('/');
+              const entry = await getProjectFileEntry(proj, rel);
+              if (entry && entry.isBinary && entry.binary) bytes = entry.binary.slice();
+            }
+          } else {
+            const tkM = vUrl.pathname.match(/^\/api\/projects\/([^/]+)\/tikz-sandbox\.pdf$/);
+            if (tkM) {
+              const proj = decodeURIComponent(tkM[1]);
+              const tk = tikzPdfMap.get(proj);
+              if (tk) bytes = tk.slice();
+            }
+          }
+          if (!bytes) throw new Error('PDF file not found in local browser storage.');
+          innerTask = origGetDoc({ data: bytes });
+          return await innerTask.promise;
+        })();
+
+        return {
+          promise,
+          destroy() {
+            try { if (innerTask && innerTask.destroy) return innerTask.destroy(); } catch {}
+            return Promise.resolve();
+          }
+        };
+      };
+
+      const proxied = new Proxy(origLib, {
+        get(target, prop) {
+          if (prop === '__lsPatched') return true;
+          if (prop === 'getDocument') return wrappedGetDocument;
+          return target[prop];
+        }
+      });
+      global.pdfjsLib = proxied;
+      return proxied;
+    } catch (err) {
+      console.warn('[web-api-shim] pdfjsLib patch skipped:', err);
+      return pdfjsLib;
+    }
+  };
+
+  // Patch HTMLImageElement.prototype.src so /files/:p/*.png (and subpath-prefixed) previews work from IDB
+  try {
+    const imgSrcDesc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+    if (imgSrcDesc && imgSrcDesc.set) {
+      Object.defineProperty(HTMLImageElement.prototype, 'src', {
+        configurable: true,
+        enumerable: imgSrcDesc.enumerable,
+        get() { return imgSrcDesc.get.call(this); },
+        set(val) {
+          const s = String(val || '');
+          const vUrl = matchVirtualPath(s);
+          if (!vUrl || !vUrl.pathname.startsWith('/files/')) return imgSrcDesc.set.call(this, val);
+          const img = this;
+          const seq = (img.__lsImgSeq = (img.__lsImgSeq || 0) + 1);
+          ensureInitialized().then(async () => {
+            const rest = vUrl.pathname.slice('/files/'.length);
+            const slash = rest.indexOf('/');
+            if (slash === -1) return;
             const proj = decodeURIComponent(rest.slice(0, slash));
             const rel = rest.slice(slash + 1).split('/').map(decodeURIComponent).join('/');
             const entry = await getProjectFileEntry(proj, rel);
-            if (entry && entry.isBinary && entry.binary) bytes = entry.binary.slice();
-          }
-        } else {
-          const tkM = vUrl.pathname.match(/^\/api\/projects\/([^/]+)\/tikz-sandbox\.pdf$/);
-          if (tkM) {
-            const proj = decodeURIComponent(tkM[1]);
-            const tk = tikzPdfMap.get(proj);
-            if (tk) bytes = tk.slice();
-          }
+            if (!entry || seq !== img.__lsImgSeq) return;
+            const data = entry.isBinary && entry.binary ? entry.binary : textEncoder.encode(entry.text);
+            const blobUrl = URL.createObjectURL(new Blob([data], { type: getMimeType(rel) }));
+            if (img.__lsBlobUrl) {
+              try { URL.revokeObjectURL(img.__lsBlobUrl); } catch {}
+            }
+            img.__lsBlobUrl = blobUrl;
+            imgSrcDesc.set.call(img, blobUrl);
+          }).catch(() => {});
         }
-        if (!bytes) throw new Error('PDF file not found in local browser storage.');
-        innerTask = origGetDoc({ data: bytes });
-        return await innerTask.promise;
-      })();
-
-      return {
-        promise,
-        destroy() {
-          try { if (innerTask && innerTask.destroy) return innerTask.destroy(); } catch {}
-          return Promise.resolve();
-        }
-      };
-    };
-  };
-
-  // Patch HTMLImageElement.prototype.src so /files/:p/*.png previews work from IDB
-  const imgSrcDesc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
-  if (imgSrcDesc && imgSrcDesc.set) {
-    Object.defineProperty(HTMLImageElement.prototype, 'src', {
-      configurable: true,
-      enumerable: imgSrcDesc.enumerable,
-      get() { return imgSrcDesc.get.call(this); },
-      set(val) {
-        const s = String(val || '');
-        const vUrl = s.startsWith('/files/') ? matchVirtualPath(s) : null;
-        if (!vUrl) return imgSrcDesc.set.call(this, val);
-        const img = this;
-        const seq = (img.__lsImgSeq = (img.__lsImgSeq || 0) + 1);
-        ensureInitialized().then(async () => {
-          const rest = vUrl.pathname.slice('/files/'.length);
-          const slash = rest.indexOf('/');
-          if (slash === -1) return;
-          const proj = decodeURIComponent(rest.slice(0, slash));
-          const rel = rest.slice(slash + 1).split('/').map(decodeURIComponent).join('/');
-          const entry = await getProjectFileEntry(proj, rel);
-          if (!entry || seq !== img.__lsImgSeq) return;
-          const data = entry.isBinary && entry.binary ? entry.binary : textEncoder.encode(entry.text);
-          const blobUrl = URL.createObjectURL(new Blob([data], { type: getMimeType(rel) }));
-          if (img.__lsBlobUrl) {
-            try { URL.revokeObjectURL(img.__lsBlobUrl); } catch {}
-          }
-          img.__lsBlobUrl = blobUrl;
-          imgSrcDesc.set.call(img, blobUrl);
-        }).catch(() => {});
-      }
-    });
+      });
+    }
+  } catch (err) {
+    console.warn('[web-api-shim] img.src patch skipped:', err);
   }
 
   // Intercept virtual downloads (ZIP, backup, single file, merged PDF)
@@ -3230,20 +3252,26 @@
     }
   };
 
-  HTMLAnchorElement.prototype.click = function () {
-    const rawHref = this.getAttribute('href') || '';
-    if (rawHref.startsWith('/api/') || rawHref.startsWith('/files/')) {
-      global.__lsWebDownload(rawHref, this.getAttribute('download') || '');
-      return;
-    }
-    return origAnchorClick.apply(this, arguments);
-  };
+  try {
+    HTMLAnchorElement.prototype.click = function () {
+      const rawHref = this.getAttribute('href') || '';
+      const vUrl = rawHref ? matchVirtualPath(rawHref) : null;
+      if (vUrl) {
+        global.__lsWebDownload(rawHref, this.getAttribute('download') || '');
+        return;
+      }
+      return origAnchorClick.apply(this, arguments);
+    };
+  } catch (err) {
+    console.warn('[web-api-shim] anchor.click patch skipped:', err);
+  }
 
   document.addEventListener('click', (e) => {
     const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
     if (!a) return;
     const rawHref = a.getAttribute('href') || '';
-    if (rawHref.startsWith('/api/') || rawHref.startsWith('/files/')) {
+    const vUrl = rawHref ? matchVirtualPath(rawHref) : null;
+    if (vUrl) {
       e.preventDefault();
       e.stopPropagation();
       global.__lsWebDownload(rawHref, a.getAttribute('download') || '');
@@ -3509,14 +3537,41 @@
     refreshWasmBadge();
   }
 
+  function installOverlayWatchdog() {
+    setTimeout(() => {
+      document.querySelectorAll('.ls-splash').forEach((el) => {
+        el.classList.add('out');
+        el.style.pointerEvents = 'none';
+        setTimeout(() => { try { el.remove(); } catch {} }, 450);
+      });
+    }, 2400);
+
+    let stageActiveSince = 0;
+    setInterval(() => {
+      const st = document.getElementById('p19StageOverlay');
+      if (st && st.classList.contains('active')) {
+        if (!stageActiveSince) stageActiveSince = Date.now();
+        else if (Date.now() - stageActiveSince > 6000) {
+          st.classList.remove('active', 'leaving');
+          st.style.pointerEvents = 'none';
+          stageActiveSince = 0;
+        }
+      } else {
+        stageActiveSince = 0;
+      }
+    }, 1000);
+  }
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
       injectWebModeStyles();
+      installOverlayWatchdog();
       setTimeout(mountWasmBadges, 400);
       setTimeout(hideImpossibleWorkflowRows, 900);
     });
   } else {
     injectWebModeStyles();
+    installOverlayWatchdog();
     setTimeout(mountWasmBadges, 400);
     setTimeout(hideImpossibleWorkflowRows, 900);
   }

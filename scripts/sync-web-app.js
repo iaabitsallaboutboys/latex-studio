@@ -448,7 +448,7 @@ function writeServiceWorker() {
  */
 'use strict';
 
-const CACHE_VERSION = 'lotusx-full-pwa-v3';
+const CACHE_VERSION = 'lotusx-full-pwa-v4';
 
 const PRECACHE_URLS = ${JSON.stringify(precacheUrls, null, 2)};
 
@@ -486,17 +486,18 @@ self.addEventListener('fetch', (event) => {
   // Never cache virtual /api/ or /files/ paths
   if (url.pathname.includes('/api/') || url.pathname.includes('/files/')) return;
 
-  if (req.mode === 'navigate') {
+  if (req.mode === 'navigate' || url.pathname.endsWith('/web-api-shim.js')) {
+    const cacheKey = req.mode === 'navigate' ? './index.html' : './web-api-shim.js';
     event.respondWith(
       fetch(req)
         .then((res) => {
           if (res && res.ok) {
             const copy = res.clone();
-            caches.open(CACHE_VERSION).then((c) => c.put('./index.html', copy)).catch(() => {});
+            caches.open(CACHE_VERSION).then((c) => c.put(cacheKey, copy)).catch(() => {});
           }
           return res;
         })
-        .catch(() => caches.match('./index.html').then((cached) => cached || caches.match('./')))
+        .catch(() => caches.match(cacheKey).then((cached) => cached || (req.mode === 'navigate' ? caches.match('./') : new Response('Offline resource unavailable', { status: 503 }))))
     );
     return;
   }
