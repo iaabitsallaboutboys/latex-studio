@@ -79,7 +79,7 @@ Summarize the main conclusions and outline promising directions for future resea
 
 \\begin{thebibliography}{9}
 \\bibitem{sample2026}
-A.~Author, ``Sample Reference Title,'' \\emph{Journal of Research}, vol.~1, no.~1, pp.~1--12, 2026.
+A.~Author, \`\`Sample Reference Title,'' \\emph{Journal of Research}, vol.~1, no.~1, pp.~1--12, 2026.
 \\end{thebibliography}
 
 \\end{document}
@@ -219,7 +219,7 @@ Write a concise abstract covering the background, objectives, methodology, key r
 
 \\begin{thebibliography}{9}
 \\bibitem{sample2026}
-A.~Author, ``Foundational Reference Work,'' \\emph{Academic Press}, 2026.
+A.~Author, \`\`Foundational Reference Work,'' \\emph{Academic Press}, 2026.
 \\end{thebibliography}
 
 \\end{document}
