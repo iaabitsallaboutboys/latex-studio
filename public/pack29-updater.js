@@ -4,7 +4,6 @@
 
   const SETUP_SKIP_KEY = 'ls_engine_setup_skipped_v1';
   const UI_ZOOM_KEY = 'ls_ui_zoom_pct_v1';
-  const FULLSCREEN_KEY = 'ls_fullscreen_mode_v1';
   const esc = (s) => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   const style = document.createElement('style');
@@ -754,159 +753,6 @@
     }
   }
 
-  // =========================================================================
-  // FULL-SCREEN MODE (Android Immersive Edge-to-Edge + Browser Fullscreen API)
-  // =========================================================================
-  function isAndroidApk() {
-    return Boolean(window.AndroidBridge);
-  }
-
-  function hasAndroidFullscreenBridge() {
-    return Boolean(window.AndroidBridge && typeof window.AndroidBridge.setFullscreen === 'function');
-  }
-
-  function getBrowserFullscreenEl() {
-    return document.fullscreenElement || document.webkitFullscreenElement || null;
-  }
-
-  function canUseBrowserFullscreen() {
-    const el = document.documentElement;
-    if (!el) return false;
-    if (typeof el.requestFullscreen === 'function' && document.fullscreenEnabled !== false) return true;
-    if (typeof el.webkitRequestFullscreen === 'function' && document.webkitFullscreenEnabled !== false) return true;
-    return false;
-  }
-
-  function isStandalonePwa() {
-    return Boolean(
-      window.navigator.standalone === true ||
-      (window.matchMedia && (
-        window.matchMedia('(display-mode: standalone)').matches ||
-        window.matchMedia('(display-mode: fullscreen)').matches
-      ))
-    );
-  }
-
-  function getSavedFullscreenPref() {
-    try {
-      const raw = localStorage.getItem(FULLSCREEN_KEY);
-      if (raw === '1') return true;
-      if (raw === '0') return false;
-    } catch {}
-    return isAndroidApk();
-  }
-
-  let fullscreenEnabled = hasAndroidFullscreenBridge()
-    ? getSavedFullscreenPref()
-    : (canUseBrowserFullscreen() ? Boolean(getBrowserFullscreenEl()) : isStandalonePwa());
-
-  function getFullscreenDescription() {
-    if (hasAndroidFullscreenBridge()) {
-      return 'Hide Android status & navigation bars (swipe edge to peek)';
-    }
-    if (canUseBrowserFullscreen()) {
-      return 'Expand studio to fill the entire screen (Esc to exit)';
-    }
-    if (isStandalonePwa()) {
-      return 'Edge-to-edge full-screen active via Home Screen app';
-    }
-    return 'Tap Share \u2192 Add to Home Screen for full-screen mode on iOS';
-  }
-
-  function syncFullscreenControls() {
-    const chk = document.getElementById('p29FullscreenToggle');
-    const desc = document.getElementById('p29FullscreenDesc');
-    if (chk) chk.checked = Boolean(fullscreenEnabled);
-    if (desc) desc.textContent = getFullscreenDescription();
-  }
-
-  function refreshEditorSoon() {
-    if (typeof cm !== 'undefined' && cm) {
-      setTimeout(() => { try { cm.refresh(); } catch {} }, 80);
-    }
-  }
-
-  async function applyFullscreenMode(enabled, showToast = false, persist = true) {
-    const target = Boolean(enabled);
-
-    if (hasAndroidFullscreenBridge()) {
-      fullscreenEnabled = target;
-      if (persist) {
-        try { localStorage.setItem(FULLSCREEN_KEY, fullscreenEnabled ? '1' : '0'); } catch {}
-      }
-      try { window.AndroidBridge.setFullscreen(fullscreenEnabled); } catch {}
-      syncFullscreenControls();
-      refreshEditorSoon();
-      if (showToast) {
-        showP29Toast(fullscreenEnabled ? 'Full-Screen Mode ON' : 'Full-Screen Mode OFF');
-      }
-      return;
-    }
-
-    if (canUseBrowserFullscreen()) {
-      const el = document.documentElement;
-      try {
-        if (target) {
-          if (!getBrowserFullscreenEl()) {
-            if (typeof el.requestFullscreen === 'function') {
-              try {
-                await el.requestFullscreen({ navigationUI: 'hide' });
-              } catch {
-                await el.requestFullscreen();
-              }
-            } else if (typeof el.webkitRequestFullscreen === 'function') {
-              el.webkitRequestFullscreen();
-            }
-          }
-        } else if (getBrowserFullscreenEl()) {
-          if (typeof document.exitFullscreen === 'function') {
-            await document.exitFullscreen();
-          } else if (typeof document.webkitExitFullscreen === 'function') {
-            document.webkitExitFullscreen();
-          }
-        }
-        fullscreenEnabled = target;
-        if (persist) {
-          try { localStorage.setItem(FULLSCREEN_KEY, fullscreenEnabled ? '1' : '0'); } catch {}
-        }
-        syncFullscreenControls();
-        refreshEditorSoon();
-        if (showToast) {
-          showP29Toast(fullscreenEnabled ? 'Full-Screen Mode ON' : 'Full-Screen Mode OFF');
-        }
-      } catch {
-        fullscreenEnabled = Boolean(getBrowserFullscreenEl());
-        syncFullscreenControls();
-        if (showToast) showP29Toast('Full-screen request blocked by browser', 2000);
-      }
-      return;
-    }
-
-    if (isStandalonePwa()) {
-      fullscreenEnabled = true;
-      syncFullscreenControls();
-      if (showToast) showP29Toast('Edge-to-edge full-screen is active in Home Screen mode', 2000);
-    } else {
-      fullscreenEnabled = false;
-      syncFullscreenControls();
-      if (showToast) showP29Toast('On iOS, tap Share \u2192 Add to Home Screen for full-screen mode', 2400);
-    }
-  }
-
-  if (hasAndroidFullscreenBridge()) {
-    try { window.AndroidBridge.setFullscreen(Boolean(fullscreenEnabled)); } catch {}
-  }
-
-  const onBrowserFullscreenChange = () => {
-    if (hasAndroidFullscreenBridge()) return;
-    fullscreenEnabled = Boolean(getBrowserFullscreenEl());
-    syncFullscreenControls();
-    refreshEditorSoon();
-  };
-  document.addEventListener('fullscreenchange', onBrowserFullscreenChange);
-  document.addEventListener('webkitfullscreenchange', onBrowserFullscreenChange);
-  window.setStudioFullscreen = (enabled) => applyFullscreenMode(Boolean(enabled), true, true);
-
   // Keep coding panel completely stagnant on tap (prevents Android WebView soft-keyboard focus-scroll jumps)
   function installStagnantTapGuard() {
     if (typeof cm === 'undefined' || !cm || cm.__lsTapGuard) return;
@@ -1060,31 +906,6 @@
       document.getElementById('p29UiZoomRange').addEventListener('input', (e) => {
         applyUiZoom(Number(e.target.value), false);
       });
-    }
-
-    if (!document.getElementById('p29FullscreenRow')) {
-      const fsRow = document.createElement('div');
-      fsRow.id = 'p29FullscreenRow';
-      fsRow.className = 'gset-item';
-      fsRow.innerHTML = `
-        <div class="gset-label">
-          <b>Full-Screen Mode</b>
-          <span id="p29FullscreenDesc">${esc(getFullscreenDescription())}</span>
-        </div>
-        <div class="gset-ctrl">
-          <input id="p29FullscreenToggle" type="checkbox" />
-        </div>
-      `;
-      const zoomRow = document.getElementById('p29UiZoomRow');
-      if (zoomRow && zoomRow.nextSibling) appPane.insertBefore(fsRow, zoomRow.nextSibling);
-      else appPane.appendChild(fsRow);
-
-      const fsToggle = document.getElementById('p29FullscreenToggle');
-      fsToggle.checked = Boolean(fullscreenEnabled);
-      fsToggle.addEventListener('change', (e) => {
-        applyFullscreenMode(Boolean(e.target.checked), true, true);
-      });
-      syncFullscreenControls();
     }
   }
 

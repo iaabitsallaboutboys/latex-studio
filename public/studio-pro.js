@@ -296,6 +296,8 @@
       background: #090b10;
       border-bottom: 1px solid var(--border);
       position: relative;
+      z-index: 1;
+      isolation: isolate;
       overflow: hidden;
       display: flex;
       align-items: center;
@@ -304,6 +306,8 @@
     [data-theme="light"] .proj-thumb { background: #e8edf5; }
     .proj-thumb canvas,
     .proj-thumb img.proj-thumb-img {
+      width: auto;
+      height: auto;
       max-width: 92%;
       max-height: 92%;
       object-fit: contain;
@@ -311,7 +315,7 @@
       border-radius: 3px;
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
       position: relative;
-      z-index: 2;
+      z-index: 1;
       opacity: 0;
       transition: opacity 0.24s ease;
     }
@@ -383,6 +387,8 @@
     .proj-empty-paper {
       width: 100%;
       height: 100%;
+      position: relative;
+      z-index: 1;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -475,9 +481,11 @@
       .proj-skel-sheet { animation: none; }
     }
     .proj-badge {
-      position: absolute; top: 8px; right: 8px; font-size: 10px; font-weight: 600;
+      position: absolute; top: 8px; right: 8px; z-index: 10; pointer-events: none;
+      font-size: 10px; font-weight: 600;
       padding: 2px 7px; border-radius: 99px; background: rgba(15, 18, 28, 0.78);
       backdrop-filter: blur(8px); color: #e2e8f0; border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
     }
     .proj-card-info { padding: 11px 12px; display: flex; flex-direction: column; gap: 6px; }
     .proj-name-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
@@ -502,14 +510,14 @@
     .proj-row-thumb {
       width: 82px; height: 54px; border-radius: 6px; background: #090b10;
       border: 1px solid var(--border); overflow: hidden; flex-shrink: 0;
-      position: relative;
+      position: relative; z-index: 1; isolation: isolate;
       display: flex; align-items: center; justify-content: center;
     }
     [data-theme="light"] .proj-row-thumb { background: #e8edf5; }
     .proj-row-thumb canvas,
     .proj-row-thumb img.proj-thumb-img {
       max-width: 94%; max-height: 94%; background: #fff; border-radius: 2px;
-      position: relative; z-index: 2; opacity: 0; transition: opacity 0.24s ease;
+      position: relative; z-index: 1; opacity: 0; transition: opacity 0.24s ease;
     }
     .proj-row-thumb canvas.loaded,
     .proj-row-thumb img.proj-thumb-img.loaded { opacity: 1; }

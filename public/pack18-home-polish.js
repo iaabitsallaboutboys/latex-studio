@@ -129,6 +129,26 @@
     #homeBody .proj-card .proj-preview {
       overflow: hidden;
       position: relative;
+      z-index: 1;
+      isolation: isolate;
+    }
+    #homeBody .proj-card .proj-thumb canvas,
+    #homeBody .proj-card .proj-thumb img,
+    #homeBody .proj-card .proj-preview canvas,
+    #homeBody .proj-card .proj-preview img,
+    #homeBody .proj-card .proj-thumb .proj-thumb-skeleton,
+    #homeBody .proj-card .proj-thumb .proj-empty-paper {
+      z-index: 1;
+    }
+    #homeBody .proj-card .proj-badge {
+      position: absolute;
+      z-index: 10;
+      pointer-events: none;
+    }
+    #homeBody .proj-card .card-pending-tag {
+      position: relative;
+      z-index: 10;
+      pointer-events: none;
     }
     #homeBody .proj-card .proj-thumb canvas,
     #homeBody .proj-card .proj-thumb img,
@@ -159,7 +179,7 @@
       position: absolute;
       top: 9px;
       left: 9px;
-      z-index: 6;
+      z-index: 10;
       display: inline-flex;
       align-items: center;
       gap: 5px;

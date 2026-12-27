@@ -53,11 +53,6 @@ import kotlin.math.ceil
 
 class MainActivity : AppCompatActivity() {
 
-    companion object {
-        private const val PREFS_WINDOW = "ls_window_prefs"
-        private const val KEY_FULLSCREEN = "fullscreen_enabled"
-    }
-
     private lateinit var serverManager: ServerManager
     private lateinit var rootView: FrameLayout
     private lateinit var webView: WebView
@@ -71,7 +66,6 @@ class MainActivity : AppCompatActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var loadedOnce = false
     private var lastHomeBackPressMs = 0L
-    private var isFullscreen = true
     private var wasImeVisible = false
     private var pageLoaded = false
     private var lastSafeAreaDp = intArrayOf(0, 0, 0, 0)
@@ -101,8 +95,6 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        isFullscreen = getSharedPreferences(PREFS_WINDOW, MODE_PRIVATE)
-            .getBoolean(KEY_FULLSCREEN, true)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes = window.attributes.apply {
@@ -217,26 +209,14 @@ class MainActivity : AppCompatActivity() {
         setContentView(rootView)
 
         ViewCompat.setOnApplyWindowInsetsListener(rootView) { view, windowInsets ->
-            val sysBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
             val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
             val cutout = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
             val imeVisible = windowInsets.isVisible(WindowInsetsCompat.Type.ime()) || ime.bottom > 0
 
-            val padLeft: Int
-            val padTop: Int
-            val padRight: Int
-            val padBottom: Int
-            if (isFullscreen) {
-                padLeft = ime.left
-                padTop = 0
-                padRight = ime.right
-                padBottom = ime.bottom
-            } else {
-                padLeft = maxOf(sysBars.left, cutout.left, ime.left)
-                padTop = maxOf(sysBars.top, cutout.top)
-                padRight = maxOf(sysBars.right, cutout.right, ime.right)
-                padBottom = maxOf(sysBars.bottom, cutout.bottom, ime.bottom)
-            }
+            val padLeft = ime.left
+            val padTop = 0
+            val padRight = ime.right
+            val padBottom = ime.bottom
 
             if (view.paddingLeft != padLeft || view.paddingTop != padTop ||
                 view.paddingRight != padRight || view.paddingBottom != padBottom
@@ -245,29 +225,27 @@ class MainActivity : AppCompatActivity() {
             }
 
             val density = resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
-            val safeTop = if (isFullscreen) ceil(cutout.top / density).toInt() else 0
-            val safeRight = if (isFullscreen) ceil(cutout.right / density).toInt() else 0
-            val safeBottom = if (isFullscreen && !imeVisible) ceil(cutout.bottom / density).toInt() else 0
-            val safeLeft = if (isFullscreen) ceil(cutout.left / density).toInt() else 0
+            val safeTop = ceil(cutout.top / density).toInt()
+            val safeRight = ceil(cutout.right / density).toInt()
+            val safeBottom = if (!imeVisible) ceil(cutout.bottom / density).toInt() else 0
+            val safeLeft = ceil(cutout.left / density).toInt()
             updateSafeAreaInsets(safeTop, safeRight, safeBottom, safeLeft)
 
-            if (wasImeVisible && !imeVisible && isFullscreen) {
-                window.decorView.post { applySystemBars(true) }
+            if (wasImeVisible && !imeVisible) {
+                window.decorView.post { applyImmersiveFullscreen() }
             }
             wasImeVisible = imeVisible
 
-            when {
-                !isFullscreen -> WindowInsetsCompat.CONSUMED
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
-                    WindowInsetsCompat.Builder(windowInsets)
-                        .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
-                        .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.NONE)
-                        .build()
-                }
-                else -> WindowInsetsCompat.CONSUMED
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                WindowInsetsCompat.Builder(windowInsets)
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                    .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.NONE)
+                    .build()
+            } else {
+                WindowInsetsCompat.CONSUMED
             }
         }
-        applySystemBars(isFullscreen)
+        applyImmersiveFullscreen()
         ViewCompat.requestApplyInsets(rootView)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -314,7 +292,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        applySystemBars(isFullscreen)
+        applyImmersiveFullscreen()
         if (::rootView.isInitialized) {
             ViewCompat.requestApplyInsets(rootView)
         }
@@ -323,7 +301,7 @@ class MainActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            applySystemBars(isFullscreen)
+            applyImmersiveFullscreen()
         }
     }
 
@@ -348,17 +326,13 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun applySystemBars(fullscreen: Boolean) {
+    private fun applyImmersiveFullscreen() {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller.isAppearanceLightStatusBars = false
         controller.isAppearanceLightNavigationBars = false
-        if (fullscreen) {
-            controller.hide(WindowInsetsCompat.Type.systemBars())
-        } else {
-            controller.show(WindowInsetsCompat.Type.systemBars())
-        }
+        controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 
     private fun updateSafeAreaInsets(top: Int, right: Int, bottom: Int, left: Int) {
@@ -711,30 +685,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     inner class AndroidDownloadBridge {
-        @JavascriptInterface
-        fun setFullscreen(enabled: Boolean) {
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                isFullscreen = enabled
-                getSharedPreferences(PREFS_WINDOW, MODE_PRIVATE)
-                    .edit()
-                    .putBoolean(KEY_FULLSCREEN, enabled)
-                    .apply()
-                applySystemBars(enabled)
-                if (::rootView.isInitialized) {
-                    ViewCompat.requestApplyInsets(rootView)
-                    rootView.post {
-                        if (!isFinishing && !isDestroyed) {
-                            ViewCompat.requestApplyInsets(rootView)
-                        }
-                    }
-                }
-            }
-        }
-
-        @JavascriptInterface
-        fun isFullscreen(): Boolean = this@MainActivity.isFullscreen
-
         @JavascriptInterface
         fun restartEngine() {
             runOnUiThread {

@@ -8,7 +8,7 @@ const multer = require('multer');
 const AdmZip = require('adm-zip');
 const { ensureTmpDir, wrapMulter, atomicWriteFileSync } = require('./lib/fs-safe');
 
-const DEFAULT_REPO = 'iaabitsallaboutboys/latex-studio';
+const DEFAULT_REPO = 'lotusxstudio/lotusxstudio.github.io';
 const PRESERVE_TOP = new Set([
   'projects', 'templates', 'history', 'collab-history', '.git', 'android', '.github',
   'config.json', 'shares.json', 'custom-snippets.json', 'project-activity.json',
