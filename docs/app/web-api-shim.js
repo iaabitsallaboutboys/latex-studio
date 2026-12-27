@@ -649,11 +649,12 @@
     const tx = db.transaction([STORES.PROJECTS, STORES.FILES, STORES.HISTORY], 'readwrite');
     tx.objectStore(STORES.PROJECTS).delete(clean);
 
-    const files = await getProjectFilesMap(clean, true);
-    const fStore = tx.objectStore(STORES.FILES);
-    for (const p of Object.keys(files)) {
-      fStore.delete(fileKey(clean, p));
-    }
+    const fIdx = tx.objectStore(STORES.FILES).index('project');
+    const fReq = fIdx.getAllKeys(clean);
+    fReq.onsuccess = () => {
+      const fStore = tx.objectStore(STORES.FILES);
+      for (const k of fReq.result || []) fStore.delete(k);
+    };
 
     const hIdx = tx.objectStore(STORES.HISTORY).index('project');
     const hReq = hIdx.getAllKeys(clean);
@@ -2019,7 +2020,11 @@
     }
     if (pathname === '/api/projects' && method === 'POST') {
       const body = await readRequestJson(init);
-      const name = safeName(body.name || 'Untitled').replace(/\s+/g, '_');
+      const rawName = String(body.name ?? '').trim();
+      if (!rawName || rawName === '.' || rawName === '..' || /[\\/]/.test(rawName) || rawName.includes('..') || /[\x00-\x1f<>:"|?*]/.test(rawName)) {
+        return jsonResponse({ error: 'Project name cannot be empty or contain /, \\, .., or invalid characters.' }, 400);
+      }
+      const name = safeName(rawName).replace(/\s+/g, '_');
       if (!name) return jsonResponse({ error: 'Invalid project name' }, 400);
       if (await getProjectMeta(name)) return jsonResponse({ error: 'Project already exists' }, 400);
       const { basic, rich } = getTemplatesSource();
@@ -2029,9 +2034,13 @@
     }
     if (pathname === '/api/projects/create-rich' && method === 'POST') {
       const body = await readRequestJson(init);
+      const rawName = body.name !== undefined ? String(body.name).trim() : 'Untitled';
+      if (!rawName || rawName === '.' || rawName === '..' || /[\\/]/.test(rawName) || rawName.includes('..') || /[\x00-\x1f<>:"|?*]/.test(rawName)) {
+        return jsonResponse({ ok: false, error: 'Project name cannot be empty or contain /, \\, .., or invalid characters.' }, 400);
+      }
       const { rich } = getTemplatesSource();
-      const tplFiles = rich[body.template] || rich.academic_article || rich.blank || fallbackTemplate(body.name);
-      const name = await uniqueProjectName(body.name || 'Untitled');
+      const tplFiles = rich[body.template] || rich.academic_article || rich.blank || fallbackTemplate(rawName);
+      const name = await uniqueProjectName(rawName);
       await createProjectWithFiles(name, tplFiles);
       const analysis = analyzeTexRoots(tplFiles, null);
       return jsonResponse({ ok: true, name, mainFile: analysis.recommended || 'main.tex' });
@@ -2329,69 +2338,43 @@
       if (!hasProjects && !hasTemplates && !hasSnippets) {
         return jsonResponse({ ok: false, error: 'Invalid backup JSON payload.' }, 400);
       }
-      let projectsRestored = 0;
-      let templatesRestored = 0;
-      let snippetsRestored = 0;
-      let historyRestored = 0;
-      const db = await openFsDb();
 
+      // Pre-validate & pre-decode everything before modifying IndexedDB so a corrupt backup never wipes user data
+      const preparedProjects = [];
       if (hasProjects) {
         for (const p of body.projects) {
-          const cleanName = safeName(p && p.name);
-          if (!cleanName) continue;
-          // Clear stale file rows before overwriting so deleted files do not linger
-          const delTx = db.transaction([STORES.FILES], 'readwrite');
-          const oldKeys = await reqP(delTx.objectStore(STORES.FILES).index('project').getAllKeys(cleanName));
-          for (const k of oldKeys || []) {
-            delTx.objectStore(STORES.FILES).delete(k);
+          if (!p || typeof p !== 'object' || Array.isArray(p)) {
+            return jsonResponse({ ok: false, error: 'Backup JSON contains an invalid project entry.' }, 400);
           }
-          await txDone(delTx);
-
+          const cleanName = safeName(p.name);
+          if (!cleanName) {
+            return jsonResponse({ ok: false, error: 'Backup JSON contains a project with an invalid name.' }, 400);
+          }
+          if (p.files !== undefined && (!p.files || typeof p.files !== 'object' || Array.isArray(p.files))) {
+            return jsonResponse({ ok: false, error: `Invalid files map in project "${p.name}".` }, 400);
+          }
           const filesMap = {};
-          const rawFiles = (p && p.files && typeof p.files === 'object') ? p.files : {};
+          const rawFiles = (p.files && typeof p.files === 'object') ? p.files : {};
           for (const [rel, f] of Object.entries(rawFiles)) {
             const pNorm = normalizePath(rel);
             if (!pNorm) continue;
             if (f && f.encoding === 'base64') {
-              filesMap[pNorm] = { isBinary: true, binary: base64ToBytes(f.data), mtimeMs: f.mtimeMs || Date.now() };
+              let bin;
+              try { bin = base64ToBytes(f.data); } catch {
+                return jsonResponse({ ok: false, error: `Corrupted base64 data in "${p.name}/${rel}".` }, 400);
+              }
+              filesMap[pNorm] = { isBinary: true, binary: bin, mtimeMs: f.mtimeMs || Date.now() };
             } else {
               const txt = typeof f === 'string' ? f : String((f && f.text) || '');
               filesMap[pNorm] = { isBinary: false, text: txt, mtimeMs: (f && f.mtimeMs) || Date.now() };
             }
           }
-          const pm = (p && p.meta) || {};
-          await createProjectWithFiles(cleanName, filesMap, {
-            allowOverwrite: true,
-            lastOpenedAt: pm.lastOpenedAt || null,
-            lastOpenedFile: pm.lastOpenedFile || null,
-            manualRoot: pm.manualRoot || null,
-            emptyDirs: Array.isArray(pm.emptyDirs) ? pm.emptyDirs : []
-          });
-          if (Array.isArray(p.history) && p.history.length > 0) {
-            const hTx = db.transaction([STORES.HISTORY], 'readwrite');
-            const hStore = hTx.objectStore(STORES.HISTORY);
-            for (const h of p.history) {
-              if (!h || !h.id) continue;
-              hStore.put({
-                key: historyKey(cleanName, h.id),
-                project: cleanName,
-                id: h.id,
-                label: h.label || '',
-                reason: h.reason || 'restore',
-                createdAt: h.createdAt || Date.now(),
-                files: h.files || {}
-              });
-              historyRestored++;
-            }
-            await txDone(hTx);
-          }
-          projectsRestored++;
+          preparedProjects.push({ cleanName, meta: p.meta || {}, filesMap, history: Array.isArray(p.history) ? p.history : [] });
         }
       }
 
+      const preparedTemplates = [];
       if (hasTemplates) {
-        const tTx = db.transaction([STORES.TEMPLATES], 'readwrite');
-        const tStore = tTx.objectStore(STORES.TEMPLATES);
         for (const t of body.templates) {
           if (!t || !t.id || !t.meta) continue;
           const filesObj = {};
@@ -2399,12 +2382,66 @@
             const pNorm = normalizePath(rel);
             if (!pNorm) continue;
             if (f && f.encoding === 'base64') {
-              filesObj[pNorm] = { isBinary: true, binary: base64ToBytes(f.data), mtimeMs: f.mtimeMs || Date.now() };
+              let bin;
+              try { bin = base64ToBytes(f.data); } catch {
+                return jsonResponse({ ok: false, error: `Corrupted base64 data in template "${t.id}/${rel}".` }, 400);
+              }
+              filesObj[pNorm] = { isBinary: true, binary: bin, mtimeMs: f.mtimeMs || Date.now() };
             } else {
               filesObj[pNorm] = { isBinary: false, text: typeof f === 'string' ? f : String((f && f.text) || ''), mtimeMs: (f && f.mtimeMs) || Date.now() };
             }
           }
-          tStore.put({ id: t.id, meta: t.meta, files: filesObj });
+          preparedTemplates.push({ id: t.id, meta: t.meta, files: filesObj });
+        }
+      }
+
+      let projectsRestored = 0;
+      let templatesRestored = 0;
+      let snippetsRestored = 0;
+      let historyRestored = 0;
+      const db = await openFsDb();
+
+      for (const p of preparedProjects) {
+        const delTx = db.transaction([STORES.FILES], 'readwrite');
+        const oldKeys = await reqP(delTx.objectStore(STORES.FILES).index('project').getAllKeys(p.cleanName));
+        for (const k of oldKeys || []) {
+          delTx.objectStore(STORES.FILES).delete(k);
+        }
+        await txDone(delTx);
+
+        await createProjectWithFiles(p.cleanName, p.filesMap, {
+          allowOverwrite: true,
+          lastOpenedAt: p.meta.lastOpenedAt || null,
+          lastOpenedFile: p.meta.lastOpenedFile || null,
+          manualRoot: p.meta.manualRoot || null,
+          emptyDirs: Array.isArray(p.meta.emptyDirs) ? p.meta.emptyDirs : []
+        });
+        if (p.history.length > 0) {
+          const hTx = db.transaction([STORES.HISTORY], 'readwrite');
+          const hStore = hTx.objectStore(STORES.HISTORY);
+          for (const h of p.history) {
+            if (!h || !h.id) continue;
+            hStore.put({
+              key: historyKey(p.cleanName, h.id),
+              project: p.cleanName,
+              id: h.id,
+              label: h.label || '',
+              reason: h.reason || 'restore',
+              createdAt: h.createdAt || Date.now(),
+              files: h.files || {}
+            });
+            historyRestored++;
+          }
+          await txDone(hTx);
+        }
+        projectsRestored++;
+      }
+
+      if (preparedTemplates.length) {
+        const tTx = db.transaction([STORES.TEMPLATES], 'readwrite');
+        const tStore = tTx.objectStore(STORES.TEMPLATES);
+        for (const t of preparedTemplates) {
+          tStore.put(t);
           templatesRestored++;
         }
         await txDone(tTx);
@@ -3097,6 +3134,20 @@
         if (!fmap[mainFile]) {
           return jsonResponse({ ok: false, log: `File not found: ${mainFile}`, diagnostics: [] }, 400);
         }
+        if (!fmap[mainFile].isBinary && !String(fmap[mainFile].text || '').trim()) {
+          return jsonResponse({
+            ok: false,
+            mode: compileMode,
+            durationMs: 0,
+            log: 'Cannot compile an empty file. Add \\documentclass{...} and \\begin{document}...\\end{document} first.',
+            diagnostics: [{ file: mainFile, line: 1, severity: 'error', message: 'File is empty — add \\documentclass and \\begin{document} to compile.' }],
+            hasSynctex: false,
+            pdfUrl: null,
+            pdfName: posixBasename(mainFile).replace(/\.tex$/i, '.pdf'),
+            actualMainFile: mainFile,
+            autoSwitchedFrom
+          });
+        }
 
         const pdfRel = mainFile.replace(/\.tex$/i, '.pdf');
         const hash = computeProjectHash(fmap, mainFile, compileMode);
@@ -3299,9 +3350,28 @@
     const vUrl = matchVirtualPath(input);
     if (!vUrl) return origFetch(input, init);
     const method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
-    return handleVirtualRequest(vUrl.pathname, vUrl.searchParams, method, init).catch((err) => {
+    const signal = (init && init.signal) || (input && input.signal) || null;
+    if (signal && signal.aborted) {
+      const err = new Error('The operation was aborted.');
+      err.name = 'AbortError';
+      return Promise.reject(err);
+    }
+    const reqPromise = handleVirtualRequest(vUrl.pathname, vUrl.searchParams, method, init).catch((err) => {
       console.error('[web-api-shim]', method, vUrl.pathname, err);
       return jsonResponse({ ok: false, error: err && err.message ? err.message : String(err) }, 500);
+    });
+    if (!signal) return reqPromise;
+    return new Promise((resolve, reject) => {
+      const onAbort = () => {
+        const err = new Error('The operation was aborted.');
+        err.name = 'AbortError';
+        reject(err);
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      reqPromise.then(
+        (res) => { signal.removeEventListener('abort', onAbort); resolve(res); },
+        (err) => { signal.removeEventListener('abort', onAbort); reject(err); }
+      );
     });
   };
 

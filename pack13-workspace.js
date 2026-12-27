@@ -502,7 +502,11 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
     const project = safeNameStrict(req.params.project);
     if (!project) return res.status(400).json({ error: 'Invalid project name' });
     const body = req.body || {};
-    const folderPath = String(body.folderPath || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const rawFolder = String(body.folderPath || '').trim();
+    if (!rawFolder || rawFolder.includes('\\') || /[\x00-\x1f<>:"|?*]/.test(rawFolder) || rawFolder.split('/').some(s => s.trim() === '..' || s.trim() === '.')) {
+      return res.status(400).json({ error: 'Invalid folder name. Avoid "..", "\\", or special characters.' });
+    }
+    const folderPath = rawFolder.replace(/^\/+|\/+$/g, '');
     if (!folderPath) return res.status(400).json({ error: 'Folder name is required.' });
     const full = resolveInProject(project, folderPath);
     if (!full) return res.status(400).json({ error: 'Invalid folder path.' });
@@ -514,8 +518,14 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
     const project = safeNameStrict(req.params.project);
     if (!project) return res.status(400).json({ error: 'Invalid project name' });
     const body = req.body || {};
-    const oldPath = String(body.oldPath || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
-    const newPath = String(body.newPath || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const rawOld = String(body.oldPath || '').trim();
+    const rawNew = String(body.newPath || '').trim();
+    if (!rawOld || !rawNew) return res.status(400).json({ error: 'Old and new paths are required.' });
+    if (rawNew.includes('\\') || /[\x00-\x1f<>:"|?*]/.test(rawNew) || rawNew.split('/').some(s => s.trim() === '..' || s.trim() === '.')) {
+      return res.status(400).json({ error: 'Invalid destination path. Avoid "..", "\\", or special characters.' });
+    }
+    const oldPath = rawOld.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const newPath = rawNew.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
     if (!oldPath || !newPath) return res.status(400).json({ error: 'Old and new paths are required.' });
     if (oldPath === newPath) return res.json({ ok: true, oldPath, newPath });
     if (newPath.startsWith(oldPath + '/')) {
@@ -987,6 +997,25 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
         return true;
       };
 
+      if (hasProjects) {
+        for (const p of body.projects) {
+          if (!p || typeof p !== 'object' || Array.isArray(p) || !safeNameStrict(p.name)) {
+            return res.status(400).json({ ok: false, error: 'Backup JSON contains an invalid project entry.' });
+          }
+          if (p.files !== undefined && (!p.files || typeof p.files !== 'object' || Array.isArray(p.files))) {
+            return res.status(400).json({ ok: false, error: `Invalid files map in project "${p.name}".` });
+          }
+          for (const [rel, entry] of Object.entries(p.files || {})) {
+            if (entry && typeof entry === 'object' && entry.encoding === 'base64') {
+              const rawB64 = String(entry.data || '');
+              if (rawB64 && !/^[A-Za-z0-9+/=\r\n]+$/.test(rawB64)) {
+                return res.status(400).json({ ok: false, error: `Corrupted base64 data in "${p.name}/${rel}".` });
+              }
+            }
+          }
+        }
+      }
+
       let projectsRestored = 0;
       let templatesRestored = 0;
       let snippetsRestored = 0;
@@ -1035,6 +1064,10 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
       if (hasSnippets) {
         atomicWriteFileSync(SNIPPETS_FILE, JSON.stringify(body.snippets, null, 2), 'utf8');
         snippetsRestored = body.snippets.length;
+      }
+
+      if (projectsRestored === 0 && templatesRestored === 0 && snippetsRestored === 0) {
+        return res.status(400).json({ ok: false, error: 'No valid projects, templates, or snippets found in backup JSON.' });
       }
 
       res.json({ ok: true, projectsRestored, templatesRestored, snippetsRestored, historyRestored });

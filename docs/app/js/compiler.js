@@ -62,6 +62,7 @@
       this.offlineOnly = false;
       this.onProgress = null;
       this._initPromise = null;
+      this._pendingRejects = new Set();
     }
 
     setEndpoint(url) {
@@ -247,14 +248,20 @@
 
     _sendWriteFile(relPath, content) {
       return new Promise((resolve, reject) => {
+        const rejecter = (err) => {
+          this.worker?.removeEventListener('message', handler);
+          reject(err);
+        };
         const handler = (ev) => {
           const d = ev.data || {};
           if (d.cmd === 'writefile') {
-            this.worker.removeEventListener('message', handler);
+            this.worker?.removeEventListener('message', handler);
+            this._pendingRejects.delete(rejecter);
             if (d.result === 'ok') resolve();
             else reject(new Error(d.error || `Failed to write ${relPath}`));
           }
         };
+        this._pendingRejects.add(rejecter);
         this.worker.addEventListener('message', handler);
         if (content instanceof Uint8Array) {
           const copy = new Uint8Array(content);
@@ -269,6 +276,18 @@
       return new Promise((resolve, reject) => {
         let settled = false;
         let lastOfflineMisses = [];
+
+        const cleanup = () => {
+          this.worker?.removeEventListener('message', onMsg);
+          this.worker?.removeEventListener('error', onErr);
+          this._pendingRejects.delete(cancelRejecter);
+        };
+        const cancelRejecter = (err) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(err);
+        };
 
         const onMsg = (ev) => {
           const d = ev.data || {};
@@ -292,8 +311,7 @@
           if (d.cmd === 'compile') {
             if (settled) return;
             settled = true;
-            this.worker.removeEventListener('message', onMsg);
-            this.worker.removeEventListener('error', onErr);
+            cleanup();
             resolve({
               ok: d.result === 'ok' && d.status === 0 && !!d.pdf,
               status: typeof d.status === 'number' ? d.status : -1,
@@ -311,11 +329,11 @@
         const onErr = (err) => {
           if (settled) return;
           settled = true;
-          this.worker.removeEventListener('message', onMsg);
-          this.worker.removeEventListener('error', onErr);
+          cleanup();
           reject(new Error((err && err.message) || 'pdfTeX worker encountered a runtime error.'));
         };
 
+        this._pendingRejects.add(cancelRejecter);
         this.worker.addEventListener('message', onMsg);
         this.worker.addEventListener('error', onErr);
 
@@ -495,12 +513,17 @@
     }
 
     terminate() {
+      const pending = [...this._pendingRejects];
+      this._pendingRejects.clear();
       if (this.worker) {
         try { this.worker.terminate(); } catch (_) {}
         this.worker = null;
       }
       this.status = 'idle';
       this.hydrated = false;
+      for (const rejecter of pending) {
+        try { rejecter(new Error('Compilation cancelled')); } catch (_) {}
+      }
     }
   }
 

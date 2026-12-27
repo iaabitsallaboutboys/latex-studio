@@ -102,34 +102,68 @@
     .math-preview-pop {
       position: fixed;
       z-index: 44;
-      max-width: min(540px, 88vw);
-      max-height: 220px;
+      font-size: clamp(0.84rem, 0.78rem + 0.32vw, 1.0rem);
+      line-height: 1.45;
+      max-width: min(460px, calc(100vw - 20px));
+      max-height: min(196px, 34dvh);
       overflow: auto;
-      padding: 9px 14px;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      touch-action: pan-x pan-y;
+      padding: 8px 12px;
       border-radius: 10px;
-      background: rgba(16, 20, 30, 0.95);
+      background: rgba(16, 20, 30, 0.96);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       border: 1px solid rgba(var(--accent-rgb), 0.35);
       box-shadow: 0 14px 34px rgba(0, 0, 0, 0.58);
       color: #f1f5f9;
       display: none;
-      pointer-events: none;
+      pointer-events: auto;
     }
     .math-preview-pop.open { display: block; }
     [data-theme="light"] .math-preview-pop {
-      background: rgba(255, 255, 255, 0.97);
+      background: rgba(255, 255, 255, 0.98);
       color: #0f172a;
       border-color: rgba(var(--accent-rgb), 0.3);
       box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
     }
-    .math-preview-pop .katex-display { margin: 2px 0; }
+    .math-preview-pop #mathPreviewBody {
+      max-width: 100%;
+      overflow-x: auto;
+      overflow-y: visible;
+    }
+    .math-preview-pop .katex {
+      font-size: clamp(0.92rem, 0.85rem + 0.3vw, 1.12rem) !important;
+      line-height: 1.35;
+    }
+    .math-preview-pop .katex-display {
+      margin: 3px 0;
+      overflow-x: auto;
+      overflow-y: hidden;
+      max-width: 100%;
+      padding-bottom: 2px;
+    }
+    .math-preview-pop .katex-display > .katex {
+      white-space: nowrap;
+      text-align: left;
+    }
     .math-preview-label {
       font-size: 9.5px;
       text-transform: uppercase;
       letter-spacing: 0.08em;
       color: var(--faint);
       margin-bottom: 4px;
+    }
+    @media (max-width: 767px), (max-height: 500px) {
+      .math-preview-pop {
+        max-width: calc(100vw - 16px);
+        max-height: min(144px, 28dvh);
+        padding: 7px 10px;
+      }
+      .math-preview-pop .katex {
+        font-size: clamp(0.86rem, 0.82rem + 0.35vw, 0.98rem) !important;
+      }
     }
 
     /* Multi-File Search Modal & Reference Helper Modal */
@@ -938,8 +972,17 @@
   }
 
   let mathTimer = null;
+  let mathPopInteracting = false;
+  mathPop.addEventListener('mousedown', (e) => { e.preventDefault(); });
+  mathPop.addEventListener('pointerdown', () => { mathPopInteracting = true; });
+  window.addEventListener('pointerup', () => { mathPopInteracting = false; });
+  window.addEventListener('pointercancel', () => { mathPopInteracting = false; });
+
   function updateMathPreview() {
-    if (!mathPreviewOn || typeof katex === 'undefined' || !currentFile || !currentFile.endsWith('.tex')) {
+    const homeOpen = Boolean(document.getElementById('homeOverlay')?.classList.contains('open'));
+    const editorWrap = cm.getWrapperElement();
+    const editorHidden = !editorWrap || editorWrap.offsetParent === null || getComputedStyle(editorWrap).display === 'none';
+    if (!mathPreviewOn || homeOpen || editorHidden || typeof katex === 'undefined' || !currentFile || !currentFile.endsWith('.tex')) {
       mathPop.classList.remove('open');
       return;
     }
@@ -967,26 +1010,71 @@
     }
 
     const coords = cm.cursorCoords(true, 'window');
+    const vv = window.visualViewport;
+    const vpLeft = vv ? vv.offsetLeft : 0;
+    const vpTop = vv ? vv.offsetTop : 0;
+    const vpW = vv ? vv.width : window.innerWidth;
+    const vpH = vv ? vv.height : window.innerHeight;
+    const vpBottom = vpTop + vpH;
+
+    const hdrEl = document.querySelector('header');
+    const mvsEl = document.getElementById('mobileViewSwitchBar');
+    const hdrBottom = hdrEl ? hdrEl.getBoundingClientRect().bottom : 50;
+    const mvsBottom = (mvsEl && getComputedStyle(mvsEl).display !== 'none') ? mvsEl.getBoundingClientRect().bottom : 0;
+    const safeTop = Math.max(vpTop + 8, hdrBottom + 6, mvsBottom + 6);
+
+    mathPop.style.maxHeight = '';
+    mathPop.style.visibility = 'hidden';
     mathPop.classList.add('open');
-    const pw = mathPop.offsetWidth || 260;
-    const ph = mathPop.offsetHeight || 70;
-    const left = Math.max(10, Math.min(coords.left, window.innerWidth - pw - 12));
-    const top = (coords.bottom + ph + 16 > window.innerHeight)
-      ? Math.max(58, coords.top - ph - 10)
-      : coords.bottom + 10;
-    mathPop.style.left = left + 'px';
-    mathPop.style.top = top + 'px';
+
+    const natH = mathPop.offsetHeight || 72;
+    const spaceBelow = Math.max(0, vpBottom - coords.bottom - 12);
+    const spaceAbove = Math.max(0, coords.top - safeTop - 12);
+    const placeBelow = spaceBelow >= Math.min(natH, 92) || spaceBelow >= spaceAbove;
+    const chosenSpace = placeBelow ? spaceBelow : spaceAbove;
+    const maxCap = (window.innerWidth <= 767 || window.innerHeight <= 500) ? 144 : 196;
+    const finalMaxH = Math.max(68, Math.min(maxCap, chosenSpace - 4));
+    mathPop.style.maxHeight = finalMaxH + 'px';
+
+    const pw = mathPop.offsetWidth || 240;
+    const ph = Math.min(mathPop.offsetHeight || 72, finalMaxH);
+    const left = Math.max(vpLeft + 8, Math.min(coords.left, vpLeft + vpW - pw - 8));
+    const top = placeBelow
+      ? Math.max(safeTop, Math.min(vpBottom - ph - 8, coords.bottom + 8))
+      : Math.max(safeTop, Math.min(vpBottom - ph - 8, coords.top - ph - 8));
+
+    mathPop.style.left = Math.round(left) + 'px';
+    mathPop.style.top = Math.round(top) + 'px';
+    mathPop.style.visibility = '';
   }
 
   const scheduleMath = () => {
     clearTimeout(mathTimer);
     mathTimer = setTimeout(updateMathPreview, 130);
   };
+  const closeTransientIdePopups = () => {
+    clearTimeout(mathTimer);
+    mathPop.classList.remove('open');
+    mfsModal.classList.remove('open');
+    refsModal.classList.remove('open');
+    if (typeof bibPopup !== 'undefined' && bibPopup) bibPopup.classList.remove('open');
+    const mfsIn = document.getElementById('mfsInput');
+    const mfsRes = document.getElementById('mfsResults');
+    if (mfsIn) mfsIn.value = '';
+    if (mfsRes) mfsRes.innerHTML = '';
+  };
+  window.LSBus?.on('workspace-reset', closeTransientIdePopups, 20);
+  window.LSBus?.on('project-switched', closeTransientIdePopups, 20);
+
   cm.on('cursorActivity', scheduleMath);
   cm.on('change', scheduleMath);
   cm.on('swapDoc', () => { clearTimeout(mathTimer); mathPop.classList.remove('open'); });
   cm.on('scroll', () => mathPop.classList.remove('open'));
-  cm.on('blur', () => setTimeout(() => mathPop.classList.remove('open'), 120));
+  cm.on('blur', () => setTimeout(() => { if (!mathPopInteracting) mathPop.classList.remove('open'); }, 150));
+  window.addEventListener('resize', () => { if (mathPop.classList.contains('open')) scheduleMath(); });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', () => { if (mathPop.classList.contains('open')) scheduleMath(); });
+  }
 
   // Global Shortcuts: Ctrl+Shift+F (Multi-File Search), Esc closes modals
   window.addEventListener('keydown', (e) => {
@@ -998,6 +1086,7 @@
     } else if (e.key === 'Escape') {
       if (mfsModal.classList.contains('open')) mfsModal.classList.remove('open');
       if (refsModal.classList.contains('open')) refsModal.classList.remove('open');
+      mathPop.classList.remove('open');
     }
   }, true);
 })();

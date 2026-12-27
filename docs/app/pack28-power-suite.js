@@ -1624,6 +1624,18 @@
     clearTimeout(pdfSearchTimer);
     pdfSearchTimer = setTimeout(runPdfSearch, 180);
   });
+  const resetPdfSearchState = () => {
+    clearTimeout(pdfSearchTimer);
+    pdfSearchBar.classList.remove('open');
+    pdfSearchBtn.classList.remove('p28-pill-active');
+    pdfSearchIn.value = '';
+    pdfMatches = [];
+    pdfMatchIdx = -1;
+    pdfSearchCnt.textContent = '0 / 0';
+    document.querySelectorAll('.p28-pdf-hl').forEach(el => el.remove());
+  };
+  window.LSBus?.on('workspace-reset', resetPdfSearchState, 20);
+  window.LSBus?.on('project-switched', resetPdfSearchState, 20);
   pdfSearchIn.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();

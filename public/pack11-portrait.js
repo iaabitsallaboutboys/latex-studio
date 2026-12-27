@@ -437,7 +437,7 @@
        ===================================================================== */
     @media (min-width: 768px) and (max-width: 1023px) {
       header {
-        gap: 5px !important;
+        gap: 4px !important;
         padding-left: max(8px, var(--ls-safe-left, env(safe-area-inset-left, 0px))) !important;
         padding-right: max(8px, var(--ls-safe-right, env(safe-area-inset-right, 0px))) !important;
       }
@@ -446,12 +446,12 @@
       }
       header .seg-group select,
       header .seg-group .ls-sel-btn {
-        max-width: 102px !important;
-        font-size: 11.8px !important;
+        max-width: 92px !important;
+        font-size: 11.5px !important;
       }
       #mainFileSelect,
       #mainFileSelect + .ls-sel-btn {
-        max-width: 82px !important;
+        max-width: 72px !important;
       }
       #newProjectBtn,
       #autoCompileBtn,
@@ -473,10 +473,29 @@
         font-size: 11px !important;
       }
       #statusPill {
-        width: 96px !important;
-        min-width: 82px !important;
-        max-width: 104px !important;
+        width: 78px !important;
+        min-width: 72px !important;
+        max-width: 86px !important;
         flex: 0 0 auto !important;
+      }
+      #lsViewSwitcher {
+        height: 28px !important;
+        padding: 2px !important;
+      }
+      #lsViewSwitcher .ls-vs-btn {
+        height: 22px !important;
+        min-height: 22px !important;
+        padding: 0 6px !important;
+        font-size: 11px !important;
+      }
+      #lsViewSwitcher .ls-vs-more {
+        width: 18px !important;
+        height: 22px !important;
+        min-height: 22px !important;
+      }
+      #toggleAiBtn {
+        padding: 0 7px !important;
+        font-size: 11.5px !important;
       }
       #mobileOverflowBtn {
         display: inline-flex !important;
@@ -491,6 +510,11 @@
       }
       #pdfPane {
         min-width: 240px;
+      }
+    }
+    @media (min-width: 768px) and (max-width: 959px) {
+      #turboModeBtn {
+        display: none !important;
       }
     }
 
@@ -1102,9 +1126,9 @@
     syncSidebarBackdrop();
   }
 
-  // Track user's wide-screen layout preference when changed from layout popover
+  // Track user's wide-screen layout preference when changed from switcher or layout popover
   document.addEventListener('click', (e) => {
-    const b = e.target.closest('#layoutPopover button[data-layout]');
+    const b = e.target.closest('#layoutPopover button[data-layout], #lsViewSwitcher button[data-layout]');
     if (!b) return;
     if (window.innerWidth > MOBILE_BP) {
       savedWideLayout = b.dataset.layout;

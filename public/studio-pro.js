@@ -1455,16 +1455,48 @@
       try { data = JSON.parse(raw); } catch {
         throw new Error('This file is not valid JSON.');
       }
-      const hasWorkspace = Array.isArray(data.projects) || Array.isArray(data.templates) || Array.isArray(data.snippets);
+      if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        throw new Error('Backup JSON must be an object.');
+      }
+      const hasProjectsArr = Array.isArray(data.projects);
+      const hasTemplatesArr = Array.isArray(data.templates);
+      const hasSnippetsArr = Array.isArray(data.snippets);
+      if ((data.projects !== undefined && !hasProjectsArr) ||
+          (data.templates !== undefined && !hasTemplatesArr) ||
+          (data.snippets !== undefined && !hasSnippetsArr)) {
+        throw new Error('Backup JSON contains invalid section types.');
+      }
+      const hasWorkspace = hasProjectsArr || hasTemplatesArr || hasSnippetsArr;
       const hasLs = Boolean(data.localStorage && typeof data.localStorage === 'object' && !Array.isArray(data.localStorage));
-      if (!data || (data.format !== 'lotusx-studio-backup-v1' && !hasWorkspace && !hasLs)) {
+      if (data.format !== 'lotusx-studio-backup-v1' && !hasWorkspace && !hasLs) {
         throw new Error('Unrecognized LoTusX Studio backup format.');
       }
+      if (hasProjectsArr) {
+        for (const p of data.projects) {
+          if (!p || typeof p !== 'object' || Array.isArray(p) || typeof p.name !== 'string' || !p.name.trim()) {
+            throw new Error('Backup JSON contains an invalid project entry.');
+          }
+          if (p.files !== undefined && (!p.files || typeof p.files !== 'object' || Array.isArray(p.files))) {
+            throw new Error(`Project "${p.name}" has an invalid files map.`);
+          }
+          for (const [rel, f] of Object.entries(p.files || {})) {
+            if (f && typeof f === 'object' && f.encoding === 'base64') {
+              const b64 = String(f.data || '');
+              try { atob(b64); } catch {
+                throw new Error(`Corrupted base64 data in "${p.name}/${rel}".`);
+              }
+            }
+          }
+        }
+      }
 
-      const pCnt = Array.isArray(data.projects) ? data.projects.length : 0;
-      const tCnt = Array.isArray(data.templates) ? data.templates.length : 0;
-      const snCnt = Array.isArray(data.snippets) ? data.snippets.length : 0;
+      const pCnt = hasProjectsArr ? data.projects.length : 0;
+      const tCnt = hasTemplatesArr ? data.templates.length : 0;
+      const snCnt = hasSnippetsArr ? data.snippets.length : 0;
       const lsCnt = hasLs ? Object.keys(data.localStorage).length : 0;
+      if (pCnt === 0 && tCnt === 0 && snCnt === 0 && lsCnt === 0) {
+        throw new Error('Backup file is empty — nothing to restore.');
+      }
 
       const summary = [
         `${pCnt} project${pCnt === 1 ? '' : 's'}`,
@@ -1482,17 +1514,28 @@
 
       setMsg('Restoring backup...');
       if (hasWorkspace) {
-        const r = await fetch('/api/workspace/restore-json', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            projects: data.projects,
-            templates: data.templates,
-            snippets: data.snippets
-          })
-        });
-        const resData = await r.json();
-        if (!r.ok || !resData.ok) throw new Error(resData.error || 'Could not restore workspace data.');
+        const resObj = typeof window.lsFetchJson === 'function'
+          ? await window.lsFetchJson('/api/workspace/restore-json', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                projects: data.projects,
+                templates: data.templates,
+                snippets: data.snippets
+              })
+            })
+          : await fetch('/api/workspace/restore-json', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                projects: data.projects,
+                templates: data.templates,
+                snippets: data.snippets
+              })
+            }).then(async r => ({ ok: r.ok, data: await r.json().catch(() => ({})) }));
+        if (!resObj.ok || !resObj.data || !resObj.data.ok) {
+          throw new Error((resObj.data && resObj.data.error) || 'Could not restore workspace data.');
+        }
       }
 
       if (hasLs) {
@@ -1992,14 +2035,16 @@
     ren.onclick = async (e) => {
       e.stopPropagation();
       const nn = (await window.lsPrompt('Rename project:', p.name));
-      if (!nn || nn.trim() === p.name) return;
+      if (nn === null || nn === undefined || !nn.trim() || nn.trim() === p.name) return;
+      const check = window.lsValidateProjectName ? window.lsValidateProjectName(nn) : { ok: true, name: nn.trim() };
+      if (!check.ok) return (await window.lsAlert(check.error, { title: 'Invalid Project Name' }));
       const res = await fetch(`/api/projects/${encodeURIComponent(p.name)}/rename`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ newName: nn.trim() })
+        body: JSON.stringify({ newName: check.name })
       });
-      const data = await res.json();
-      if (data.error) return (await window.lsAlert(data.error));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) return (await window.lsAlert(data.error || 'Rename failed'));
       const loc = loadLocalOpened();
       if (loc[p.name]) { loc[data.name] = loc[p.name]; delete loc[p.name]; saveLocalOpened(loc); }
       await loadProjects(currentProject === p.name ? data.name : currentProject);
@@ -2021,9 +2066,26 @@
     del.onclick = async (e) => {
       e.stopPropagation();
       if (!(await window.lsConfirm(`Delete entire project "${p.name}"? This cannot be undone.`))) return;
-      await fetch(`/api/projects/${encodeURIComponent(p.name)}`, { method: 'DELETE' });
+      const res = await fetch(`/api/projects/${encodeURIComponent(p.name)}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        return (await window.lsAlert(d.error || 'Could not delete project.'));
+      }
       const loc = loadLocalOpened();
       if (loc[p.name]) { delete loc[p.name]; saveLocalOpened(loc); }
+      try { window.__lsClearLocalDraft?.(p.name); } catch {}
+      try { window.__lsClearDocCache?.(p.name); } catch {}
+      try {
+        const rawTabs = JSON.parse(localStorage.getItem('latex_open_tabs_v1') || '{}');
+        if (rawTabs && typeof rawTabs === 'object' && p.name in rawTabs) {
+          delete rawTabs[p.name];
+          localStorage.setItem('latex_open_tabs_v1', JSON.stringify(rawTabs));
+        }
+      } catch {}
+      if (window.__lsLastHomeProject === p.name) window.__lsLastHomeProject = null;
+      if (currentProject === p.name) {
+        window.lsResetWorkspaceState?.('project-deleted', { clearEditor: true, clearProject: true });
+      }
       await loadProjects();
       await refreshHome();
     };
@@ -2032,12 +2094,18 @@
     return wrap;
   }
 
-  function openProjectFromHome(name) {
+  async function openProjectFromHome(name) {
     recordProjectOpened(name, null, true);
     closeHome();
+    const sel = document.getElementById('projectSelect');
+    const hasOpt = sel && [...sel.options].some(o => o.value === name);
+    if (!currentProject || !hasOpt) {
+      if (typeof loadProjects === 'function') await loadProjects(name);
+      return;
+    }
     if (name !== currentProject) {
-      const sel = document.getElementById('projectSelect');
       sel.value = name;
+      if (sel._lsSyncBtn) sel._lsSyncBtn();
       sel.dispatchEvent(new Event('change'));
     }
   }
@@ -2242,6 +2310,12 @@
       } else if (typeof isDirty !== 'undefined' && isDirty) {
         await doManualSave();
       }
+      if (typeof currentProject !== 'undefined' && currentProject) {
+        window.__lsLastHomeProject = currentProject;
+      }
+      try {
+        window.lsResetWorkspaceState?.('exit-home', { clearEditor: true, clearProject: true });
+      } catch {}
       homeEl.classList.add('open');
       if (typeof window.syncThemeIcons === 'function') window.syncThemeIcons();
       await refreshHome();
@@ -2250,13 +2324,20 @@
     }
   }
   window.openHome = openHome;
-  function closeHome() {
+  async function closeHome() {
     homeEl.classList.remove('open');
+    if (typeof currentProject !== 'undefined' && !currentProject && window.__lsLastHomeProject && typeof loadProjects === 'function') {
+      try {
+        if (cachedProjects.some(p => p.name === window.__lsLastHomeProject)) {
+          await loadProjects(window.__lsLastHomeProject);
+        }
+      } catch {}
+    }
     cm.refresh();
   }
 
   brandWrap.onclick = openHome;
-  const _hb = document.getElementById('homeBackBtn'); if (_hb) _hb.onclick = closeHome;
+  const _hb = document.getElementById('homeBackBtn'); if (_hb) _hb.onclick = () => { closeHome(); };
   document.getElementById('homeSettingsBtn').onclick = openGeneralSettings;
   document.getElementById('homeThemeBtn').onclick = (e) => {
     if (typeof window.toggleStudioTheme === 'function') window.toggleStudioTheme(e.currentTarget);

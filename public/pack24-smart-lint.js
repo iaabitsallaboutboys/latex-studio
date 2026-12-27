@@ -574,6 +574,18 @@
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') pop.classList.remove('open'); }, true);
 
   if (window.LSBus) {
+    const resetSmartLint = () => {
+      clearTimeout(lintTimer);
+      clearMarks();
+      pop.classList.remove('open');
+      projCtx = { project: null, files: [], labels: new Set(), cites: new Set(), tcbEnvs: {}, flattenedIncludes: [] };
+      lastIssues = [];
+      hiddenStyleCount = 0;
+      pill.textContent = 'Lint: OK';
+      pill.className = '';
+    };
+    window.LSBus.on('workspace-reset', resetSmartLint, 20);
+    window.LSBus.on('project-switched', resetSmartLint, 20);
     window.LSBus.on('file-opened', async () => {
       await refreshProjectLintContext(false);
       runSmartLint();

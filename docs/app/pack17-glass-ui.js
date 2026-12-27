@@ -676,6 +676,11 @@
           const nextRaw = renameInput ? renameInput.value.trim() : '';
           exitRename();
           if (!save || !nextRaw || nextRaw === oldName) return;
+          const nameCheck = window.lsValidateProjectName ? window.lsValidateProjectName(nextRaw) : { ok: true, name: nextRaw };
+          if (!nameCheck.ok) {
+            if (window.lsAlert) await window.lsAlert(nameCheck.error, { title: 'Invalid Project Name' });
+            return;
+          }
           commitBusy = true;
           try {
             if (typeof isDirty !== 'undefined' && isDirty && typeof saveCurrentFile === 'function') {

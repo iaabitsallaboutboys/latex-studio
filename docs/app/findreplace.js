@@ -274,6 +274,20 @@
     }
   });
 
+  function resetFrState() {
+    clearTimeout(frRescanTimer);
+    bar.classList.remove('open');
+    clearMarks();
+    matches = [];
+    currentIdx = -1;
+    findIn.value = '';
+    repIn.value = '';
+    countEl.textContent = '0 / 0';
+    countEl.className = 'fr-count';
+  }
+  window.LSBus?.on('workspace-reset', resetFrState, 20);
+  window.LSBus?.on('project-switched', resetFrState, 20);
+
   window.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
       e.preventDefault();

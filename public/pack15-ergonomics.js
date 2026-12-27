@@ -398,7 +398,7 @@
       b => Boolean(b.querySelector('circle[cx="11"][cy="11"]'))
     );
     const layoutBtn = findHdrBtn(
-      ['layoutBtn', 'layoutToggleBtn', 'splitLayoutBtn'],
+      ['lsViewSwitcher', 'layoutMenuTrigger', 'layoutBtn', 'layoutToggleBtn', 'splitLayoutBtn'],
       /layout|split|pane/i,
       b => Boolean(b.querySelector('rect') && b.querySelector('line[x1="12"], line[x1="9"]'))
     );

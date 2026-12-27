@@ -556,7 +556,10 @@ module.exports = function registerPack5Routes(app, { PROJECTS_DIR, safeName, res
   // Create project from expanded templates
   app.post('/api/projects/create-rich', (req, res) => {
     const body = req.body || {};
-    const rawName = String(body.name || 'Untitled').trim();
+    const rawName = body.name !== undefined ? String(body.name).trim() : 'Untitled';
+    if (!rawName || rawName === '.' || rawName === '..' || /[\\/]/.test(rawName) || rawName.includes('..') || /[\x00-\x1f<>:"|?*]/.test(rawName)) {
+      return res.status(400).json({ ok: false, error: 'Project name cannot be empty or contain /, \\, .., or invalid characters.' });
+    }
     const tplKey = String(body.template || 'academic_article');
     const tpl = RICH_TEMPLATES[tplKey] || RICH_TEMPLATES.blank;
     const name = uniqueProjectName(rawName);
@@ -683,7 +686,11 @@ module.exports = function registerPack5Routes(app, { PROJECTS_DIR, safeName, res
     const srcDir = path.join(PROJECTS_DIR, srcName);
     if (!fs.existsSync(srcDir)) return res.status(404).json({ error: 'Project not found' });
     const body = req.body || {};
-    const newName = uniqueProjectName(body.newName || `${srcName}_Copy`);
+    const rawNew = body.newName !== undefined ? String(body.newName).trim() : `${srcName}_Copy`;
+    if (!rawNew || rawNew === '.' || rawNew === '..' || /[\\/]/.test(rawNew) || rawNew.includes('..') || /[\x00-\x1f<>:"|?*]/.test(rawNew)) {
+      return res.status(400).json({ error: 'Project name cannot be empty or contain /, \\, .., or invalid characters.' });
+    }
+    const newName = uniqueProjectName(rawNew);
     const destDir = path.join(PROJECTS_DIR, newName);
     fs.cpSync(srcDir, destDir, { recursive: true });
     res.json({ ok: true, name: newName });

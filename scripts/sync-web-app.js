@@ -462,7 +462,7 @@ function writeServiceWorker() {
  */
 'use strict';
 
-const CACHE_VERSION = 'lotusx-full-pwa-v12-1.1.0';
+const CACHE_VERSION = 'lotusx-full-pwa-v13-1.1.0';
 
 const PRECACHE_URLS = ${JSON.stringify(precacheUrls, null, 2)};
 

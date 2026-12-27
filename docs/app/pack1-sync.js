@@ -437,12 +437,18 @@
     markedHandles = [];
     if (currentDiagnostics.length) applyDiagnosticsToEditor();
   });
-  window.LSBus?.on('project-switched', () => {
+  const resetDiagnosticsState = () => {
     currentDiagnostics = [];
     diagCycleIdx = 0;
+    lastDiagProject = null;
     clearDiagMarks();
+    closeDiagPop();
+    diagToast.classList.remove('show');
     diagBadge.className = 'diag-badge';
-  }, 15);
+    if (typeof renderSeq !== 'undefined') renderSeq++;
+  };
+  window.LSBus?.on('project-switched', resetDiagnosticsState, 15);
+  window.LSBus?.on('workspace-reset', resetDiagnosticsState, 15);
 
   const pathIsTurbo = (f) => /(?:^|\/)_turbo_/i.test(String(f || ''));
 
@@ -671,7 +677,8 @@
     const body = document.getElementById('logBody');
     body.innerHTML = '';
     const mainFile = document.getElementById('mainFileSelect').value || 'main.tex';
-    String(logText || 'No logs yet.').split(/\r?\n/).forEach(line => {
+    const logContent = String(logText || '').trim() ? String(logText) : 'No logs yet.';
+    logContent.split(/\r?\n/).forEach(line => {
       const span = document.createElement('span');
       span.className = 'log-line';
       span.textContent = line;
@@ -876,6 +883,30 @@
   let autoTimer = null;
   let activeCompileAbort = null;
   let compileTickTimer = null;
+  let activeCompileToken = 0;
+
+  window.__lsCancelInFlightCompile = function __lsCancelInFlightCompile() {
+    activeCompileToken++;
+    clearTimeout(autoTimer);
+    autoTimer = null;
+    queuedAuto = false;
+    clearInterval(compileTickTimer);
+    compileTickTimer = null;
+    window.__lsCompilePhase = '';
+    const wasCompiling = compilingNow;
+    const projToCancel = currentProject;
+    compilingNow = false;
+    if (activeCompileAbort) {
+      try { activeCompileAbort.abort(); } catch {}
+      activeCompileAbort = null;
+    }
+    if (wasCompiling && projToCancel) {
+      fetch(`/api/projects/${encodeURIComponent(projToCancel)}/compile/cancel`, { method: 'POST' }).catch(() => {});
+    }
+    compileBtn.disabled = false;
+    cancelCompileBtn.classList.remove('show');
+    cancelCompileBtn.disabled = false;
+  };
 
   cancelCompileBtn.onclick = () => {
     if (!compilingNow) return;
@@ -926,6 +957,15 @@
       return;
     }
     const compileProj = currentProject;
+    const mySessionToken = window.__lsWorkspaceSessionToken || 0;
+    const myCompileToken = ++activeCompileToken;
+    const isStale = () => (
+      myCompileToken !== activeCompileToken ||
+      mySessionToken !== (window.__lsWorkspaceSessionToken || 0) ||
+      currentProject !== compileProj ||
+      Boolean(document.getElementById('homeOverlay')?.classList.contains('open'))
+    );
+
     compilingNow = true;
     compileBtn.disabled = true;
     cancelCompileBtn.disabled = false;
@@ -952,7 +992,7 @@
     });
 
     const updateElapsed = () => {
-      if (!compilingNow) return;
+      if (!compilingNow || isStale()) return;
       const elapsedMs = Math.max(0, Date.now() - compileStartMs);
       const secs = Math.floor(elapsedMs / 1000);
       const phase = window.__lsCompilePhase || `${baseLabel}…`;
@@ -965,6 +1005,7 @@
 
     try {
       const saved = await saveCurrentFile();
+      if (isStale()) return;
       if (saved === false) {
         clearInterval(compileTickTimer);
         compileTickTimer = null;
@@ -977,7 +1018,7 @@
         });
         return;
       }
-      if (currentProject !== compileProj) return;
+      if (isStale()) return;
       const mainFile = document.getElementById('mainFileSelect').value || 'main.tex';
       const fetchOpts = {
         method: 'POST',
@@ -987,6 +1028,7 @@
       if (activeCompileAbort) fetchOpts.signal = activeCompileAbort.signal;
 
       const res = await fetch(`/api/projects/${encodeURIComponent(compileProj)}/compile`, fetchOpts);
+      if (isStale()) return;
       clearInterval(compileTickTimer);
       compileTickTimer = null;
       const rawText = await res.text().catch(() => '');
@@ -998,7 +1040,7 @@
         data = { ok: false, log: cleaned || `Server returned HTTP ${res.status}`, error: cleaned || `Server returned HTTP ${res.status}` };
       }
 
-      if (currentProject !== compileProj) return;
+      if (isStale()) return;
 
       compilingNow = false;
       window.__lsCompilePhase = '';
@@ -1025,6 +1067,9 @@
       }
 
       if (data.ok && data.pdfUrl) {
+        if (currentPdfUrl && currentPdfUrl !== data.pdfUrl) {
+          window.__lsRevokeBlobUrl?.(currentPdfUrl);
+        }
         currentPdfUrl = data.pdfUrl;
         const errCnt = errDiags.length;
         setStatus(errCnt ? `Compiled (${errCnt} err)` : (isAuto ? 'Auto-compiled' : 'Compiled'), errCnt ? 'err' : 'ok');
@@ -1043,8 +1088,9 @@
           offlineReason: '',
           turbo: data.turbo || null
         });
+        if (isStale()) return;
         await renderPdf(data.pdfUrl);
-        if (!isAuto && currentProject === compileProj) {
+        if (!isAuto && !isStale()) {
           const pdfBase = data.pdfName || '';
           const hasPdfNode = pdfBase && [...document.querySelectorAll('#fileList .file-item')].some(el => (el.dataset.name || '').endsWith(pdfBase));
           if (!hasPdfNode) await loadFiles();
@@ -1085,6 +1131,7 @@
         if (!isAuto) document.getElementById('logDrawer').classList.add('open');
       }
     } catch (err) {
+      if (isStale()) return;
       if (err && err.name === 'AbortError') {
         setStatus('Compile cancelled', '');
         emitLiveStatus({ compiling: false, rawPhase: 'Cancelled', statusClass: '', statusText: 'Compile cancelled' });
@@ -1104,17 +1151,21 @@
         if (!isAuto) document.getElementById('logDrawer').classList.add('open');
       }
     } finally {
-      clearInterval(compileTickTimer);
-      compileTickTimer = null;
-      activeCompileAbort = null;
-      compilingNow = false;
-      compileBtn.disabled = false;
-      cancelCompileBtn.classList.remove('show');
-      cancelCompileBtn.disabled = false;
-      if (queuedAuto) {
-        queuedAuto = false;
-        clearTimeout(autoTimer);
-        autoTimer = setTimeout(() => window.saveAndCompile(true), 600);
+      if (myCompileToken === activeCompileToken) {
+        clearInterval(compileTickTimer);
+        compileTickTimer = null;
+        activeCompileAbort = null;
+        compilingNow = false;
+        compileBtn.disabled = false;
+        cancelCompileBtn.classList.remove('show');
+        cancelCompileBtn.disabled = false;
+        if (queuedAuto && !isStale()) {
+          queuedAuto = false;
+          clearTimeout(autoTimer);
+          autoTimer = setTimeout(() => window.saveAndCompile(true), 600);
+        } else {
+          queuedAuto = false;
+        }
       }
     }
   };

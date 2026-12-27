@@ -529,6 +529,13 @@
 
   // Subscribe via LSBus so tabs stay completely in sync
   if (window.LSBus) {
+    const resetTabsUi = () => {
+      closeQuickSwitcher();
+      if (!currentProject) tabsStrip.innerHTML = '';
+      else renderTabs();
+    };
+    window.LSBus.on('workspace-reset', resetTabsUi, 25);
+    window.LSBus.on('project-switched', resetTabsUi, 25);
     window.LSBus.on('file-opened', ({ file }) => registerOpenTab(file), 30);
     window.LSBus.on('files-loaded', () => renderTabs(), 30);
     window.LSBus.on('file-saved', () => updateActiveTabDirty(), 30);

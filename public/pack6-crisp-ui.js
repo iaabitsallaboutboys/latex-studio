@@ -74,6 +74,78 @@
     .layout-pop button:hover { background: var(--panel-2); color: var(--text); }
     .layout-pop button.active { background: var(--accent-soft); color: var(--text); font-weight: 600; }
 
+    /* Clearly Labeled View / Layout Switcher (Desktop & Tablet) */
+    .ls-view-switcher {
+      display: inline-flex;
+      align-items: center;
+      height: 30px;
+      padding: 2px;
+      gap: 1px;
+      border-radius: 9px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .ls-view-switcher .ls-vs-btn {
+      height: 24px;
+      min-height: 24px;
+      padding: 0 8px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 11.6px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .ls-view-switcher .ls-vs-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+    }
+    .ls-view-switcher .ls-vs-btn.active {
+      background: var(--accent);
+      color: #ffffff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+    }
+    .ls-view-switcher .ls-vs-more {
+      width: 20px;
+      height: 24px;
+      min-height: 24px;
+      padding: 0;
+      border: none;
+      border-left: 1px solid var(--border);
+      border-radius: 0 6px 6px 0;
+      margin-left: 1px;
+      background: transparent;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .ls-view-switcher .ls-vs-more:hover,
+    .ls-view-switcher .ls-vs-more.active {
+      background: rgba(var(--accent-rgb), 0.16);
+      color: var(--text);
+    }
+    [data-theme="light"] .ls-view-switcher {
+      background: #eef2f7;
+      border-color: rgba(15, 23, 42, 0.12);
+    }
+    [data-theme="light"] .ls-view-switcher .ls-vs-btn { color: #475569; }
+    [data-theme="light"] .ls-view-switcher .ls-vs-btn:hover { background: rgba(15, 23, 42, 0.06); color: #0f172a; }
+    [data-theme="light"] .ls-view-switcher .ls-vs-btn.active { background: var(--accent); color: #ffffff; }
+    [data-theme="light"] .ls-view-switcher .ls-vs-more { color: #475569; border-left-color: rgba(15, 23, 42, 0.12); }
+    @media (max-width: 1179px) {
+      .ls-view-switcher .ls-vs-btn svg { display: none; }
+      .ls-view-switcher .ls-vs-btn { padding: 0 7px; font-size: 11.4px; }
+    }
+
     /* Compact Zero-Scroll Editor Action Bar */
     .ed-bar {
       overflow: visible !important;
@@ -187,17 +259,14 @@
   const aiSpan = document.querySelector('#toggleAiBtn span');
   if (aiSpan) aiSpan.textContent = 'AI';
 
-  // Collapse 4-button .layout-seg into 1 sleek dropdown trigger
+  // Replace cramped .layout-seg with a clear, discoverable Code | Split | PDF | ▾ switcher
   const layoutSeg = document.querySelector('.layout-seg');
   if (layoutSeg) {
     const wrap = document.createElement('div');
-    wrap.className = 'layout-menu-wrap';
-
-    const trigger = document.createElement('button');
-    trigger.id = 'layoutMenuTrigger';
-    trigger.className = 'icon-btn';
-    trigger.title = 'Workspace Layout (Ctrl+Shift+L)';
-    trigger.innerHTML = '<svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>';
+    wrap.id = 'lsViewSwitcher';
+    wrap.className = 'ls-view-switcher';
+    wrap.setAttribute('role', 'group');
+    wrap.setAttribute('aria-label', 'View layout');
 
     const pop = document.createElement('div');
     pop.id = 'layoutPopover';
@@ -205,9 +274,55 @@
     const labels = {
       split: 'Side-by-Side Split',
       vertical: 'Top / Bottom Split',
-      focus: 'Editor Focus (Zen)',
+      focus: 'Code Only (Focus)',
       pdf: 'PDF Preview Only'
     };
+
+    const quickDefs = [
+      {
+        mode: 'focus',
+        label: 'Code',
+        title: 'Code Only (Focus Mode)',
+        svg: '<svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>'
+      },
+      {
+        mode: 'split',
+        label: 'Split',
+        title: 'Side-by-Side Split (Ctrl+Shift+L)',
+        svg: '<svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>'
+      },
+      {
+        mode: 'pdf',
+        label: 'PDF',
+        title: 'PDF Preview Only',
+        svg: '<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>'
+      }
+    ];
+
+    quickDefs.forEach(def => {
+      const qb = document.createElement('button');
+      qb.type = 'button';
+      qb.className = 'ls-vs-btn';
+      qb.dataset.layout = def.mode;
+      qb.title = def.title;
+      qb.setAttribute('aria-pressed', 'false');
+      qb.innerHTML = `${def.svg}<span>${def.label}</span>`;
+      qb.addEventListener('click', () => {
+        pop.classList.remove('open');
+        if (typeof window.__lsApplyLayoutMode === 'function') {
+          window.__lsApplyLayoutMode(def.mode, true);
+        }
+      });
+      wrap.appendChild(qb);
+    });
+
+    const trigger = document.createElement('button');
+    trigger.id = 'layoutMenuTrigger';
+    trigger.type = 'button';
+    trigger.className = 'ls-vs-more';
+    trigger.title = 'More view layouts (Side-by-Side, Top/Bottom, Code, PDF)';
+    trigger.setAttribute('aria-label', 'More view layouts');
+    trigger.innerHTML = '<svg class="ic ic-sm" viewBox="0 0 24 24" style="width:12px;height:12px;"><polyline points="6 9 12 15 18 9"/></svg>';
 
     const origBtns = [...layoutSeg.querySelectorAll('button')];
     origBtns.forEach(btn => {
@@ -217,26 +332,28 @@
       btn.appendChild(lbl);
       btn.addEventListener('click', () => {
         pop.classList.remove('open');
-        const svg = btn.querySelector('svg');
-        if (svg) trigger.innerHTML = svg.outerHTML;
       });
       pop.appendChild(btn);
     });
 
-    const activeBtn = pop.querySelector('button.active');
-    if (activeBtn && activeBtn.querySelector('svg')) {
-      trigger.innerHTML = activeBtn.querySelector('svg').outerHTML;
-    }
+    const initialMode = (pop.querySelector('button.active')?.dataset.layout) || localStorage.getItem('latex_layout_mode_v1') || 'split';
+    const mappedMode = initialMode === 'vertical' ? 'split' : initialMode;
+    wrap.querySelectorAll('.ls-vs-btn').forEach(b => {
+      const act = b.dataset.layout === mappedMode;
+      b.classList.toggle('active', act);
+      b.setAttribute('aria-pressed', act ? 'true' : 'false');
+    });
+    trigger.classList.toggle('active', initialMode === 'vertical');
 
     trigger.onclick = (e) => {
       e.stopPropagation();
-      const r = trigger.getBoundingClientRect();
+      const r = wrap.getBoundingClientRect();
       pop.style.top = (r.bottom + 6) + 'px';
-      pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 185)) + 'px';
+      pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 190)) + 'px';
       pop.classList.toggle('open');
     };
     document.addEventListener('click', (e) => {
-      if (!pop.contains(e.target) && e.target !== trigger) pop.classList.remove('open');
+      if (!pop.contains(e.target) && !trigger.contains(e.target)) pop.classList.remove('open');
     });
 
     wrap.appendChild(trigger);
@@ -519,6 +636,17 @@
     clearTimeout(evictTimer);
     evictTimer = setTimeout(evictFarPages, 400);
   });
+
+  window.__lsResetPdfRenderer = function __lsResetPdfRenderer() {
+    crispSeq++;
+    textContentCache.clear();
+    clearTimeout(evictTimer);
+    if (pageObserver) {
+      pageObserver.disconnect();
+      pageObserver = null;
+    }
+  };
+  window.LSBus?.on('workspace-reset', window.__lsResetPdfRenderer, 15);
 
   window.ensurePdfPageRendered = async function(pageNum) {
     const wrap = pdfContainer.querySelector(`.pdf-page-wrap[data-page="${pageNum}"]`);

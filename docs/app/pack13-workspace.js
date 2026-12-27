@@ -373,8 +373,10 @@
   async function promptRenamePath(oldPath, isDir = false) {
     if (!currentProject) return;
     const next = (await window.lsPrompt(`Rename or move "${oldPath}" to:`, oldPath));
-    if (!next || !next.trim() || next.trim() === oldPath) return;
-    const newPath = next.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    if (next === null || next === undefined || !next.trim() || next.trim() === oldPath) return;
+    const pathCheck = window.lsValidateFilePath ? window.lsValidateFilePath(next) : { ok: true, path: next.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '') };
+    if (!pathCheck.ok) return (await window.lsAlert(pathCheck.error, { title: 'Invalid Path' }));
+    const newPath = pathCheck.path;
 
     // Flush unsaved edits before renaming/moving an open file so edits are never lost
     const affectsCurrent = (!isDir && currentFile === oldPath) || (isDir && currentFile && currentFile.startsWith(oldPath + '/'));

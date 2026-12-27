@@ -497,9 +497,23 @@
       document.querySelectorAll('#layoutPopover button[data-layout]').forEach(b => {
         b.classList.toggle('active', b.dataset.layout === mode);
       });
-      if (trigger && activePopBtn.querySelector('svg')) {
-        trigger.innerHTML = activePopBtn.querySelector('svg').outerHTML;
+    }
+    const vs = document.getElementById('lsViewSwitcher');
+    if (vs) {
+      const mapped = mode === 'vertical' ? 'split' : mode;
+      vs.querySelectorAll('.ls-vs-btn[data-layout]').forEach(b => {
+        const act = b.dataset.layout === mapped;
+        b.classList.toggle('active', act);
+        b.setAttribute('aria-pressed', act ? 'true' : 'false');
+      });
+      if (trigger) {
+        trigger.classList.toggle('active', mode === 'vertical');
+        trigger.title = mode === 'vertical'
+          ? 'Current layout: Top / Bottom Split — click for options'
+          : 'More view layouts (Side-by-Side, Top/Bottom, Code, PDF)';
       }
+    } else if (trigger && activePopBtn && activePopBtn.querySelector('svg')) {
+      trigger.innerHTML = activePopBtn.querySelector('svg').outerHTML;
     }
     setTimeout(() => cm.refresh(), 30);
   }
@@ -524,6 +538,15 @@
     <div id="pdfThumbsList" class="pdf-thumbs-list"></div>
   `;
   pdfPane.appendChild(thumbsDrawer);
+  const resetPdfThumbsState = () => {
+    thumbsDrawer.classList.remove('open');
+    const list = document.getElementById('pdfThumbsList');
+    if (list) list.innerHTML = '';
+    const pres = document.getElementById('presentOverlay');
+    if (pres && pres.classList.contains('open')) pres.classList.remove('open');
+  };
+  window.LSBus?.on('workspace-reset', resetPdfThumbsState, 20);
+  window.LSBus?.on('project-switched', resetPdfThumbsState, 20);
 
   const sep1 = document.createElement('span'); sep1.className = 'pill-sep';
   const thumbsBtn = document.createElement('button');

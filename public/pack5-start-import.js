@@ -563,11 +563,13 @@
         dup.onclick = async (e) => {
           e.stopPropagation();
           const newName = (await window.lsPrompt(`Duplicate "${projName}" as:`, `${projName}_Copy`));
-          if (!newName || !newName.trim()) return;
+          if (newName === null || newName === undefined || !newName.trim()) return;
+          const check = window.lsValidateProjectName ? window.lsValidateProjectName(newName) : { ok: true, name: newName.trim() };
+          if (!check.ok) return (await window.lsAlert(check.error, { title: 'Invalid Project Name' }));
           const { ok, data } = await safeFetchJson(`/api/projects/${encodeURIComponent(projName)}/duplicate`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ newName: newName.trim() })
+            body: JSON.stringify({ newName: check.name })
           });
           if (!ok) return (await window.lsAlert(data.error || 'Duplicate failed'));
           await loadProjects(currentProject);
@@ -1114,8 +1116,10 @@
     msg.style.color = 'var(--muted)';
     try {
       if (csTab === 'template') {
-        const name = document.getElementById('csTplName').value.trim();
-        if (!name) { msg.textContent = 'Enter a project name first.'; msg.style.color = 'var(--warn)'; return; }
+        const rawTplName = document.getElementById('csTplName').value;
+        const nameCheck = window.lsValidateProjectName ? window.lsValidateProjectName(rawTplName) : { ok: Boolean(rawTplName.trim()), name: rawTplName.trim(), error: 'Enter a project name first.' };
+        if (!nameCheck.ok) { msg.textContent = nameCheck.error; msg.style.color = 'var(--danger)'; return; }
+        const name = nameCheck.name;
         msg.textContent = 'Creating project...';
         const { ok, data } = await safeFetchJson('/api/projects/create-rich', {
           method: 'POST',
@@ -1136,8 +1140,13 @@
           return;
         }
         const isSingle = activeZipScan.kind === 'single-project' && activeZipScan.projects.length === 1;
+        const rawZipName = document.getElementById('csZipName').value.trim();
+        if (isSingle && zipDestMode === 'new' && rawZipName) {
+          const zCheck = window.lsValidateProjectName ? window.lsValidateProjectName(rawZipName) : { ok: true, name: rawZipName };
+          if (!zCheck.ok) { msg.textContent = zCheck.error; msg.style.color = 'var(--danger)'; return; }
+        }
         const selectedProjects = isSingle
-          ? [{ id: activeZipScan.projects[0].id, targetName: document.getElementById('csZipName').value.trim() || activeZipScan.projects[0].name }]
+          ? [{ id: activeZipScan.projects[0].id, targetName: rawZipName || activeZipScan.projects[0].name }]
           : [...zipSelectedIds];
 
         const includeTemplates = Boolean(document.getElementById('csZipIncTpl')?.checked);
@@ -1201,9 +1210,14 @@
 
       // Upload individual files tab
       if (!pickedMultiFiles.length) { msg.textContent = 'Select at least one file.'; msg.style.color = 'var(--warn)'; return; }
+      const rawFilesName = document.getElementById('csFilesName').value.trim();
+      if (rawFilesName) {
+        const fCheck = window.lsValidateProjectName ? window.lsValidateProjectName(rawFilesName) : { ok: true, name: rawFilesName };
+        if (!fCheck.ok) { msg.textContent = fCheck.error; msg.style.color = 'var(--danger)'; return; }
+      }
       msg.textContent = 'Uploading files...';
       const fd = new FormData();
-      fd.append('name', document.getElementById('csFilesName').value.trim());
+      fd.append('name', rawFilesName);
       pickedMultiFiles.forEach(f => fd.append('files', f));
       const { ok, data } = await safeFetchJson('/api/projects/create-from-files', { method: 'POST', body: fd });
       if (!ok) throw new Error(data.error || 'Upload failed');

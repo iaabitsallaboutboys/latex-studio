@@ -276,7 +276,11 @@ app.get('/api/projects', (req, res) => {
 
 app.post('/api/projects', (req, res) => {
   const body = req.body || {};
-  const name = safeName(body.name || 'Untitled').replace(/\s+/g, '_');
+  const rawName = String(body.name ?? '').trim();
+  if (!rawName || rawName === '.' || rawName === '..' || /[\\/]/.test(rawName) || rawName.includes('..') || /[\x00-\x1f<>:"|?*]/.test(rawName)) {
+    return res.status(400).json({ error: 'Project name cannot be empty or contain /, \\, .., or invalid characters.' });
+  }
+  const name = safeName(rawName).replace(/\s+/g, '_');
   if (!name) return res.status(400).json({ error: 'Invalid project name' });
   const template = TEMPLATES[body.template] || TEMPLATES.article;
   const dir = path.join(PROJECTS_DIR, name);
@@ -656,6 +660,22 @@ app.post('/api/projects/:project/compile', async (req, res) => {
 
   const startMs = Date.now();
   const baseArgs = ['--synctex', '--keep-intermediates', mainFile];
+  const mainFileAbs = resolveInProject(project, mainFile);
+  if (mainFileAbs && fs.existsSync(mainFileAbs) && fs.statSync(mainFileAbs).isFile()) {
+    const srcText = fs.readFileSync(mainFileAbs, 'utf8');
+    if (!srcText.trim()) {
+      return res.status(200).json({
+        ok: false,
+        durationMs: 0,
+        log: 'Cannot compile an empty file. Add \\documentclass{...} and \\begin{document}...\\end{document} first.',
+        diagnostics: [{ file: mainFile, line: 1, severity: 'error', message: 'File is empty — add \\documentclass and \\begin{document} to compile.' }],
+        pdfUrl: null,
+        pdfName: path.basename(mainFile).replace(/\.tex$/i, '.pdf'),
+        actualMainFile: mainFile,
+        autoSwitchedFrom
+      });
+    }
+  }
   const { err, log } = await runTectonicOnce(projDir, baseArgs);
   const mode = body.compileMode === 'full' ? 'full' : (wantFast ? 'fast' : 'full');
 
@@ -1155,7 +1175,11 @@ app.post('/api/projects/:project/rename', (req, res, next) => {
   const body = req.body || {};
   if (body.oldPath && body.newPath) return next();
   const oldName = safeName(req.params.project);
-  const newName = safeName(body.newName || '').replace(/\s+/g, '_');
+  const rawNew = String(body.newName ?? '').trim();
+  if (!rawNew || rawNew === '.' || rawNew === '..' || /[\\/]/.test(rawNew) || rawNew.includes('..') || /[\x00-\x1f<>:"|?*]/.test(rawNew)) {
+    return res.status(400).json({ error: 'Project name cannot be empty or contain /, \\, .., or invalid characters.' });
+  }
+  const newName = safeName(rawNew).replace(/\s+/g, '_');
   if (!oldName || !newName) return res.status(400).json({ error: 'Invalid project name' });
   if (newName === oldName) return res.json({ ok: true, name: oldName });
   const oldDir = path.join(PROJECTS_DIR, oldName);

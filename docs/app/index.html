@@ -1896,6 +1896,37 @@
   let aiHistory = [];
   let aiCodeSnippets = [];
 
+  // Centralized workspace session token & validation helpers
+  window.__lsWorkspaceSessionToken = 1;
+  window.__lsRevokeBlobUrl = (u) => {
+    if (typeof u === 'string' && u.startsWith('blob:')) {
+      try { URL.revokeObjectURL(u); } catch {}
+    }
+  };
+  const EMPTY_PDF_PLACEHOLDER_HTML = '<div class="empty-state"><div class="empty-icon"><svg class="ic" style="width:20px;height:20px" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></div><div>Press <b>Compile</b> (or <b>Ctrl+S</b>) to preview your PDF</div></div>';
+
+  window.lsValidateProjectName = function lsValidateProjectName(raw) {
+    const s = String(raw ?? '').trim();
+    if (!s) return { ok: false, error: 'Project name cannot be empty.' };
+    if (s === '.' || s === '..' || /^\.+$/.test(s)) return { ok: false, error: 'Invalid project name.' };
+    if (/[\\/]/.test(s) || s.includes('..')) return { ok: false, error: 'Project name cannot contain /, \\, or ..' };
+    if (/[\x00-\x1f<>:"|?*]/.test(s)) return { ok: false, error: 'Project name contains invalid characters (<>:"|?*).' };
+    return { ok: true, name: s };
+  };
+
+  window.lsValidateFilePath = function lsValidateFilePath(raw) {
+    const s = String(raw ?? '').trim();
+    if (!s) return { ok: false, error: 'File name cannot be empty.' };
+    if (s.includes('\\') || s.startsWith('/') || s.endsWith('/')) return { ok: false, error: 'Invalid file path. Do not start or end with / or use \\.' };
+    if (/[\x00-\x1f<>:"|?*]/.test(s)) return { ok: false, error: 'File name contains invalid characters (<>:"|?*).' };
+    const segs = s.split('/');
+    for (const seg of segs) {
+      const t = seg.trim();
+      if (!t || t === '.' || t === '..' || /^\.+$/.test(t)) return { ok: false, error: 'File path cannot contain empty, ".", or ".." segments.' };
+    }
+    return { ok: true, path: segs.map(x => x.trim()).join('/') };
+  };
+
   const LS_DRAFT_KEY = 'ls_draft_recovery_v1';
   const LS_DRAFT_MAX_ENTRIES = 8;
   const LS_DRAFT_MAX_CHARS = 400000;
@@ -2278,6 +2309,95 @@
   let openFileSeq = 0;
   let saveQueuePromise = Promise.resolve(true);
 
+  window.lsResetWorkspaceState = function lsResetWorkspaceState(reason = 'reset', opts = {}) {
+    window.__lsWorkspaceSessionToken = (window.__lsWorkspaceSessionToken || 0) + 1;
+    try { window.__lsCancelInFlightCompile?.(reason); } catch {}
+
+    clearTimeout(draftSaveTimer);
+    draftSaveTimer = null;
+
+    if (currentPdfUrl) {
+      window.__lsRevokeBlobUrl(currentPdfUrl);
+      currentPdfUrl = null;
+    }
+
+    pdfLoadSeq++;
+    pdfDrawSeq++;
+    if (currentPdfDoc) {
+      try { currentPdfDoc.destroy(); } catch {}
+    }
+    currentPdfDoc = null;
+    try { window.__lsResetPdfRenderer?.(); } catch {}
+
+    const pdfCont = $('pdfContainer');
+    if (pdfCont) {
+      pdfCont.innerHTML = EMPTY_PDF_PLACEHOLDER_HTML;
+      pdfCont.scrollTop = 0;
+      pdfCont.scrollLeft = 0;
+    }
+    if ($('pageCount')) $('pageCount').textContent = 'No PDF';
+
+    lastCompilerLog = '';
+    if ($('logBody')) $('logBody').textContent = 'No logs yet.';
+    if ($('logDrawer')) $('logDrawer').classList.remove('open');
+
+    setStatus('Ready', '');
+    try {
+      window.__lsUpdateLiveStatus?.({
+        compiling: false,
+        rawPhase: '',
+        errorCount: 0,
+        warningCount: 0,
+        firstError: '',
+        firstErrorLine: null,
+        firstErrorFile: '',
+        needsOnline: false,
+        missingResources: [],
+        offlineReason: '',
+        statusText: 'Ready',
+        statusClass: ''
+      });
+    } catch {}
+
+    isDirty = false;
+    window.setDirtyIndicator?.(false);
+
+    if (opts.clearEditor !== false) {
+      const prevImg = $('previewImg');
+      if (prevImg && prevImg.src) {
+        window.__lsRevokeBlobUrl(prevImg.src);
+        prevImg.removeAttribute('src');
+      }
+      if ($('imagePreview')) $('imagePreview').style.display = 'none';
+      if ($('binaryPreviewCard')) $('binaryPreviewCard').style.display = 'none';
+      cm.getWrapperElement().style.display = 'block';
+      restoreTextEditorReadOnly();
+      window.__lsDocCache.clear();
+      const blankDoc = CodeMirror.Doc('', 'stex');
+      cm.swapDoc(blankDoc);
+      cm.clearHistory();
+      cm.scrollTo(0, 0);
+    }
+
+    if (opts.clearProject) {
+      currentProject = null;
+      currentFile = null;
+      if ($('fileList')) $('fileList').innerHTML = '';
+      if ($('fileCountBadge')) $('fileCountBadge').textContent = '0';
+      if ($('mainFileSelect')) {
+        $('mainFileSelect').innerHTML = '';
+        if ($('mainFileSelect')._lsSyncBtn) $('mainFileSelect')._lsSyncBtn();
+      }
+    }
+
+    window.LSBus?.emit('workspace-reset', {
+      reason,
+      project: currentProject,
+      clearedProject: Boolean(opts.clearProject)
+    });
+    updateAiContextPills();
+  };
+
   async function loadProjects(selectName = null) {
     const { ok, data } = await window.lsFetchJson('/api/projects');
     const projects = (ok && Array.isArray(data)) ? data : [];
@@ -2285,25 +2405,24 @@
     sel.innerHTML = projects.map(p => `<option value="${escHtml(p)}">${escHtml(p)}</option>`).join('');
     if (projects.length) {
       const prevProj = currentProject;
-      currentProject = selectName && projects.includes(selectName) ? selectName : projects[0];
-      if (prevProj && prevProj !== currentProject) {
+      const nextProj = selectName && projects.includes(selectName) ? selectName : projects[0];
+      if (prevProj !== nextProj) {
+        window.lsResetWorkspaceState('project-switch', { clearEditor: true });
+        currentProject = nextProj;
         currentFile = null;
-        isDirty = false;
-        window.setDirtyIndicator?.(false);
+      } else {
+        currentProject = nextProj;
       }
       sel.value = currentProject;
       if (sel._lsSyncBtn) sel._lsSyncBtn();
+      if (prevProj !== currentProject) {
+        await window.LSBus?.emit('project-switched', { project: currentProject, prevProject: prevProj });
+      }
       await loadFiles();
     } else {
-      currentProject = null;
-      currentFile = null;
-      isDirty = false;
-      window.setDirtyIndicator?.(false);
-      $('fileList').innerHTML = '';
-      $('fileCountBadge').textContent = '0';
-      $('mainFileSelect').innerHTML = '';
-      cm.setValue('');
-      updateAiContextPills();
+      window.lsResetWorkspaceState('no-projects', { clearEditor: true, clearProject: true });
+      sel.value = '';
+      if (sel._lsSyncBtn) sel._lsSyncBtn();
     }
   }
 
@@ -2626,12 +2745,16 @@
 
   async function saveAndCompile() {
     if (!currentProject) return;
-    const compileProj = currentProject;
     const btn = $('compileBtn');
+    if (btn.disabled) return;
+    const compileProj = currentProject;
+    const mySessionToken = window.__lsWorkspaceSessionToken || 0;
+    const isStale = () => mySessionToken !== (window.__lsWorkspaceSessionToken || 0) || currentProject !== compileProj;
     btn.disabled = true;
     setStatus('Compiling...', 'busy');
     try {
       const saved = await saveCurrentFile();
+      if (isStale()) return;
       if (saved === false) {
         setStatus('Save failed — compile aborted', 'err');
         return;
@@ -2642,14 +2765,17 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mainFile })
       });
-      if (currentProject !== compileProj) return;
+      if (isStale()) return;
       lastCompilerLog = data.log || data.error || '';
       $('logBody').textContent = lastCompilerLog;
       if (data.ok && data.pdfUrl) {
+        if (currentPdfUrl && currentPdfUrl !== data.pdfUrl) {
+          window.__lsRevokeBlobUrl(currentPdfUrl);
+        }
         currentPdfUrl = data.pdfUrl;
         setStatus('Compiled', 'ok');
         await renderPdf(data.pdfUrl);
-        await loadFiles();
+        if (!isStale()) await loadFiles();
       } else if (data.needsOnline) {
         setStatus('Internet needed for packs', 'err');
       } else {
@@ -2657,12 +2783,13 @@
         $('logDrawer').classList.add('open');
       }
     } catch (err) {
+      if (isStale()) return;
       setStatus('Error', 'err');
       lastCompilerLog = err.message;
       $('logBody').textContent = err.message;
       $('logDrawer').classList.add('open');
     } finally {
-      btn.disabled = false;
+      if (!isStale()) btn.disabled = false;
     }
   }
 
@@ -2671,10 +2798,11 @@
 
   async function renderPdf(url) {
     const myLoadSeq = ++pdfLoadSeq;
+    const mySessionToken = window.__lsWorkspaceSessionToken || 0;
     const container = $('pdfContainer');
     try {
       const nextDoc = await pdfjsLib.getDocument(url).promise;
-      if (myLoadSeq !== pdfLoadSeq) {
+      if (myLoadSeq !== pdfLoadSeq || mySessionToken !== (window.__lsWorkspaceSessionToken || 0)) {
         try { nextDoc.destroy(); } catch {}
         return;
       }
@@ -2685,7 +2813,7 @@
       }
       await drawPdfPages();
     } catch (err) {
-      if (myLoadSeq !== pdfLoadSeq) return;
+      if (myLoadSeq !== pdfLoadSeq || mySessionToken !== (window.__lsWorkspaceSessionToken || 0)) return;
       container.innerHTML = `<div class="empty-state">Failed to display PDF: ${escHtml(err?.message || 'Unknown error')}</div>`;
     }
   }
@@ -2930,7 +3058,13 @@
   window.addEventListener('resize', closeAiModelPop);
 
   $('compileBtn').onclick = saveAndCompile;
-  $('logsBtn').onclick = () => $('logDrawer').classList.toggle('open');
+  $('logsBtn').onclick = () => {
+    const isOpening = !$('logDrawer').classList.contains('open');
+    $('logDrawer').classList.toggle('open');
+    if (isOpening && !$('logBody').textContent.trim()) {
+      $('logBody').textContent = 'No logs yet.';
+    }
+  };
   $('closeLogsBtn').onclick = () => $('logDrawer').classList.remove('open');
 
   window.askAiWithPrompt = (prompt, includeLog = true) => {
@@ -3041,33 +3175,27 @@
     const a = document.createElement('a');
     a.href = currentPdfUrl;
     a.download = ($('mainFileSelect').value || 'document').split('/').pop().replace(/\.tex$/i, '.pdf');
+    document.body.appendChild(a);
     a.click();
+    a.remove();
   };
 
   // Projects
   $('projectSelect').onchange = async (e) => {
     const nextProj = e.target.value;
-    if (nextProj === currentProject) return;
+    if (!nextProj || nextProj === currentProject) return;
     if (isDirty && currentFile && !isBinary(currentFile)) {
       const ok = await confirmUnsavedChanges(`switching to "${nextProj}"`);
       if (!ok) {
-        e.target.value = currentProject;
+        e.target.value = currentProject || '';
         if (e.target._lsSyncBtn) e.target._lsSyncBtn();
         return;
       }
     }
     const prevProj = currentProject;
+    window.lsResetWorkspaceState('project-switch', { clearEditor: true });
     currentProject = nextProj;
     currentFile = null;
-    currentPdfUrl = null;
-    pdfLoadSeq++;
-    pdfDrawSeq++;
-    if (currentPdfDoc) {
-      try { currentPdfDoc.destroy(); } catch {}
-    }
-    currentPdfDoc = null;
-    $('pdfContainer').innerHTML = '<div class="empty-state">Press <b>Compile</b> to preview your PDF.</div>';
-    $('pageCount').textContent = 'No PDF';
     await window.LSBus?.emit('project-switched', { project: nextProj, prevProject: prevProj });
     await loadFiles();
   };
@@ -3075,12 +3203,15 @@
   $('newProjectBtn').onclick = () => { $('projNameInput').value = ''; $('newProjModal').classList.add('open'); };
   $('cancelProjBtn').onclick = () => $('newProjModal').classList.remove('open');
   $('createProjBtn').onclick = async () => {
-    const name = $('projNameInput').value.trim();
-    if (!name) return;
+    const rawName = $('projNameInput').value;
+    const check = window.lsValidateProjectName ? window.lsValidateProjectName(rawName) : { ok: Boolean(rawName.trim()), name: rawName.trim(), error: 'Invalid project name.' };
+    if (!check.ok) {
+      return (window.lsAlert ? window.lsAlert(check.error, { title: 'Invalid Project Name' }) : alert(check.error));
+    }
     const { ok, data } = await window.lsFetchJson('/api/projects', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, template: $('projTemplateSelect').value })
+      body: JSON.stringify({ name: check.name, template: $('projTemplateSelect').value })
     });
     if (!ok) {
       const msg = data?.error || 'Could not create project';
@@ -3091,17 +3222,25 @@
     await loadProjects(data.name);
   };
 
-  // Normalize new file names: auto-append .tex when no extension is provided
+  // Normalize new file names: reject traversal/invalid chars and auto-append .tex when no extension is provided
   window.lsNormalizeNewFileName = function lsNormalizeNewFileName(raw) {
-    let clean = String(raw || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    let clean = String(raw || '').trim();
     if (!clean) return '';
-    const parts = clean.split('/').filter(Boolean);
+    if (clean.includes('\\') || clean.startsWith('/') || clean.endsWith('/')) return '';
+    const rawParts = clean.split('/');
+    const parts = [];
+    for (const seg of rawParts) {
+      const t = seg.trim();
+      if (!t || t === '.' || t === '..' || /^\.+$/.test(t)) return '';
+      if (/[\x00-\x1f<>:"|?*]/.test(t)) return '';
+      parts.push(t);
+    }
     if (!parts.length) return '';
-    let base = parts[parts.length - 1].trim();
-    if (!base) return '';
+    let base = parts[parts.length - 1];
     if (!/\.[^./]+$/.test(base)) {
       base = base.replace(/\.+$/, '') + '.tex';
     }
+    if (!base || base === '.tex') return '';
     parts[parts.length - 1] = base;
     return parts.join('/');
   };
@@ -3113,8 +3252,12 @@
     const raw = await (window.lsPrompt
       ? window.lsPrompt(msg, '', { title: 'Create New File', okText: 'Create File', placeholder: 'e.g. chapter2.tex (defaults to .tex)' })
       : prompt(msg));
+    if (raw === null || raw === undefined || !String(raw).trim()) return;
     const name = window.lsNormalizeNewFileName(raw);
-    if (!name) return;
+    if (!name) {
+      const errMsg = 'Invalid file name. Avoid empty segments, "..", "\\", leading/trailing "/", or special characters (<>:"|?*).';
+      return (window.lsAlert ? window.lsAlert(errMsg, { title: 'Invalid File Name' }) : alert(errMsg));
+    }
     const { res, ok, data } = await window.lsFetchJson(
       `/api/projects/${encodeURIComponent(currentProject)}/file?exclusive=1`,
       {

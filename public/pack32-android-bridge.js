@@ -134,6 +134,8 @@
         document.querySelectorAll(
           '#aiModelPickerBtn.open, .ed-file-pill.open, .ls-sel-btn.open, .p18-more-btn.open, .p13-more-btn.open'
         ).forEach(btn => btn.classList.remove('open'));
+        const mofBtn = document.getElementById('mobileOverflowBtn');
+        if (mofBtn) mofBtn.setAttribute('aria-expanded', 'false');
         dispatchEscape();
         return true;
       }
@@ -216,7 +218,8 @@
           sidebar.classList.remove('peek');
           return true;
         }
-        if (sidebar && !sidebar.classList.contains('collapsed') && window.innerWidth <= 960) {
+        const sideBackdropVisible = Boolean(document.getElementById('lsSideBackdrop')?.classList.contains('show'));
+        if (sidebar && !sidebar.classList.contains('collapsed') && (window.innerWidth <= 1023 || sideBackdropVisible)) {
           const pinBtn = document.getElementById('pinSideBtn');
           if (pinBtn) pinBtn.click();
           else sidebar.classList.add('collapsed');

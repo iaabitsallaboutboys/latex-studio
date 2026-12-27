@@ -85,7 +85,8 @@
     .ref-peek-title { font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ref-peek-loc { font-family: monospace; font-size: 10.5px; color: var(--muted); white-space: nowrap; }
     .ref-peek-body { padding: 10px 12px; overflow-y: auto; line-height: 1.55; color: var(--text); }
-    .ref-peek-body .katex-display { margin: 4px 0; overflow-x: auto; }
+    .ref-peek-body .katex { font-size: clamp(0.88rem, 0.84rem + 0.25vw, 1.04rem) !important; }
+    .ref-peek-body .katex-display { margin: 4px 0; overflow-x: auto; overflow-y: hidden; max-width: 100%; }
     .ref-peek-foot { padding: 6px 10px; border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--muted); background: rgba(255, 255, 255, 0.015); }
     .ref-peek-foot button { height: 24px; padding: 0 9px; font-size: 11.5px; }
 
@@ -441,13 +442,21 @@
   cm.on('scroll', hidePeek);
   cm.on('blur', () => setTimeout(() => { if (!peekHovering) hidePeek(); }, 200));
 
-  if (window.LSBus) {
-    window.LSBus.on('file-saved', () => { fetchAnalysis(true); }, 30);
-  }
-  document.getElementById('projectSelect').addEventListener('change', () => {
+  const resetMathResearchState = () => {
     analysisCache = { project: null, data: null, fetchedAt: 0 };
     glossarySelected.clear();
     showHiddenNotations = false;
+    hidePeek();
+    document.getElementById('glossaryDrawer')?.classList.remove('open');
+    document.getElementById('mathSuiteModal')?.classList.remove('open');
+  };
+  if (window.LSBus) {
+    window.LSBus.on('workspace-reset', resetMathResearchState, 20);
+    window.LSBus.on('project-switched', resetMathResearchState, 20);
+    window.LSBus.on('file-saved', () => { fetchAnalysis(true); }, 30);
+  }
+  document.getElementById('projectSelect').addEventListener('change', () => {
+    resetMathResearchState();
     setTimeout(() => fetchAnalysis(true), 350);
   });
   if (window.LSBus && typeof window.LSBus.onReady === 'function') {
