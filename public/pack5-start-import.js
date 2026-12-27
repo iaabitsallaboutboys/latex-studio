@@ -1,8 +1,6 @@
 (() => {
   const PENDING_KEY = 'latex_pending_task_v1';
-  const STARTUP_KEY = 'latex_startup_mode_v1'; // 'smart' | 'home' | 'last'
   const LAST_KEY = 'latex_last_opened_v1';
-  const SESSION_KEY = 'latex_session_active_v1';
 
   const getPending = () => {
     try { return JSON.parse(localStorage.getItem(PENDING_KEY) || 'null'); } catch { return null; }
@@ -12,8 +10,6 @@
     else localStorage.setItem(PENDING_KEY, JSON.stringify(obj));
     syncPendingUi();
   };
-  const getStartupMode = () => localStorage.getItem(STARTUP_KEY) || 'smart';
-  const setStartupMode = (m) => localStorage.setItem(STARTUP_KEY, m);
   const getLastOpened = () => {
     try { return JSON.parse(localStorage.getItem(LAST_KEY) || 'null'); } catch { return null; }
   };
@@ -393,31 +389,10 @@
   const pendingBtn = document.createElement('button');
   pendingBtn.id = 'edPendingBtn';
   pendingBtn.className = 'ed-btn pending-btn';
-  pendingBtn.title = 'Pin as pending task (auto-resumes this project when reopening the app)';
+  pendingBtn.title = 'Pin as pending task (highlights this project at the top of the Home Menu)';
   pendingBtn.innerHTML = '<span class="pending-dot"></span><span>Pending</span>';
   if (edSaveBtn && edSaveBtn.parentNode) {
     edSaveBtn.parentNode.insertBefore(pendingBtn, edSaveBtn.nextSibling);
-  }
-
-  // Add Startup Behavior setting to General Settings -> Workflow
-  const wfPane = document.querySelector('#genSettingsModal .gset-pane[data-pane="workflow"]');
-  if (wfPane) {
-    const row = document.createElement('div');
-    row.className = 'gset-item';
-    row.innerHTML = `
-      <div class="gset-label"><b>Startup Screen</b><span>Choose what opens when launching LoTusX Studio newly</span></div>
-      <div class="gset-ctrl">
-        <select id="setStartupMode">
-          <option value="smart">Home Menu on fresh open (Default)</option>
-          <option value="home">Always open Home Menu</option>
-          <option value="last">Always resume last project</option>
-        </select>
-      </div>
-    `;
-    wfPane.insertBefore(row, wfPane.firstChild);
-    const sel = document.getElementById('setStartupMode');
-    sel.value = getStartupMode();
-    sel.addEventListener('change', (e) => setStartupMode(e.target.value));
   }
 
   // Pending banner inside Home Dashboard
@@ -447,7 +422,7 @@
         ? 'Pinned as an active pending task'
         : (p.reason === 'error' ? 'Unresolved compile error' : 'Unfinished draft');
       document.getElementById('homePendingText').innerHTML =
-        `<b>Pending Task: ${esc(p.project)}</b>${p.file ? ' <span style="opacity:.75">(' + esc(p.file) + ')</span>' : ''}<small>${esc(reasonText)} — app will auto-resume here on next launch.</small>`;
+        `<b>Pending Task: ${esc(p.project)}</b>${p.file ? ' <span style="opacity:.75">(' + esc(p.file) + ')</span>' : ''}<small>${esc(reasonText)} — tap Resume Task to continue working.</small>`;
     } else {
       pendingBanner.classList.remove('show');
     }
@@ -458,7 +433,7 @@
     const p = getPending();
     if (p && p.project === currentProject) {
       setPending(null);
-      setStatus('Task marked done (opens Home next)', 'ok');
+      setStatus('Task marked done', 'ok');
     } else {
       setPending({
         project: currentProject,
@@ -659,23 +634,27 @@
       </div>
       <div class="cstudio-body">
         <div class="cstudio-pane active" data-tab="template">
-          <input id="csTplName" placeholder="Project name (e.g. Algebra_Slides)" />
+          <input id="csTplName" placeholder="Project name (e.g. Research_Paper)" />
           <div id="csTplGrid" class="tpl-grid">
-            <div class="tpl-card active" data-tpl="beamer">
-              <b>Beamer 16:9</b>
-              <span>Widescreen presentation with TikZ, math &amp; theorem blocks</span>
+            <div class="tpl-card active" data-tpl="academic_article">
+              <b>Academic Article</b>
+              <span>Journal-ready article with abstract, theorems, booktabs table &amp; references</span>
             </div>
-            <div class="tpl-card" data-tpl="math_paper">
-              <b>Math Paper / Thesis</b>
-              <span>Article with amsthm environments, tikz-cd &amp; references.bib</span>
+            <div class="tpl-card" data-tpl="beamer_defense">
+              <b>Beamer Defense Slides</b>
+              <span>16:9 thesis/project defense deck with Madrid theme, outline &amp; results</span>
+            </div>
+            <div class="tpl-card" data-tpl="thesis_skeleton">
+              <b>Thesis Skeleton</b>
+              <span>Multi-file report with modular chapters, title page &amp; table of contents</span>
+            </div>
+            <div class="tpl-card" data-tpl="lab_report">
+              <b>Lab Report</b>
+              <span>Structured lab report with objective, apparatus, data table &amp; error analysis</span>
             </div>
             <div class="tpl-card" data-tpl="worksheet">
               <b>Problem Set / Exam</b>
               <span>Numbered problems with header, name &amp; score line</span>
-            </div>
-            <div class="tpl-card" data-tpl="report">
-              <b>Formal Report</b>
-              <span>Multi-chapter report with title page &amp; table of contents</span>
             </div>
             <div class="tpl-card" data-tpl="blank">
               <b>Blank Document</b>
@@ -762,7 +741,7 @@
   document.body.appendChild(createModal);
 
   let csTab = 'template';
-  let csTpl = 'beamer';
+  let csTpl = 'academic_article';
   let pickedMultiFiles = [];
 
   // Smart ZIP scan state
@@ -1265,11 +1244,10 @@
   });
 
   // =========================================================================
-  // 3. SMART STARTUP ROUTING (Home First on Fresh Launch, Else Resume Pending)
+  // 3. STARTUP ROUTING (Always Open on Home Menu)
   // =========================================================================
   const _urlParams = new URLSearchParams(window.location.search);
-  const urlFresh = _urlParams.get('fresh') === '1';
-  if (urlFresh) {
+  if (_urlParams.has('fresh')) {
     try {
       _urlParams.delete('fresh');
       const cleanQs = _urlParams.toString();
@@ -1277,52 +1255,13 @@
     } catch {}
   }
 
-  const isFreshLaunch = urlFresh || !sessionStorage.getItem(SESSION_KEY);
-  sessionStorage.setItem(SESSION_KEY, '1');
-
-  async function waitForProjectSelect(maxMs = 4000) {
-    const sel = document.getElementById('projectSelect');
-    const start = Date.now();
-    while (Date.now() - start < maxMs) {
-      if (sel && sel.options.length > 0) return [...sel.options].map(o => o.value);
-      await new Promise(r => setTimeout(r, 60));
-    }
-    return [];
-  }
-
-  async function runStartup() {
-    const mode = getStartupMode();
-    const pending = getPending();
-    const last = getLastOpened();
-
-    // Fresh app open ALWAYS lands on the Home Menu (unless user explicitly chose "Always resume last project").
-    // If the app was NOT fully closed (same live session), stay in ongoing work.
-    const shouldShowHome =
-      mode === 'home' ||
-      (mode === 'smart' && isFreshLaunch);
-
-    if (shouldShowHome) {
-      const homeEl = document.getElementById('homeOverlay');
-      if (homeEl) homeEl.classList.add('open');
-      if (typeof window.renderHomeDashboard === 'function') {
-        window.renderHomeDashboard().then(() => { syncPendingUi(); decorateHomeCards(); }).catch(() => {});
-      } else if (brandWrap) {
-        brandWrap.click();
-      }
-      syncPendingUi();
-      return;
-    }
-
-    // Ongoing session (not fully closed) or user chose 'last': resume active project seamlessly
-    const target = (pending && pending.project) ? pending : last;
-    if (target && target.project) {
-      const available = await waitForProjectSelect();
-      if (available.includes(target.project)) {
-        await openSpecificProjectAndFile(target.project, target.file);
-        return;
-      } else if (pending && pending.project === target.project) {
-        setPending(null);
-      }
+  function runStartup() {
+    const homeEl = document.getElementById('homeOverlay');
+    if (homeEl) homeEl.classList.add('open');
+    if (typeof window.renderHomeDashboard === 'function') {
+      window.renderHomeDashboard().then(() => { syncPendingUi(); decorateHomeCards(); }).catch(() => {});
+    } else if (brandWrap) {
+      brandWrap.click();
     }
     syncPendingUi();
   }

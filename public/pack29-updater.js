@@ -35,6 +35,15 @@
         flex: 0 0 108px !important;
       }
     }
+    @media (max-width: 520px) {
+      #statusPill {
+        width: 78px !important;
+        min-width: 78px !important;
+        max-width: 78px !important;
+        flex: 0 0 78px !important;
+        padding: 0 6px !important;
+      }
+    }
 
     /* ---------- CODEMIRROR-SAFE UI ZOOM (Never CSS-zooms .CodeMirror so taps stay 100% stagnant & accurate!) ---------- */
     :root { --ls-ui-zoom: 1; }
@@ -340,10 +349,17 @@
   document.body.appendChild(zoomToast);
   let zoomToastTimer = null;
 
+  function getDefaultUiZoom() {
+    if (window.innerWidth < 700) return 100;
+    const isCoarseTablet = window.innerWidth <= 1280 && window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    if (window.AndroidBridge || isCoarseTablet) return 90;
+    return 100;
+  }
+
   function getSavedUiZoom() {
     const raw = parseInt(localStorage.getItem(UI_ZOOM_KEY) || '', 10);
     if (!Number.isNaN(raw) && raw >= 70 && raw <= 125) return raw;
-    return window.AndroidBridge ? 90 : 100;
+    return getDefaultUiZoom();
   }
 
   let uiZoomPct = getSavedUiZoom();
@@ -355,9 +371,9 @@
     if (rngEl) rngEl.value = String(uiZoomPct);
   }
 
-  function applyUiZoom(pct, showToast = false) {
+  function applyUiZoom(pct, showToast = false, persist = true) {
     uiZoomPct = Math.max(70, Math.min(125, Math.round(pct / 5) * 5));
-    localStorage.setItem(UI_ZOOM_KEY, String(uiZoomPct));
+    if (persist) localStorage.setItem(UI_ZOOM_KEY, String(uiZoomPct));
     const factor = uiZoomPct / 100;
     // Always clear any legacy root zoom that broke CodeMirror 5 coordinates
     document.documentElement.style.zoom = '';
@@ -375,7 +391,7 @@
     }
   }
 
-  // Keep coding panel completely stagnant on tap (prevents Android WebView focus-scroll jumps)
+  // Keep coding panel completely stagnant on tap (prevents Android WebView soft-keyboard focus-scroll jumps)
   function installStagnantTapGuard() {
     if (typeof cm === 'undefined' || !cm || cm.__lsTapGuard) return;
     cm.__lsTapGuard = true;
@@ -385,20 +401,34 @@
     let tapScroll = null;
     let moved = false;
     let startX = 0, startY = 0;
-    let tapResetTimer = null;
+    let guardUntil = 0;
+    let vvRefreshTimer = null;
 
     const cancelTapGuard = () => {
       moved = true;
       tapScroll = null;
-      clearTimeout(tapResetTimer);
+      guardUntil = 0;
+    };
+
+    const enforceScroll = () => {
+      if (moved || !tapScroll || Date.now() > guardUntil) return;
+      if (window.scrollY > 0 || window.scrollX > 0) {
+        try { window.scrollTo(0, 0); } catch {}
+      }
+      if (Math.abs(scroller.scrollTop - tapScroll.top) > 12) {
+        scroller.scrollTop = tapScroll.top;
+      }
+      if (Math.abs(scroller.scrollLeft - tapScroll.left) > 12) {
+        scroller.scrollLeft = tapScroll.left;
+      }
     };
 
     scroller.addEventListener('pointerdown', (e) => {
-      clearTimeout(tapResetTimer);
       moved = false;
       startX = e.clientX;
       startY = e.clientY;
       tapScroll = { top: scroller.scrollTop, left: scroller.scrollLeft };
+      guardUntil = Date.now() + 480;
     }, { passive: true });
 
     scroller.addEventListener('pointermove', (e) => {
@@ -409,26 +439,43 @@
 
     scroller.addEventListener('pointercancel', cancelTapGuard, { passive: true });
     scroller.addEventListener('wheel', cancelTapGuard, { passive: true });
+    cm.on('keydown', cancelTapGuard);
+    cm.on('change', cancelTapGuard);
 
-    const restoreIfJumped = () => {
+    const scheduleRestore = () => {
       if (moved || !tapScroll) return;
-      const target = tapScroll;
-      requestAnimationFrame(() => {
-        if (!moved && Math.abs(scroller.scrollTop - target.top) > 18) {
-          scroller.scrollTop = target.top;
-          scroller.scrollLeft = target.left;
-        }
-      });
-      clearTimeout(tapResetTimer);
-      tapResetTimer = setTimeout(() => { tapScroll = null; }, 160);
+      guardUntil = Date.now() + 480;
+      requestAnimationFrame(enforceScroll);
+      setTimeout(enforceScroll, 120);
+      setTimeout(enforceScroll, 280);
     };
 
-    scroller.addEventListener('pointerup', restoreIfJumped, { passive: true });
-    cm.on('focus', restoreIfJumped);
-  }
-  window.setStudioUiZoom = (pct) => applyUiZoom(pct, true);
+    scroller.addEventListener('pointerup', scheduleRestore, { passive: true });
+    cm.on('focus', scheduleRestore);
 
-  applyUiZoom(uiZoomPct, false);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', () => {
+        if (!moved && tapScroll && Date.now() <= guardUntil) {
+          enforceScroll();
+        }
+        clearTimeout(vvRefreshTimer);
+        vvRefreshTimer = setTimeout(() => {
+          const prevTop = scroller.scrollTop;
+          const prevLeft = scroller.scrollLeft;
+          try { cm.refresh(); } catch {}
+          if (!moved && tapScroll && Date.now() <= guardUntil) {
+            enforceScroll();
+          } else if (Math.abs(scroller.scrollTop - prevTop) > 12) {
+            scroller.scrollTop = prevTop;
+            scroller.scrollLeft = prevLeft;
+          }
+        }, 90);
+      }, { passive: true });
+    }
+  }
+  window.setStudioUiZoom = (pct) => applyUiZoom(pct, true, true);
+
+  applyUiZoom(uiZoomPct, false, false);
 
   window.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
