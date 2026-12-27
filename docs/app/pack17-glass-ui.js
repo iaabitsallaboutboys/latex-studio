@@ -92,13 +92,14 @@
       opacity: 0 !important;
     }
 
-    /* Subtle compiling shimmer glow on Compile button */
+    /* Subtle compiling pulse on Compile button (GPU-composited) */
     @keyframes lsCompilePulse {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.45); }
-      50%      { box-shadow: 0 0 0 6px rgba(var(--accent-rgb), 0.0); }
+      0%, 100% { opacity: 0.72; transform: scale3d(1, 1, 1); }
+      50%      { opacity: 1; transform: scale3d(1.015, 1.015, 1); }
     }
     body.smooth-motion #compileBtn:disabled {
       animation: lsCompilePulse 1.15s ease-in-out infinite;
+      will-change: opacity, transform;
     }
 
     /* Gentle fade-in for newly rendered PDF pages */

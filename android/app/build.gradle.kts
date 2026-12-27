@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val ciVersionCode = maxOf(20, System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 20)
+val ciVersionCode = maxOf(21, System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 21)
 val ciBuildId = System.getenv("GITHUB_SHA")?.take(8) ?: "local"
 val ksFile = file("release-keystore.p12")
 val hasReleaseSigning = ksFile.exists() && !System.getenv("ANDROID_KEYSTORE_PASSWORD").isNullOrBlank()

@@ -411,7 +411,7 @@ function writeManifest() {
     scope: './',
     display: 'standalone',
     orientation: 'any',
-    background_color: '#f8fafc',
+    background_color: '#f8f7fc',
     theme_color: '#0c0e14',
     categories: ['productivity', 'education', 'utilities'],
     icons: [
@@ -462,7 +462,7 @@ function writeServiceWorker() {
  */
 'use strict';
 
-const CACHE_VERSION = 'lotusx-full-pwa-v10-1.1.0';
+const CACHE_VERSION = 'lotusx-full-pwa-v11-1.1.0';
 
 const PRECACHE_URLS = ${JSON.stringify(precacheUrls, null, 2)};
 

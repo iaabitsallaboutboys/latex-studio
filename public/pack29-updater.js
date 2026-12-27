@@ -60,12 +60,16 @@
     }
 
     @keyframes lsPillAttentionErr {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(248, 113, 113, 0.28); }
-      50%      { box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.16); }
+      0%, 100% { opacity: 1; }
+      50%      { opacity: 0.78; }
     }
     @keyframes lsPillAttentionWarn {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.30); }
-      50%      { box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.16); }
+      0%, 100% { opacity: 1; }
+      50%      { opacity: 0.82; }
+    }
+    @keyframes lsPillDotPulse {
+      0%, 100% { transform: scale3d(0.92, 0.92, 1); opacity: 0.8; }
+      50%      { transform: scale3d(1.18, 1.18, 1); opacity: 1; }
     }
     .status-pill.warn {
       color: #fde68a;
@@ -76,6 +80,7 @@
     .status-pill.warn .status-dot {
       background: #f59e0b;
       box-shadow: 0 0 8px rgba(245, 158, 11, 0.75);
+      animation: lsPillDotPulse 2.4s ease-in-out infinite;
     }
     [data-theme="light"] .status-pill.warn {
       color: #b45309;
@@ -84,6 +89,9 @@
     }
     .status-pill.err {
       animation: lsPillAttentionErr 2.2s ease-in-out infinite;
+    }
+    .status-pill.err .status-dot {
+      animation: lsPillDotPulse 2.2s ease-in-out infinite;
     }
     .status-pill.err:hover {
       background: rgba(248, 113, 113, 0.18) !important;
@@ -94,7 +102,8 @@
       border-color: rgba(245, 158, 11, 0.65) !important;
     }
     @media (prefers-reduced-motion: reduce) {
-      .status-pill.err, .status-pill.warn { animation: none; }
+      .status-pill.err, .status-pill.warn,
+      .status-pill.err .status-dot, .status-pill.warn .status-dot { animation: none; }
     }
     @media (max-width: 720px) {
       #statusPill {

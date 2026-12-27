@@ -48,7 +48,7 @@ jobs:
           node << 'NODE_EOF'
           const fs = require('fs');
           const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-          const verCode = Math.max(20, Number(process.env.RUN_NUM || 20));
+          const verCode = Math.max(21, Number(process.env.RUN_NUM || 21));
           const shortSha = String(process.env.SHORT_SHA || 'local').slice(0, 8);
           const versionName = String(pkg.version || '1.1.0');
           const bundleId = `${verCode}-${shortSha}`;

@@ -160,7 +160,7 @@ class ServerManager(private val context: Context) {
                 }
 
                 if (!isRunning()) {
-                    mainHandler.post { onStatus("Starting local LaTeX & Tectonic engine...") }
+                    mainHandler.post { onStatus("Starting local LaTeX engine...") }
                     launchNodeProcess(appDir, baseEnv)
                 }
 

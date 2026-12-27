@@ -1,4 +1,4 @@
-const VENDOR_CACHE = 'latex-studio-vendor-v2';
+const VENDOR_CACHE = 'latex-studio-vendor-v3';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

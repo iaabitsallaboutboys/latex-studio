@@ -324,13 +324,13 @@
       opacity: 1;
     }
 
-    @keyframes lsThumbShimmer {
-      0%   { background-position: -180% 0; }
-      100% { background-position: 180% 0; }
+    @keyframes lsThumbSheen {
+      0%   { transform: translate3d(-120%, 0, 0); }
+      100% { transform: translate3d(120%, 0, 0); }
     }
-    @keyframes lsThumbGlow {
-      0%, 100% { box-shadow: 0 4px 16px rgba(var(--accent-rgb), 0.14), 0 0 0 1px rgba(var(--accent-rgb), 0.2); }
-      50%      { box-shadow: 0 6px 24px rgba(var(--accent-rgb), 0.28), 0 0 0 1px rgba(var(--accent-rgb), 0.38); }
+    @keyframes lsThumbBarPulse {
+      0%, 100% { opacity: 0.72; }
+      50%      { opacity: 1; }
     }
     .proj-thumb-skeleton {
       position: absolute;
@@ -345,6 +345,8 @@
       background: radial-gradient(circle at 50% 45%, rgba(var(--accent-rgb), 0.09), transparent 72%);
     }
     .proj-skel-sheet {
+      position: relative;
+      overflow: hidden;
       width: 92px;
       height: 120px;
       border-radius: 5px;
@@ -353,19 +355,31 @@
       display: flex;
       flex-direction: column;
       gap: 7px;
-      background: linear-gradient(105deg, rgba(255, 255, 255, 0.05) 20%, rgba(var(--accent-rgb), 0.18) 45%, rgba(255, 255, 255, 0.05) 70%), rgba(19, 24, 38, 0.92);
-      background-size: 260% 100%;
-      animation: lsThumbShimmer 1.65s linear infinite, lsThumbGlow 2.4s ease-in-out infinite;
+      background: rgba(19, 24, 38, 0.92);
+      box-shadow: 0 5px 18px rgba(var(--accent-rgb), 0.18), 0 0 0 1px rgba(var(--accent-rgb), 0.24);
+    }
+    .proj-skel-sheet::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(105deg, transparent 22%, rgba(var(--accent-rgb), 0.22) 50%, transparent 78%);
+      transform: translate3d(-120%, 0, 0);
+      will-change: transform;
+      animation: lsThumbSheen 1.55s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+      pointer-events: none;
     }
     [data-theme="light"] .proj-skel-sheet {
-      background: linear-gradient(105deg, rgba(255, 255, 255, 0.72) 20%, rgba(224, 231, 255, 0.95) 45%, rgba(255, 255, 255, 0.72) 70%), #f8fafc;
-      background-size: 260% 100%;
+      background: #f8fafc;
       box-shadow: 0 5px 18px rgba(var(--accent-rgb), 0.12), 0 0 0 1px rgba(15, 23, 42, 0.07);
+    }
+    [data-theme="light"] .proj-skel-sheet::after {
+      background: linear-gradient(105deg, transparent 22%, rgba(224, 231, 255, 0.9) 50%, transparent 78%);
     }
     .proj-skel-bar {
       height: 5px;
       border-radius: 3px;
       background: rgba(148, 163, 184, 0.24);
+      animation: lsThumbBarPulse 1.8s ease-in-out infinite;
     }
     [data-theme="light"] .proj-skel-bar {
       background: rgba(100, 116, 139, 0.18);
@@ -1657,11 +1671,51 @@
   }
   setInterval(refreshVisibleHomeTimes, 30000);
 
-  // Lazy, cached, concurrency-limited PDF thumbnail rendering
+  // Lazy, cached, concurrency-limited PDF thumbnail rendering (deferred while splash is active)
   const pdfThumbCache = new Map();
   const thumbQueue = [];
   let thumbInFlight = 0;
   let thumbObserver = null;
+  let thumbPumpTimer = null;
+  let thumbIdleId = null;
+  const maxThumbConcurrency = (window.AndroidBridge || window.innerWidth <= 900) ? 1 : 2;
+
+  function isSplashActive() {
+    if (window.__lsSplashDone) return false;
+    return Boolean(document.querySelector('.ls-splash:not(.out)'));
+  }
+
+  function scheduleThumbPump(delayMs = 0) {
+    if (!thumbQueue.length || thumbInFlight >= maxThumbConcurrency) return;
+    if (isSplashActive()) return;
+    if (thumbPumpTimer || thumbIdleId) return;
+
+    const run = () => {
+      thumbPumpTimer = null;
+      thumbIdleId = null;
+      pumpThumbQueue();
+    };
+
+    if (delayMs > 0) {
+      thumbPumpTimer = setTimeout(() => {
+        thumbPumpTimer = null;
+        if (typeof window.requestIdleCallback === 'function') {
+          thumbIdleId = window.requestIdleCallback(run, { timeout: 260 });
+        } else {
+          run();
+        }
+      }, delayMs);
+    } else if (typeof window.requestIdleCallback === 'function') {
+      thumbIdleId = window.requestIdleCallback(run, { timeout: 260 });
+    } else {
+      thumbPumpTimer = setTimeout(run, 40);
+    }
+  }
+
+  window.addEventListener('ls-splash-done', () => scheduleThumbPump(40));
+  window.addEventListener('ls-home-ready', () => {
+    setTimeout(() => scheduleThumbPump(40), 5000);
+  }, { once: true });
 
   function getDocTypeIconSvg(docType) {
     const t = String(docType || '').toLowerCase();
@@ -1711,14 +1765,15 @@
   }
 
   function pumpThumbQueue() {
-    while (thumbInFlight < 2 && thumbQueue.length) {
+    if (isSplashActive()) return;
+    while (thumbInFlight < maxThumbConcurrency && thumbQueue.length) {
       const task = thumbQueue.shift();
       if (!task.canvas.isConnected) continue;
       thumbInFlight++;
       renderPdfThumbNow(task.canvas, task.url, task.targetWidth, task.meta)
         .finally(() => {
           thumbInFlight--;
-          pumpThumbQueue();
+          scheduleThumbPump(45);
         });
     }
   }
@@ -1740,9 +1795,11 @@
       clearSkel();
       return;
     }
+    let doc = null;
+    let page = null;
     try {
-      const doc = await pdfjsLib.getDocument(url).promise;
-      const page = await doc.getPage(1);
+      doc = await pdfjsLib.getDocument(url).promise;
+      page = await doc.getPage(1);
       const vp1 = page.getViewport({ scale: 1 });
       const scale = Math.min(1.4, targetWidth / vp1.width);
       const vp = page.getViewport({ scale });
@@ -1761,6 +1818,9 @@
         if (badge) thumb.insertBefore(emptyEl, badge);
         else thumb.appendChild(emptyEl);
       }
+    } finally {
+      try { page?.cleanup?.(); } catch {}
+      try { doc?.destroy?.(); } catch {}
     }
   }
 
@@ -1789,14 +1849,14 @@
               isRow: cv.dataset.thumbIsRow === '1'
             }
           });
-          pumpThumbQueue();
+          scheduleThumbPump(40);
         }
       }, { root: document.getElementById('homeBody'), rootMargin: '160px' });
     }
     if (thumbObserver) thumbObserver.observe(canvas);
     else {
       thumbQueue.push({ canvas, url, targetWidth, meta });
-      pumpThumbQueue();
+      scheduleThumbPump(40);
     }
   }
 

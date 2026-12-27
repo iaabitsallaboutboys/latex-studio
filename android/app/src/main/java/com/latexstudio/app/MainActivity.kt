@@ -1,5 +1,7 @@
 package com.latexstudio.app
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ClipData
@@ -7,8 +9,10 @@ import android.content.ContentValues
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -21,6 +25,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
@@ -31,8 +36,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -61,13 +66,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var splashErrorBox: ScrollView
     private lateinit var splashErrorText: TextView
     private lateinit var retryBtn: Button
-    private var statusRevealRunnable: Runnable? = null
+    private val splashBgColor = Color.parseColor("#F8F7FC")
+    private var splashLogoView: ImageView? = null
+    private var splashFloatAnimator: ObjectAnimator? = null
+    private var splashFallbackRunnable: Runnable? = null
 
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var loadedOnce = false
     private var lastHomeBackPressMs = 0L
     private var wasImeVisible = false
     private var pageLoaded = false
+    private var webPageFinished = false
+    private var webVisuallyReady = false
+    private var nativeSplashHidden = false
     private var lastSafeAreaDp = intArrayOf(0, 0, 0, 0)
 
     private val fileChooserLauncher = registerForActivityResult(
@@ -102,14 +113,15 @@ class MainActivity : AppCompatActivity() {
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
+        window.setBackgroundDrawable(ColorDrawable(splashBgColor))
         serverManager = ServerManager(applicationContext)
 
         rootView = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#F8FAFC"))
+            setBackgroundColor(splashBgColor)
         }
 
         webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#F8FAFC"))
+            setBackgroundColor(splashBgColor)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
@@ -139,15 +151,25 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageCommitVisible(view: WebView?, url: String?) {
                 super.onPageCommitVisible(view, url)
-                hideBootBackdrop()
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 pageLoaded = true
+                webPageFinished = true
                 injectBlobDownloadHook()
                 injectSafeAreaInsetsToWeb()
-                hideBootBackdrop()
+                maybeHideNativeSplash()
+                if (!nativeSplashHidden) {
+                    splashFallbackRunnable?.let { rootView.removeCallbacks(it) }
+                    val fallback = Runnable {
+                        if (!isFinishing && !isDestroyed && !nativeSplashHidden && splashErrorBox.visibility != View.VISIBLE) {
+                            hideBootBackdrop()
+                        }
+                    }
+                    splashFallbackRunnable = fallback
+                    rootView.postDelayed(fallback, 1_500L)
+                }
             }
         }
 
@@ -308,8 +330,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        statusRevealRunnable?.let { rootView.removeCallbacks(it) }
-        statusRevealRunnable = null
+        splashFallbackRunnable?.let { rootView.removeCallbacks(it) }
+        splashFallbackRunnable = null
+        splashFloatAnimator?.cancel()
+        splashFloatAnimator = null
         filePathCallback?.onReceiveValue(null)
         filePathCallback = null
         try {
@@ -362,36 +386,128 @@ class MainActivity : AppCompatActivity() {
         webView.evaluateJavascript(js, null)
     }
 
+    private fun maybeHideNativeSplash() {
+        if (nativeSplashHidden || splashErrorBox.visibility == View.VISIBLE) return
+        if (webPageFinished && webVisuallyReady) {
+            hideBootBackdrop()
+        }
+    }
+
     private fun hideBootBackdrop() {
-        statusRevealRunnable?.let { rootView.removeCallbacks(it) }
-        statusRevealRunnable = null
+        if (nativeSplashHidden) return
+        nativeSplashHidden = true
+        splashFallbackRunnable?.let { rootView.removeCallbacks(it) }
+        splashFallbackRunnable = null
+        splashFloatAnimator?.cancel()
+        splashFloatAnimator = null
         splashOverlay.animate().cancel()
-        splashOverlay.visibility = View.GONE
-        splashOverlay.alpha = 0f
+        splashOverlay.animate()
+            .alpha(0f)
+            .setDuration(200L)
+            .withLayer()
+            .withEndAction {
+                splashOverlay.visibility = View.GONE
+                splashOverlay.alpha = 0f
+            }
+            .start()
+    }
+
+    private fun startNativeSplashFloat() {
+        val logo = splashLogoView ?: return
+        splashFloatAnimator?.cancel()
+        logo.translationY = 0f
+        splashFloatAnimator = ObjectAnimator.ofFloat(logo, View.TRANSLATION_Y, 0f, -dp(5).toFloat()).apply {
+            duration = 2_200L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+            start()
+        }
     }
 
     private fun buildSplashOverlay(): FrameLayout {
         val overlay = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#F8FAFC"))
+            setBackgroundColor(splashBgColor)
+            isClickable = true
+            isFocusable = true
         }
 
-        val content = LinearLayout(this).apply {
+        // Soft purple-pink radial halo behind centered Lotus + TeX emblem (zero blur cost)
+        val haloView = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                gradientType = GradientDrawable.RADIAL_GRADIENT
+                gradientRadius = dp(122).toFloat()
+                colors = intArrayOf(
+                    Color.parseColor("#408B5CF6"),
+                    Color.parseColor("#1EEC4899"),
+                    Color.TRANSPARENT
+                )
+            }
+        }
+        overlay.addView(haloView, FrameLayout.LayoutParams(dp(244), dp(244), Gravity.CENTER))
+
+        // Exact centered Lotus + TeX emblem cropped from 432x432 ic_splash_logo (228x228 centered)
+        val logoImage = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "LoTusX Studio"
+            try {
+                val opts = BitmapFactory.Options().apply { inScaled = false }
+                val raw = BitmapFactory.decodeResource(resources, R.drawable.ic_splash_logo, opts)
+                if (raw != null) {
+                    if (raw.width == 432 && raw.height == 432) {
+                        val cropped = Bitmap.createBitmap(raw, 102, 102, 228, 228)
+                        raw.recycle()
+                        setImageBitmap(cropped)
+                    } else {
+                        setImageBitmap(raw)
+                    }
+                } else {
+                    setImageResource(R.drawable.ic_splash_logo)
+                }
+            } catch (_: Exception) {
+                setImageResource(R.drawable.ic_splash_logo)
+            }
+        }
+        splashLogoView = logoImage
+        overlay.addView(logoImage, FrameLayout.LayoutParams(dp(96), dp(96), Gravity.CENTER))
+
+        // Lower half anchored strictly below the 50% viewport line so icon never shifts during handoff
+        val lowerShell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(28), dp(28), dp(28), dp(28))
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        lowerShell.addView(View(this), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        val lowerContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            setPadding(dp(28), dp(64), dp(28), dp(20))
         }
 
-        // Hidden by default so fast launches show zero competing splash; revealed only if boot takes >1.2s
-        splashStatus = TextView(this).apply {
-            text = ""
-            visibility = View.GONE
+        val titleView = TextView(this).apply {
+            text = "LoTusX Studio"
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#64748B"))
+            setTextColor(Color.parseColor("#15122B"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            letterSpacing = -0.025f
+        }
+        lowerContent.addView(titleView, LinearLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+        })
+
+        splashStatus = TextView(this).apply {
+            text = "Starting local LaTeX engine..."
+            visibility = View.VISIBLE
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#64607D"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
-        content.addView(splashStatus, LinearLayout.LayoutParams(-2, -2).apply {
+        lowerContent.addView(splashStatus, LinearLayout.LayoutParams(-2, -2).apply {
             gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(8)
         })
 
         splashErrorText = TextView(this).apply {
@@ -409,10 +525,13 @@ class MainActivity : AppCompatActivity() {
             }
             addView(splashErrorText)
         }
-        content.addView(splashErrorBox, LinearLayout.LayoutParams(dp(420).coerceAtMost(resources.displayMetrics.widthPixels - dp(48)), dp(190)).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = dp(16)
-        })
+        lowerContent.addView(
+            splashErrorBox,
+            LinearLayout.LayoutParams(dp(420).coerceAtMost(resources.displayMetrics.widthPixels - dp(48)), dp(190)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = dp(14)
+            }
+        )
 
         retryBtn = Button(this).apply {
             text = "Retry Launch"
@@ -425,35 +544,30 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(20), dp(8), dp(20), dp(8))
             setOnClickListener { bootStudio() }
         }
-        content.addView(retryBtn, LinearLayout.LayoutParams(-2, -2).apply {
+        lowerContent.addView(retryBtn, LinearLayout.LayoutParams(-2, -2).apply {
             gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = dp(14)
+            topMargin = dp(12)
         })
 
-        overlay.addView(content, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+        lowerShell.addView(lowerContent, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        overlay.addView(lowerShell, FrameLayout.LayoutParams(-1, -1))
         return overlay
     }
 
     private fun bootStudio() {
-        statusRevealRunnable?.let { rootView.removeCallbacks(it) }
-        statusRevealRunnable = null
+        webPageFinished = false
+        webVisuallyReady = false
+        nativeSplashHidden = false
+        splashFallbackRunnable?.let { rootView.removeCallbacks(it) }
+        splashFallbackRunnable = null
         splashOverlay.animate().cancel()
         splashOverlay.visibility = View.VISIBLE
         splashOverlay.alpha = 1f
-        splashStatus.visibility = View.GONE
-        splashStatus.text = ""
+        splashStatus.visibility = View.VISIBLE
+        splashStatus.text = "Starting local LaTeX engine..."
         splashErrorBox.visibility = View.GONE
         retryBtn.visibility = View.GONE
-
-        val reveal = Runnable {
-            if (splashOverlay.visibility == View.VISIBLE && splashErrorBox.visibility != View.VISIBLE) {
-                if (splashStatus.text.isNotEmpty()) {
-                    splashStatus.visibility = View.VISIBLE
-                }
-            }
-        }
-        statusRevealRunnable = reveal
-        rootView.postDelayed(reveal, 1_200L)
+        startNativeSplashFloat()
 
         serverManager.ensureStarted(
             onStatus = { msg ->
@@ -468,8 +582,10 @@ class MainActivity : AppCompatActivity() {
                 }
             },
             onError = { err ->
-                statusRevealRunnable?.let { rootView.removeCallbacks(it) }
-                statusRevealRunnable = null
+                splashFallbackRunnable?.let { rootView.removeCallbacks(it) }
+                splashFallbackRunnable = null
+                splashFloatAnimator?.cancel()
+                splashFloatAnimator = null
                 splashStatus.visibility = View.VISIBLE
                 splashStatus.text = "Could not start engine"
                 splashErrorText.text = err
@@ -630,6 +746,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     inner class AndroidDownloadBridge {
+        @JavascriptInterface
+        fun onWebAppReady() {
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                webVisuallyReady = true
+                maybeHideNativeSplash()
+            }
+        }
+
         @JavascriptInterface
         fun restartEngine() {
             runOnUiThread {

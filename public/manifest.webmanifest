@@ -3,7 +3,7 @@
   "short_name": "LoTusX Studio",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f8fafc",
+  "background_color": "#f8f7fc",
   "theme_color": "#10131c",
   "icons": [
     {
