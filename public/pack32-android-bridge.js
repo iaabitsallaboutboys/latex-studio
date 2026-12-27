@@ -29,6 +29,7 @@
     '#p18CardMenu.open',
     '#p13FileMenu.open',
     '#lsEditorContextMenu.open',
+    '#mobileOverflowMenu.open',
     '#ergExportMenu.open',
     '#ergHistMenu.open',
     '#aiModelPop.open',

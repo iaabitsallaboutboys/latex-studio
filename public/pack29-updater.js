@@ -105,21 +105,12 @@
       .status-pill.err, .status-pill.warn,
       .status-pill.err .status-dot, .status-pill.warn .status-dot { animation: none; }
     }
-    @media (max-width: 720px) {
+    @media (min-width: 768px) and (max-width: 1023px) {
       #statusPill {
-        width: 108px !important;
-        min-width: 108px !important;
+        width: 102px !important;
+        min-width: 82px !important;
         max-width: 108px !important;
-        flex: 0 0 108px !important;
-      }
-    }
-    @media (max-width: 520px) {
-      #statusPill {
-        width: 78px !important;
-        min-width: 78px !important;
-        max-width: 78px !important;
-        flex: 0 0 78px !important;
-        padding: 0 6px !important;
+        flex: 0 0 auto !important;
       }
       #statusPill .ls-sp-caret { display: none; }
     }
@@ -615,15 +606,19 @@
       --ls-safe-right: max(env(safe-area-inset-right, 0px), var(--ls-native-safe-right, 0px));
       --ls-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--ls-native-safe-bottom, 0px));
       --ls-safe-left: max(env(safe-area-inset-left, 0px), var(--ls-native-safe-left, 0px));
+      --ls-header-h: 50px;
     }
     header {
-      height: calc(50px + var(--ls-safe-top));
+      height: calc(var(--ls-header-h) + var(--ls-safe-top));
       padding-top: var(--ls-safe-top) !important;
       padding-left: max(12px, var(--ls-safe-left)) !important;
       padding-right: max(12px, var(--ls-safe-right)) !important;
     }
+    body.compact-ui {
+      --ls-header-h: 42px;
+    }
     body.compact-ui header {
-      height: calc(42px + var(--ls-safe-top));
+      height: calc(var(--ls-header-h) + var(--ls-safe-top));
       padding-left: max(8px, var(--ls-safe-left)) !important;
       padding-right: max(8px, var(--ls-safe-right)) !important;
     }

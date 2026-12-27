@@ -427,10 +427,16 @@
 
   // Unified Horizontal + Vertical Draggable Divider
   let dragging = false;
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    resizer.classList.remove('dragging');
+    cm.refresh();
+  };
   resizer.addEventListener('pointerdown', (e) => {
     dragging = true;
     resizer.classList.add('dragging');
-    resizer.setPointerCapture(e.pointerId);
+    try { resizer.setPointerCapture(e.pointerId); } catch {}
   });
   resizer.addEventListener('pointermove', (e) => {
     if (!dragging) return;
@@ -443,11 +449,9 @@
       pdfPane.style.width = w + 'px';
     }
   });
-  resizer.addEventListener('pointerup', () => {
-    dragging = false;
-    resizer.classList.remove('dragging');
-    cm.refresh();
-  });
+  resizer.addEventListener('pointerup', endDrag);
+  resizer.addEventListener('pointercancel', endDrag);
+  resizer.addEventListener('lostpointercapture', endDrag);
 
   // Top Bar Segmented Layout Switcher
   const toolbarRight = document.querySelector('.toolbar-right');
@@ -470,22 +474,40 @@
   toolbarRight.insertBefore(layoutSeg, toolbarRight.firstChild);
 
   const LAYOUT_ORDER = ['split', 'vertical', 'focus', 'pdf'];
-  function applyLayout(mode) {
+  function applyLayout(mode, persist = true) {
     if (!LAYOUT_ORDER.includes(mode)) mode = 'split';
     layoutMode = mode;
-    localStorage.setItem(LAYOUT_KEY, mode);
+    if (persist) localStorage.setItem(LAYOUT_KEY, mode);
     splitStage.classList.remove('layout-split', 'layout-vertical', 'layout-focus', 'layout-pdf');
     splitStage.classList.add('layout-' + mode);
-    if (mode === 'split') pdfPane.style.height = '';
+    if (mode === 'split') {
+      pdfPane.style.height = '';
+      const curW = parseFloat(pdfPane.style.width);
+      const stageW = splitStage.clientWidth || window.innerWidth;
+      if (!Number.isNaN(curW) && (curW < 220 || curW > stageW * 0.72)) {
+        pdfPane.style.width = '';
+      }
+    }
     layoutSeg.querySelectorAll('button').forEach(b => {
       b.classList.toggle('active', b.dataset.layout === mode);
     });
+    const trigger = document.getElementById('layoutMenuTrigger');
+    const activePopBtn = document.querySelector(`#layoutPopover button[data-layout="${mode}"]`);
+    if (activePopBtn) {
+      document.querySelectorAll('#layoutPopover button[data-layout]').forEach(b => {
+        b.classList.toggle('active', b.dataset.layout === mode);
+      });
+      if (trigger && activePopBtn.querySelector('svg')) {
+        trigger.innerHTML = activePopBtn.querySelector('svg').outerHTML;
+      }
+    }
     setTimeout(() => cm.refresh(), 30);
   }
+  window.__lsApplyLayoutMode = applyLayout;
   layoutSeg.querySelectorAll('button').forEach(b => {
-    b.onclick = () => applyLayout(b.dataset.layout);
+    b.onclick = () => applyLayout(b.dataset.layout, true);
   });
-  applyLayout(layoutMode);
+  applyLayout(layoutMode, false);
 
   // =========================================================================
   // 2. PDF THUMBNAIL STRIP, CLICKABLE PAGE JUMPER & PRESENT BUTTON

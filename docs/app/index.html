@@ -1490,15 +1490,15 @@
   }
   header {
     padding-top: env(safe-area-inset-top, 0px) !important;
-    height: calc(50px + env(safe-area-inset-top, 0px)) !important;
+    height: calc(var(--ls-header-h, 50px) + var(--ls-safe-top, env(safe-area-inset-top, 0px))) !important;
   }
   .home-topbar {
     padding-top: env(safe-area-inset-top, 0px) !important;
     height: calc(56px + env(safe-area-inset-top, 0px)) !important;
   }
   .ed-status {
-    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
-    min-height: calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    min-height: calc(24px + env(safe-area-inset-bottom, 0px));
   }
   #mobileViewSwitchBar {
     padding-left: max(8px, env(safe-area-inset-left, 0px)) !important;

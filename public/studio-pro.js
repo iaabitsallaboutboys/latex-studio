@@ -542,12 +542,84 @@
 
     /* General Settings Modal (above Home overlay) */
     #genSettingsModal { z-index: 68 !important; }
-    .gset-modal { width: 560px !important; max-width: 94vw !important; max-height: 86dvh; padding: 0 !important; gap: 0 !important; overflow: hidden; }
-    .gset-head { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
-    .gset-tabs { display: flex; gap: 4px; padding: 8px 14px; border-bottom: 1px solid var(--border); background: rgba(255,255,255,0.015); overflow-x: auto; }
-    .gset-tab { height: 28px; padding: 0 12px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--muted); font-size: 12.5px; }
+    .gset-ver-badge {
+      display: inline-flex;
+      align-items: center;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-left: 7px;
+      vertical-align: middle;
+      background: rgba(var(--accent-rgb), 0.24);
+      color: #eef2ff;
+      border: 1px solid rgba(var(--accent-rgb), 0.44);
+    }
+    [data-theme="light"] .gset-ver-badge {
+      background: rgba(var(--accent-rgb), 0.13);
+      color: var(--accent-dark);
+      border: 1px solid rgba(var(--accent-rgb), 0.3);
+    }
+    .gset-modal {
+      width: 560px !important;
+      max-width: calc(100vw - max(20px, var(--ls-safe-left, 0px)) - max(20px, var(--ls-safe-right, 0px))) !important;
+      max-height: calc(100dvh - max(24px, var(--ls-safe-top, 0px)) - max(24px, var(--ls-safe-bottom, 0px))) !important;
+      padding: 0 !important;
+      gap: 0 !important;
+      overflow: hidden !important;
+      display: flex !important;
+      flex-direction: column !important;
+    }
+    .gset-head {
+      flex-shrink: 0;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .gset-tabs {
+      flex-shrink: 0;
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 6px;
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255,255,255,0.015);
+      overflow: visible;
+    }
+    [data-theme="light"] .gset-tabs { background: rgba(15, 23, 42, 0.02); }
+    .gset-tab {
+      flex: 1 1 0;
+      min-width: 0;
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 600;
+      justify-content: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .gset-tab.active { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
-    .gset-body { flex: 1; overflow-y: auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 14px; }
+    [data-theme="light"] .gset-tab.active { color: var(--accent-dark); }
+    .gset-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
     .gset-pane { display: none; flex-direction: column; gap: 14px; }
     .gset-pane.active { display: flex; }
     .gset-item { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
@@ -563,7 +635,57 @@
     .swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; padding: 0; cursor: pointer; }
     .swatch.active { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
     [data-theme="light"] .swatch.active { border-color: #0f172a; }
-    .gset-foot { padding: 12px 18px; border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+    .gset-foot {
+      flex-shrink: 0;
+      padding: 12px 18px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    @media (max-width: 520px) {
+      .gset-tabs {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        padding: 8px 12px;
+      }
+      .gset-tab {
+        width: 100%;
+        height: 34px;
+        padding: 0 8px;
+        font-size: 12.2px;
+        border-radius: 9px;
+      }
+      .gset-head { padding: 12px 14px; }
+      .gset-body { padding: 12px 14px; }
+      .gset-foot { padding: 10px 14px; }
+      #gsetApiKey,
+      #gsetAiModelSelect,
+      #gsetAiModel {
+        width: 100% !important;
+        max-width: 100% !important;
+      }
+    }
+    @media (max-height: 500px) {
+      .gset-modal {
+        max-height: calc(100dvh - max(12px, var(--ls-safe-top, 0px)) - max(12px, var(--ls-safe-bottom, 0px))) !important;
+      }
+      .gset-head { padding: 8px 14px; }
+      .gset-tabs {
+        display: flex;
+        flex-wrap: nowrap;
+        padding: 6px 12px;
+        gap: 5px;
+      }
+      .gset-tab {
+        height: 28px;
+        font-size: 11.8px;
+      }
+      .gset-body { padding: 10px 14px; gap: 10px; }
+      .gset-foot { padding: 8px 14px; }
+    }
   `;
   document.head.appendChild(style);
 
@@ -921,7 +1043,7 @@
   gModalBg.innerHTML = `
     <div class="modal gset-modal">
       <div class="gset-head">
-        <h3>General Settings <span style="font-size:10.5px;font-weight:650;padding:2px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent-light);margin-left:6px;vertical-align:middle;">v1.1.0</span></h3>
+        <h3>General Settings <span class="gset-ver-badge">v1.1.0</span></h3>
         <button id="gsetCloseBtn" class="icon-btn" title="Close">
           <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>

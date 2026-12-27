@@ -296,15 +296,15 @@ function patchIndexHtml() {
   }
   header {
     padding-top: env(safe-area-inset-top, 0px) !important;
-    height: calc(50px + env(safe-area-inset-top, 0px)) !important;
+    height: calc(var(--ls-header-h, 50px) + var(--ls-safe-top, env(safe-area-inset-top, 0px))) !important;
   }
   .home-topbar {
     padding-top: env(safe-area-inset-top, 0px) !important;
     height: calc(56px + env(safe-area-inset-top, 0px)) !important;
   }
   .ed-status {
-    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
-    min-height: calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    min-height: calc(24px + env(safe-area-inset-bottom, 0px));
   }
   #mobileViewSwitchBar {
     padding-left: max(8px, env(safe-area-inset-left, 0px)) !important;
@@ -462,7 +462,7 @@ function writeServiceWorker() {
  */
 'use strict';
 
-const CACHE_VERSION = 'lotusx-full-pwa-v11-1.1.0';
+const CACHE_VERSION = 'lotusx-full-pwa-v12-1.1.0';
 
 const PRECACHE_URLS = ${JSON.stringify(precacheUrls, null, 2)};
 

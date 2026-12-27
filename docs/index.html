@@ -107,6 +107,7 @@
       scroll-behavior: smooth;
       background: var(--bg);
       color-scheme: light;
+      overflow-x: clip;
     }
 
     body {
@@ -115,7 +116,7 @@
       color: var(--ink);
       line-height: 1.6;
       min-height: 100dvh;
-      overflow-x: hidden;
+      overflow-x: clip;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
     }
@@ -194,6 +195,7 @@
       top: 0;
       z-index: 40;
       width: 100%;
+      padding-top: env(safe-area-inset-top, 0px);
       border-bottom: 1px solid transparent;
       background: rgba(250, 249, 254, 0.72);
       backdrop-filter: blur(18px);
@@ -210,7 +212,7 @@
     .nav-inner {
       max-width: var(--max-w);
       margin: 0 auto;
-      padding: 12px 20px;
+      padding: 12px max(20px, env(safe-area-inset-right, 0px)) 12px max(20px, env(safe-area-inset-left, 0px));
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -766,6 +768,7 @@
       border: 1px solid rgba(255, 255, 255, 0.12);
       box-shadow: var(--shadow-lg);
       overflow: hidden;
+      min-width: 0;
     }
 
     .preview-topbar {
@@ -842,6 +845,10 @@
     .preview-panel {
       display: grid;
       grid-template-columns: 1fr;
+    }
+
+    .preview-panel > * {
+      min-width: 0;
     }
 
     .preview-panel[hidden] {
@@ -1676,6 +1683,72 @@
       }
     }
 
+    @media (max-width: 480px) {
+      .hero {
+        padding: 34px 0 42px;
+      }
+
+      .hero-emblem-stage {
+        width: 152px;
+        height: 152px;
+        margin-bottom: 14px;
+      }
+
+      .hero-emblem-tilt {
+        width: 108px;
+        height: 108px;
+        border-radius: 28px;
+      }
+
+      .hero-emblem-card {
+        border-radius: 28px;
+      }
+
+      .preview-topbar {
+        padding: 10px 12px;
+        gap: 8px;
+      }
+
+      .preview-tab {
+        padding: 6px 10px;
+        font-size: 0.78rem;
+      }
+
+      .platform-actions .btn {
+        width: 100%;
+      }
+    }
+
+    @media (max-height: 500px) and (orientation: landscape) {
+      .nav-inner {
+        padding: 8px max(18px, env(safe-area-inset-right, 0px)) 8px max(18px, env(safe-area-inset-left, 0px));
+      }
+
+      .hero {
+        padding: 20px 0 28px;
+      }
+
+      .hero-emblem-stage {
+        width: 124px;
+        height: 124px;
+        margin-bottom: 10px;
+      }
+
+      .hero-emblem-tilt {
+        width: 88px;
+        height: 88px;
+        border-radius: 24px;
+      }
+
+      .hero-emblem-card {
+        border-radius: 24px;
+      }
+
+      .hero-lead {
+        margin-bottom: 18px;
+      }
+    }
+
     /* -----------------------------------------------------------------------
        Reduced Motion Accessibility
        ----------------------------------------------------------------------- */
@@ -2350,10 +2423,6 @@
                 >
                   <span>Download Android APK (v1.1.0)</span>
                 </a>
-                <a
-                  href="https://github.com/lotusxstudio/lotusxstudio.github.io/releases/latest"
-                  class="text-link"
-                >Release notes</a>
               </div>
             </article>
           </div>
@@ -2404,7 +2473,6 @@
         <nav class="footer-links" aria-label="Footer navigation">
           <a href="./app/">Open Web Studio</a>
           <a href="https://github.com/lotusxstudio/lotusxstudio.github.io/releases/latest/download/LoTusX-Studio-arm64.apk" download="LoTusX-Studio-arm64.apk">Android APK (v1.1.0)</a>
-          <a href="https://github.com/lotusxstudio/lotusxstudio.github.io/releases/latest">Releases</a>
           <a href="#benefits">Benefits</a>
           <a href="#templates">Templates</a>
           <a href="#install">Get LoTusX</a>
