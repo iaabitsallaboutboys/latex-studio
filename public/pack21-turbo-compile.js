@@ -55,8 +55,6 @@
     }
     [data-theme="dark"] #turboModeBtn.mode-full { color: #34d399; }
 
-    #statusPill { cursor: pointer; }
-
     #turboPop {
       position: fixed;
       z-index: 165;
@@ -308,6 +306,9 @@
     window.LSBus.on('after-compile', ({ data }) => {
       if (data && data.turbo) {
         lastTurbo = data.turbo;
+        if (typeof window.__lsUpdateLiveStatus === 'function') {
+          window.__lsUpdateLiveStatus({ turbo: data.turbo });
+        }
         if (!data.ok || data.cancelled || data.needsOnline) return;
         const extra = data.turbo.downloadedPkgs > 0
           ? `+${data.turbo.downloadedPkgs} pkgs`
@@ -317,10 +318,10 @@
           : `⚡ ${fmtTime(data.turbo.durationMs)} · ${data.turbo.modeLabel}`;
         setTimeout(() => {
           const stTxt = document.getElementById('statusText');
-          if (stTxt && !/error|fail|offline|internet|cancel/i.test(stTxt.textContent || '')) {
+          if (stTxt && !/error|fail|offline|internet|missing|setup|cancel/i.test(stTxt.textContent || '')) {
             stTxt.textContent = badge;
             const sp = document.getElementById('statusPill');
-            if (sp) sp.title = `${badge} (${extra}) — tap for Turbo stats`;
+            if (sp) sp.title = `${badge} (${extra}) — tap for live status & details`;
           }
         }, 90);
       }
@@ -338,7 +339,7 @@
     }
   }, true);
 
-  // Unified Frosted Popover (opened by clicking ⚡ Smart ▾ OR the Status Pill)
+  // Unified Frosted Popover (opened ONLY by clicking ⚡ Smart ▾ compile mode toggle)
   const pop = document.createElement('div');
   pop.id = 'turboPop';
   document.body.appendChild(pop);
@@ -346,6 +347,10 @@
   let turboPopSeq = 0;
   async function openTurboPop(anchor) {
     if (pop.classList.contains('open')) { turboPopSeq++; pop.classList.remove('open'); return; }
+    document.getElementById('lsStatusPop')?.classList.remove('open');
+    document.getElementById('statusPill')?.setAttribute('aria-expanded', 'false');
+    document.getElementById('lsNetPopover')?.classList.remove('open');
+    document.getElementById('lsWasmPopover')?.classList.remove('open');
     const mySeq = ++turboPopSeq;
     let info = null;
     if (typeof currentProject !== 'undefined' && currentProject) {
@@ -472,9 +477,7 @@
 
   modeBtn.onclick = (e) => { e.stopPropagation(); openTurboPop(modeBtn); };
   document.addEventListener('click', (e) => {
-    const pill = e.target.closest?.('#statusPill');
-    if (pill) { e.stopPropagation(); openTurboPop(pill); return; }
-    if (pop.classList.contains('open') && !pop.contains(e.target) && !e.target.closest('#turboModeBtn')) {
+    if (pop.classList.contains('open') && !pop.contains(e.target) && !e.target.closest?.('#turboModeBtn')) {
       pop.classList.remove('open');
     }
   });

@@ -72,6 +72,7 @@
     #diagPop,
     #smartLintPop,
     #turboPop,
+    #lsStatusPop,
     .qfile-pop,
     .outline-pop,
     #aiModelPop,
@@ -90,6 +91,7 @@
     #diagPop.open,
     #smartLintPop.open,
     #turboPop.open,
+    #lsStatusPop.open,
     .qfile-pop.open,
     .outline-pop.open,
     #aiModelPop.open {

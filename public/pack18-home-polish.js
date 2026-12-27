@@ -133,14 +133,25 @@
     #homeBody .proj-card .proj-thumb canvas,
     #homeBody .proj-card .proj-thumb img,
     #homeBody .proj-card .proj-preview canvas,
-    #homeBody .proj-card .proj-preview img {
-      transition: transform 0.34s var(--p18-ease);
+    #homeBody .proj-card .proj-preview img,
+    #homeBody .proj-card .proj-empty-paper .proj-paper-sheet,
+    #homeBody .proj-card .proj-thumb-skeleton .proj-skel-sheet {
+      transition: transform 0.34s var(--p18-ease), border-color 0.22s ease, box-shadow 0.22s ease;
     }
     #homeBody .proj-card:hover .proj-thumb canvas,
     #homeBody .proj-card:hover .proj-thumb img,
     #homeBody .proj-card:hover .proj-preview canvas,
     #homeBody .proj-card:hover .proj-preview img {
       transform: scale(1.038);
+    }
+    #homeBody .proj-card:hover .proj-empty-paper .proj-paper-sheet {
+      transform: translateY(-2px) scale(1.03);
+      border-color: rgba(129, 140, 248, 0.36);
+      box-shadow: 0 12px 26px rgba(15, 23, 42, 0.24);
+    }
+    [data-theme="light"] #homeBody .proj-card:hover .proj-empty-paper .proj-paper-sheet {
+      border-color: rgba(79, 70, 229, 0.28);
+      box-shadow: 0 10px 22px rgba(79, 70, 229, 0.12);
     }
 
     /* Status Corner Badges (Current + Pin Star) */
@@ -415,7 +426,7 @@
   function findBadgeEl(card) {
     return card.querySelector('.proj-badge, .proj-type, .proj-tag, .thumb-badge, .badge')
       || [...card.querySelectorAll('span, div')].find(el => {
-        if (el.children.length > 0) return false;
+        if (el.children.length > 0 || el.closest('.proj-empty-paper, .proj-thumb-skeleton')) return false;
         const t = el.textContent.trim();
         return /^(LaTeX|Beamer|Article|Thesis|Report|Book|Worksheet)$/i.test(t);
       })
@@ -427,7 +438,7 @@
       || [...card.querySelectorAll('div, p, span')].find(el => {
         if (el.children.length > 0 || el.classList.contains('proj-name') || el.classList.contains('p18-pretty-name')) return false;
         const t = el.textContent.trim();
-        return t && !/^\d+\s+files?$/i.test(t) && !/\bago\b|just now/i.test(t) && !/^(LaTeX|Beamer|Article|Thesis|Report|Book|Worksheet|Current)$/i.test(t) && el.closest('.proj-meta, .proj-info, .proj-foot, .proj-card') && !el.closest('.proj-thumb, .proj-preview, .proj-actions');
+        return t && !/^\d+\s+files?$/i.test(t) && !/\bago\b|just now/i.test(t) && !/^(LaTeX|Beamer|Article|Thesis|Report|Book|Worksheet|Current)$/i.test(t) && el.closest('.proj-meta, .proj-info, .proj-foot, .proj-card') && !el.closest('.proj-thumb, .proj-preview, .proj-actions, .proj-empty-paper, .proj-thumb-skeleton');
       })
       || null;
   }

@@ -500,13 +500,25 @@
       <div class="ls-nc-foot">
         <button id="lsNcLogBtn" type="button" class="ghost-btn" style="height:32px;font-size:12px;">View Log</button>
         <div class="ls-nc-foot-right">
-          <button id="lsNcDismissBtn" type="button" class="ghost-btn" style="height:32px;font-size:12px;">Dismiss</button>
+          <button id="lsNcDismissBtn" type="button" class="ghost-btn" style="height:32px;font-size:12px;">Later</button>
           <button id="lsNcRetryBtn" type="button" class="primary" style="height:32px;padding:0 15px;font-size:12.2px;">Retry Compile</button>
         </div>
       </div>
     </div>
   `;
   document.body.appendChild(modal);
+
+  let lastNeedsOnlineData = null;
+
+  function nudgeNetCard() {
+    const card = modal.querySelector('.ls-nc-card');
+    if (!card) return;
+    card.style.transition = 'transform 0.1s ease, border-color 0.15s ease';
+    card.style.transform = 'translateX(-4px)';
+    setTimeout(() => { card.style.transform = 'translateX(4px)'; }, 80);
+    setTimeout(() => { card.style.transform = 'translateX(-2px)'; }, 160);
+    setTimeout(() => { card.style.transform = ''; }, 240);
+  }
 
   function syncModalLiveBanner() {
     if (!modal.classList.contains('open')) return;
@@ -528,20 +540,36 @@
     }
   }
 
-  function closeNeedsOnlineModal() {
+  function closeNeedsOnlineModal(userDeferred = true) {
     modal.classList.remove('open');
     if (modalWatchTimer) {
       clearInterval(modalWatchTimer);
       modalWatchTimer = null;
     }
+    if (userDeferred && lastNeedsOnlineData && typeof window.__lsUpdateLiveStatus === 'function') {
+      const resources = Array.isArray(lastNeedsOnlineData.missingResources) && lastNeedsOnlineData.missingResources.length
+        ? lastNeedsOnlineData.missingResources
+        : (Array.isArray(lastNeedsOnlineData.missingPackages) ? lastNeedsOnlineData.missingPackages : []);
+      window.__lsUpdateLiveStatus({
+        needsOnline: true,
+        missingResources: resources.filter(Boolean),
+        offlineReason: String(lastNeedsOnlineData.offlineReason || '').trim(),
+        dismissedByUser: true
+      });
+    }
   }
 
   function openNeedsOnlineModal(data) {
+    lastNeedsOnlineData = data || lastNeedsOnlineData || {};
+    const d = lastNeedsOnlineData;
     const descEl = document.getElementById('lsNcDesc');
     const chipsWrap = document.getElementById('lsNcChipsWrap');
     const chipsEl = document.getElementById('lsNcChips');
-    const resources = Array.isArray(data?.missingResources) ? data.missingResources.filter(Boolean) : [];
-    const offlineReason = String(data?.offlineReason || '').trim();
+    const resources = (Array.isArray(d?.missingResources) && d.missingResources.length
+      ? d.missingResources
+      : (Array.isArray(d?.missingPackages) ? d.missingPackages : [])
+    ).filter(Boolean);
+    const offlineReason = String(d?.offlineReason || '').trim();
     const looksOffline = !netState.online || /not cached|offline|no internet/i.test(offlineReason);
 
     if (looksOffline) {
@@ -562,6 +590,15 @@
       chipsEl.innerHTML = '';
     }
 
+    if (typeof window.__lsUpdateLiveStatus === 'function') {
+      window.__lsUpdateLiveStatus({
+        needsOnline: true,
+        missingResources: resources,
+        offlineReason,
+        dismissedByUser: false
+      });
+    }
+
     modal.classList.add('open');
     syncModalLiveBanner();
 
@@ -571,16 +608,18 @@
       if (!netState.online) probeNetwork(true);
     }, 4000);
   }
+  window.openMissingPackagesPrompt = () => openNeedsOnlineModal(lastNeedsOnlineData);
 
-  document.getElementById('lsNcCloseBtn').onclick = closeNeedsOnlineModal;
-  document.getElementById('lsNcDismissBtn').onclick = closeNeedsOnlineModal;
-  modal.addEventListener('click', (e) => { if (e.target === modal) closeNeedsOnlineModal(); });
+  document.getElementById('lsNcCloseBtn').onclick = () => closeNeedsOnlineModal(true);
+  document.getElementById('lsNcDismissBtn').onclick = () => closeNeedsOnlineModal(true);
+  // Never dismiss missing-packages prompt on accidental backdrop tap — require explicit button
+  modal.addEventListener('click', (e) => { if (e.target === modal) nudgeNetCard(); });
   document.getElementById('lsNcLogBtn').onclick = () => {
-    closeNeedsOnlineModal();
+    closeNeedsOnlineModal(true);
     document.getElementById('logDrawer')?.classList.add('open');
   };
   document.getElementById('lsNcRetryBtn').onclick = async () => {
-    closeNeedsOnlineModal();
+    closeNeedsOnlineModal(false);
     await probeNetwork(true);
     if (typeof window.saveAndCompile === 'function') {
       window.saveAndCompile(false);
@@ -588,7 +627,7 @@
   };
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      if (modal.classList.contains('open')) { e.preventDefault(); closeNeedsOnlineModal(); }
+      if (modal.classList.contains('open')) { e.preventDefault(); e.stopImmediatePropagation(); nudgeNetCard(); }
       else if (popover.classList.contains('open')) closeNetPopover();
     }
   }, true);

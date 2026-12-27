@@ -302,12 +302,177 @@
       justify-content: center;
     }
     [data-theme="light"] .proj-thumb { background: #e8edf5; }
-    .proj-thumb canvas { max-width: 92%; max-height: 92%; object-fit: contain; background: #fff; border-radius: 3px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
-    .proj-code-snip {
-      width: 100%; height: 100%; padding: 10px 12px;
-      font-family: monospace; font-size: 10px; line-height: 1.45;
-      color: var(--muted); white-space: pre; overflow: hidden;
-      background: linear-gradient(180deg, var(--bg) 0%, var(--panel) 100%);
+    .proj-thumb canvas,
+    .proj-thumb img.proj-thumb-img {
+      max-width: 92%;
+      max-height: 92%;
+      object-fit: contain;
+      background: #fff;
+      border-radius: 3px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+      position: relative;
+      z-index: 2;
+      opacity: 0;
+      transition: opacity 0.24s ease;
+    }
+    .proj-thumb canvas.loaded,
+    .proj-thumb img.proj-thumb-img.loaded {
+      opacity: 1;
+    }
+
+    @keyframes lsThumbShimmer {
+      0%   { background-position: -180% 0; }
+      100% { background-position: 180% 0; }
+    }
+    @keyframes lsThumbGlow {
+      0%, 100% { box-shadow: 0 4px 16px rgba(99, 102, 241, 0.14), 0 0 0 1px rgba(129, 140, 248, 0.2); }
+      50%      { box-shadow: 0 6px 24px rgba(99, 102, 241, 0.28), 0 0 0 1px rgba(129, 140, 248, 0.38); }
+    }
+    .proj-thumb-skeleton {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1;
+      background: radial-gradient(circle at 50% 45%, rgba(99, 102, 241, 0.14), transparent 70%);
+    }
+    [data-theme="light"] .proj-thumb-skeleton {
+      background: radial-gradient(circle at 50% 45%, rgba(79, 70, 229, 0.09), transparent 72%);
+    }
+    .proj-skel-sheet {
+      width: 92px;
+      height: 120px;
+      border-radius: 5px;
+      padding: 13px 11px;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      background: linear-gradient(105deg, rgba(255, 255, 255, 0.05) 20%, rgba(129, 140, 248, 0.18) 45%, rgba(255, 255, 255, 0.05) 70%), rgba(19, 24, 38, 0.92);
+      background-size: 260% 100%;
+      animation: lsThumbShimmer 1.65s linear infinite, lsThumbGlow 2.4s ease-in-out infinite;
+    }
+    [data-theme="light"] .proj-skel-sheet {
+      background: linear-gradient(105deg, rgba(255, 255, 255, 0.72) 20%, rgba(224, 231, 255, 0.95) 45%, rgba(255, 255, 255, 0.72) 70%), #f8fafc;
+      background-size: 260% 100%;
+      box-shadow: 0 5px 18px rgba(79, 70, 229, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.07);
+    }
+    .proj-skel-bar {
+      height: 5px;
+      border-radius: 3px;
+      background: rgba(148, 163, 184, 0.24);
+    }
+    [data-theme="light"] .proj-skel-bar {
+      background: rgba(100, 116, 139, 0.18);
+    }
+    .proj-skel-bar.title { height: 7px; width: 72%; margin-bottom: 4px; background: rgba(129, 140, 248, 0.34); }
+    .proj-skel-bar.short { width: 58%; }
+    .proj-skel-bar.med { width: 84%; }
+    .proj-skel-bar.full { width: 100%; }
+    .proj-thumb-skeleton.compact .proj-skel-sheet {
+      width: 34px;
+      height: 44px;
+      padding: 6px 5px;
+      gap: 3px;
+      border-radius: 3px;
+    }
+    .proj-thumb-skeleton.compact .proj-skel-bar { height: 3px; }
+    .proj-thumb-skeleton.compact .proj-skel-bar.title { height: 4px; margin-bottom: 1px; }
+
+    .proj-empty-paper {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      box-sizing: border-box;
+      background: linear-gradient(180deg, rgba(15, 19, 30, 0.55) 0%, rgba(9, 11, 16, 0.85) 100%);
+    }
+    [data-theme="light"] .proj-empty-paper {
+      background: linear-gradient(180deg, #edf1f8 0%, #e4eaf4 100%);
+    }
+    .proj-paper-sheet {
+      position: relative;
+      width: 102px;
+      height: 126px;
+      border-radius: 5px;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      background: linear-gradient(160deg, #181e2f 0%, #121725 100%);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 10px 8px;
+      text-align: center;
+      box-sizing: border-box;
+      overflow: hidden;
+    }
+    .proj-paper-sheet::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 16px;
+      height: 16px;
+      background: linear-gradient(225deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.11) 50%, transparent 51%);
+      pointer-events: none;
+    }
+    [data-theme="light"] .proj-paper-sheet {
+      background: linear-gradient(160deg, #ffffff 0%, #f8fafc 100%);
+      border-color: rgba(15, 23, 42, 0.1);
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.1);
+    }
+    [data-theme="light"] .proj-paper-sheet::after {
+      background: linear-gradient(225deg, rgba(15, 23, 42, 0.08) 0%, rgba(15, 23, 42, 0.08) 50%, transparent 51%);
+    }
+    .proj-paper-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(129, 140, 248, 0.14);
+      color: #a5b4fc;
+      border: 1px solid rgba(129, 140, 248, 0.24);
+    }
+    [data-theme="light"] .proj-paper-icon {
+      background: rgba(79, 70, 229, 0.08);
+      color: #4f46e5;
+      border-color: rgba(79, 70, 229, 0.18);
+    }
+    .proj-paper-icon svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .proj-paper-label {
+      font-size: 9.2px;
+      line-height: 1.28;
+      color: var(--muted, #94a3b8);
+      font-weight: 500;
+      letter-spacing: 0.01em;
+    }
+    .proj-empty-paper.compact { padding: 4px; }
+    .proj-empty-paper.compact .proj-paper-sheet {
+      width: 36px;
+      height: 44px;
+      border-radius: 3px;
+      padding: 4px;
+      gap: 0;
+    }
+    .proj-empty-paper.compact .proj-paper-sheet::after { width: 8px; height: 8px; }
+    .proj-empty-paper.compact .proj-paper-icon {
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      border: none;
+      background: transparent;
+    }
+    .proj-empty-paper.compact .proj-paper-icon svg { width: 14px; height: 14px; }
+    .proj-empty-paper.compact .proj-paper-label { display: none; }
+    @media (prefers-reduced-motion: reduce) {
+      .proj-skel-sheet { animation: none; }
     }
     .proj-badge {
       position: absolute; top: 8px; right: 8px; font-size: 10px; font-weight: 600;
@@ -337,11 +502,17 @@
     .proj-row-thumb {
       width: 82px; height: 54px; border-radius: 6px; background: #090b10;
       border: 1px solid var(--border); overflow: hidden; flex-shrink: 0;
+      position: relative;
       display: flex; align-items: center; justify-content: center;
     }
     [data-theme="light"] .proj-row-thumb { background: #e8edf5; }
-    .proj-row-thumb canvas { max-width: 94%; max-height: 94%; background: #fff; border-radius: 2px; }
-    .proj-row-thumb .proj-code-snip { font-size: 7.5px; padding: 4px 5px; line-height: 1.3; }
+    .proj-row-thumb canvas,
+    .proj-row-thumb img.proj-thumb-img {
+      max-width: 94%; max-height: 94%; background: #fff; border-radius: 2px;
+      position: relative; z-index: 2; opacity: 0; transition: opacity 0.24s ease;
+    }
+    .proj-row-thumb canvas.loaded,
+    .proj-row-thumb img.proj-thumb-img.loaded { opacity: 1; }
     .proj-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
     .proj-row-top { display: flex; align-items: center; gap: 8px; }
     .proj-pill { font-size: 10.5px; padding: 1px 7px; border-radius: 99px; background: var(--accent-soft); color: var(--text); font-weight: 500; }
@@ -1299,6 +1470,45 @@
   let thumbInFlight = 0;
   let thumbObserver = null;
 
+  function getDocTypeIconSvg(docType) {
+    const t = String(docType || '').toLowerCase();
+    if (t.includes('beamer') || t.includes('slide') || t.includes('presentation')) {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>';
+    }
+    if (t.includes('book') || t.includes('thesis') || t.includes('report')) {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>';
+    }
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>';
+  }
+
+  function createThumbSkeleton(isRow = false) {
+    const skel = document.createElement('div');
+    skel.className = 'proj-thumb-skeleton' + (isRow ? ' compact' : '');
+    skel.setAttribute('aria-hidden', 'true');
+    skel.innerHTML = `
+      <div class="proj-skel-sheet">
+        <div class="proj-skel-bar title"></div>
+        <div class="proj-skel-bar full"></div>
+        <div class="proj-skel-bar med"></div>
+        <div class="proj-skel-bar full"></div>
+        <div class="proj-skel-bar short"></div>
+      </div>
+    `;
+    return skel;
+  }
+
+  function createEmptyPaperPreview(docType, isRow = false) {
+    const wrap = document.createElement('div');
+    wrap.className = 'proj-empty-paper' + (isRow ? ' compact' : '');
+    wrap.innerHTML = `
+      <div class="proj-paper-sheet">
+        <div class="proj-paper-icon">${getDocTypeIconSvg(docType)}</div>
+        ${isRow ? '' : '<div class="proj-paper-label">No PDF preview yet</div>'}
+      </div>
+    `;
+    return wrap;
+  }
+
   function cacheThumbDataUrl(url, dataUrl) {
     if (pdfThumbCache.size >= 40) {
       const firstKey = pdfThumbCache.keys().next().value;
@@ -1312,7 +1522,7 @@
       const task = thumbQueue.shift();
       if (!task.canvas.isConnected) continue;
       thumbInFlight++;
-      renderPdfThumbNow(task.canvas, task.url, task.targetWidth)
+      renderPdfThumbNow(task.canvas, task.url, task.targetWidth, task.meta)
         .finally(() => {
           thumbInFlight--;
           pumpThumbQueue();
@@ -1320,13 +1530,21 @@
     }
   }
 
-  async function renderPdfThumbNow(canvas, url, targetWidth) {
+  async function renderPdfThumbNow(canvas, url, targetWidth, meta = {}) {
+    const thumb = meta.thumb || canvas.parentNode;
+    const isRow = Boolean(meta.isRow);
+    const docType = meta.docType || 'LaTeX';
+    const clearSkel = () => {
+      if (thumb) thumb.querySelectorAll('.proj-thumb-skeleton').forEach(el => el.remove());
+    };
+
     if (pdfThumbCache.has(url)) {
       const img = document.createElement('img');
+      img.className = 'proj-thumb-img loaded';
       img.src = pdfThumbCache.get(url);
       img.alt = '';
-      img.style.cssText = 'max-width:92%;max-height:92%;object-fit:contain;background:#fff;border-radius:3px;box-shadow:0 6px 18px rgba(0,0,0,0.35);';
       if (canvas.parentNode) canvas.replaceWith(img);
+      clearSkel();
       return;
     }
     try {
@@ -1338,33 +1556,53 @@
       canvas.width = Math.floor(vp.width);
       canvas.height = Math.floor(vp.height);
       await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+      canvas.classList.add('loaded');
+      clearSkel();
       try { cacheThumbDataUrl(url, canvas.toDataURL('image/jpeg', 0.8)); } catch {}
     } catch {
       canvas.remove();
+      clearSkel();
+      if (thumb && !thumb.querySelector('.proj-empty-paper')) {
+        const badge = thumb.querySelector('.proj-badge');
+        const emptyEl = createEmptyPaperPreview(docType, isRow);
+        if (badge) thumb.insertBefore(emptyEl, badge);
+        else thumb.appendChild(emptyEl);
+      }
     }
   }
 
-  function queuePdfThumb(canvas, url, targetWidth) {
+  function queuePdfThumb(canvas, url, targetWidth, meta = {}) {
     if (pdfThumbCache.has(url)) {
-      renderPdfThumbNow(canvas, url, targetWidth);
+      renderPdfThumbNow(canvas, url, targetWidth, meta);
       return;
     }
     canvas.dataset.thumbUrl = url;
     canvas.dataset.thumbWidth = String(targetWidth);
+    canvas.dataset.thumbDocType = meta.docType || 'LaTeX';
+    canvas.dataset.thumbIsRow = meta.isRow ? '1' : '0';
     if (!thumbObserver && typeof IntersectionObserver === 'function') {
       thumbObserver = new IntersectionObserver((entries) => {
         for (const ent of entries) {
           if (!ent.isIntersecting) continue;
           const cv = ent.target;
           thumbObserver.unobserve(cv);
-          thumbQueue.push({ canvas: cv, url: cv.dataset.thumbUrl, targetWidth: Number(cv.dataset.thumbWidth) || 320 });
+          thumbQueue.push({
+            canvas: cv,
+            url: cv.dataset.thumbUrl,
+            targetWidth: Number(cv.dataset.thumbWidth) || 320,
+            meta: {
+              thumb: cv.parentNode,
+              docType: cv.dataset.thumbDocType || 'LaTeX',
+              isRow: cv.dataset.thumbIsRow === '1'
+            }
+          });
           pumpThumbQueue();
         }
       }, { root: document.getElementById('homeBody'), rootMargin: '160px' });
     }
     if (thumbObserver) thumbObserver.observe(canvas);
     else {
-      thumbQueue.push({ canvas, url, targetWidth });
+      thumbQueue.push({ canvas, url, targetWidth, meta });
       pumpThumbQueue();
     }
   }
@@ -1479,14 +1717,14 @@
         const thumb = document.createElement('div');
         thumb.className = 'proj-thumb';
         if (p.pdfUrl) {
+          if (!pdfThumbCache.has(p.pdfUrl)) {
+            thumb.appendChild(createThumbSkeleton(false));
+          }
           const cv = document.createElement('canvas');
           thumb.appendChild(cv);
-          queuePdfThumb(cv, p.pdfUrl, 340);
+          queuePdfThumb(cv, p.pdfUrl, 340, { thumb, docType: p.docType || 'LaTeX', isRow: false });
         } else {
-          const pre = document.createElement('div');
-          pre.className = 'proj-code-snip';
-          pre.textContent = p.snippet || '% Empty LaTeX project';
-          thumb.appendChild(pre);
+          thumb.appendChild(createEmptyPaperPreview(p.docType || 'LaTeX', false));
         }
         const badge = document.createElement('span');
         badge.className = 'proj-badge';
@@ -1531,14 +1769,14 @@
         const thumb = document.createElement('div');
         thumb.className = 'proj-row-thumb';
         if (p.pdfUrl) {
+          if (!pdfThumbCache.has(p.pdfUrl)) {
+            thumb.appendChild(createThumbSkeleton(true));
+          }
           const cv = document.createElement('canvas');
           thumb.appendChild(cv);
-          queuePdfThumb(cv, p.pdfUrl, 140);
+          queuePdfThumb(cv, p.pdfUrl, 140, { thumb, docType: p.docType || 'LaTeX', isRow: true });
         } else {
-          const pre = document.createElement('div');
-          pre.className = 'proj-code-snip';
-          pre.textContent = p.snippet || '% Empty';
-          thumb.appendChild(pre);
+          thumb.appendChild(createEmptyPaperPreview(p.docType || 'LaTeX', true));
         }
 
         const main = document.createElement('div');
@@ -1555,7 +1793,7 @@
 
         const sub = document.createElement('div');
         sub.className = 'proj-sub';
-        sub.textContent = p.title || (p.snippet ? p.snippet.split('\n')[0] : 'No preview');
+        sub.textContent = p.title || p.mainTex || 'LaTeX Document';
         main.append(top, sub);
 
         const meta = document.createElement('div');

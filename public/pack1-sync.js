@@ -889,6 +889,36 @@
     }
   };
 
+  function emitLiveStatus(patch) {
+    if (!patch || typeof patch !== 'object') return;
+    if (typeof window.__lsUpdateLiveStatus === 'function') {
+      window.__lsUpdateLiveStatus(patch);
+      return;
+    }
+    window.__lsStatusStore = Object.assign(window.__lsStatusStore || {}, patch);
+    try { window.dispatchEvent(new CustomEvent('ls-status-change', { detail: patch })); } catch {}
+  }
+
+  function extractFirstErrorInfo(diags, logText) {
+    const errDiag = (Array.isArray(diags) ? diags : []).find(d => d && d.severity === 'error');
+    if (errDiag) {
+      return {
+        message: String(errDiag.message || errDiag.text || '').trim().slice(0, 260),
+        line: errDiag.line || null,
+        file: errDiag.file || ''
+      };
+    }
+    const raw = String(logText || '');
+    const bangM = raw.match(/^!\s*(.+)$/m);
+    if (bangM) {
+      const lineM = raw.slice(bangM.index || 0).match(/^l\.(\d+)\b/m);
+      return { message: bangM[1].trim().slice(0, 260), line: lineM ? Number(lineM[1]) : null, file: '' };
+    }
+    const errM = raw.match(/^(.*error:.*)$/im);
+    if (errM) return { message: errM[1].trim().slice(0, 260), line: null, file: '' };
+    return { message: '', line: null, file: '' };
+  }
+
   window.saveAndCompile = async function(isAuto = false) {
     if (!currentProject) return;
     if (compilingNow) {
@@ -904,10 +934,30 @@
 
     const compileStartMs = Date.now();
     const baseLabel = isAuto ? 'Auto-compiling' : 'Compiling';
+    emitLiveStatus({
+      compiling: true,
+      compileStartedAt: compileStartMs,
+      elapsedMs: 0,
+      rawPhase: baseLabel,
+      project: compileProj,
+      mainFile: document.getElementById('mainFileSelect')?.value || 'main.tex',
+      needsOnline: false,
+      missingResources: [],
+      offlineReason: '',
+      errorCount: 0,
+      warningCount: 0,
+      firstError: '',
+      firstErrorLine: null,
+      firstErrorFile: ''
+    });
+
     const updateElapsed = () => {
-      const secs = Math.max(0, Math.floor((Date.now() - compileStartMs) / 1000));
+      if (!compilingNow) return;
+      const elapsedMs = Math.max(0, Date.now() - compileStartMs);
+      const secs = Math.floor(elapsedMs / 1000);
       const phase = window.__lsCompilePhase || `${baseLabel}…`;
       setStatus(secs > 0 ? `${phase} · ${secs}s` : phase, 'busy');
+      emitLiveStatus({ compiling: true, elapsedMs, rawPhase: window.__lsCompilePhase || baseLabel });
     };
     updateElapsed();
     clearInterval(compileTickTimer);
@@ -916,7 +966,15 @@
     try {
       const saved = await saveCurrentFile();
       if (saved === false) {
+        clearInterval(compileTickTimer);
+        compileTickTimer = null;
+        compilingNow = false;
         setStatus('Save failed — compile aborted', 'err');
+        emitLiveStatus({
+          compiling: false,
+          errorCount: 1,
+          firstError: 'Save failed — compile aborted before running LaTeX.'
+        });
         return;
       }
       if (currentProject !== compileProj) return;
@@ -929,6 +987,8 @@
       if (activeCompileAbort) fetchOpts.signal = activeCompileAbort.signal;
 
       const res = await fetch(`/api/projects/${encodeURIComponent(compileProj)}/compile`, fetchOpts);
+      clearInterval(compileTickTimer);
+      compileTickTimer = null;
       const rawText = await res.text().catch(() => '');
       let data = {};
       try {
@@ -940,6 +1000,9 @@
 
       if (currentProject !== compileProj) return;
 
+      compilingNow = false;
+      window.__lsCompilePhase = '';
+
       lastCompilerLog = data.log || data.error || '';
       currentDiagnostics = Array.isArray(data.diagnostics) ? data.diagnostics : [];
       diagCycleIdx = 0;
@@ -947,15 +1010,39 @@
       renderClickableLog(lastCompilerLog);
       applyDiagnosticsToEditor();
 
+      const errDiags = currentDiagnostics.filter(d => d.severity === 'error');
+      const warnDiags = currentDiagnostics.filter(d => d.severity === 'warning');
+      const firstErr = extractFirstErrorInfo(currentDiagnostics, lastCompilerLog);
+      const missingRes = (Array.isArray(data.missingResources) && data.missingResources.length)
+        ? data.missingResources
+        : (Array.isArray(data.missingPackages) ? data.missingPackages : []);
+      const buildMs = data.durationMs || (Date.now() - compileStartMs);
+
       if (data && data.cancelled) {
         setStatus('Compile cancelled', '');
+        emitLiveStatus({ compiling: false, rawPhase: 'Cancelled', elapsedMs: buildMs, statusClass: '', statusText: 'Compile cancelled' });
         return;
       }
 
       if (data.ok && data.pdfUrl) {
         currentPdfUrl = data.pdfUrl;
-        const errCnt = currentDiagnostics.filter(d => d.severity === 'error').length;
+        const errCnt = errDiags.length;
         setStatus(errCnt ? `Compiled (${errCnt} err)` : (isAuto ? 'Auto-compiled' : 'Compiled'), errCnt ? 'err' : 'ok');
+        emitLiveStatus({
+          compiling: false,
+          lastCompileAt: Date.now(),
+          durationMs: buildMs,
+          rawPhase: '',
+          errorCount: errCnt,
+          warningCount: warnDiags.length,
+          firstError: firstErr.message,
+          firstErrorLine: firstErr.line,
+          firstErrorFile: firstErr.file,
+          needsOnline: false,
+          missingResources: [],
+          offlineReason: '',
+          turbo: data.turbo || null
+        });
         await renderPdf(data.pdfUrl);
         if (!isAuto && currentProject === compileProj) {
           const pdfBase = data.pdfName || '';
@@ -963,19 +1050,57 @@
           if (!hasPdfNode) await loadFiles();
         }
       } else if (data.needsOnline) {
-        setStatus('Internet needed for packs', 'err');
+        setStatus('Missing resources', 'warn');
+        emitLiveStatus({
+          compiling: false,
+          lastCompileAt: Date.now(),
+          durationMs: buildMs,
+          rawPhase: '',
+          needsOnline: true,
+          missingResources: missingRes,
+          offlineReason: data.offlineReason || '',
+          errorCount: errDiags.length,
+          warningCount: warnDiags.length,
+          firstError: firstErr.message,
+          firstErrorLine: firstErr.line,
+          firstErrorFile: firstErr.file,
+          turbo: data.turbo || null
+        });
         // Pack 31 displays the dedicated Online Needed modal (with a "View Log" button)
       } else {
         setStatus('Compile Error', 'err');
+        emitLiveStatus({
+          compiling: false,
+          lastCompileAt: Date.now(),
+          durationMs: buildMs,
+          rawPhase: '',
+          needsOnline: false,
+          errorCount: Math.max(1, errDiags.length),
+          warningCount: warnDiags.length,
+          firstError: firstErr.message || 'LaTeX compilation failed — open Compiler Logs for details.',
+          firstErrorLine: firstErr.line,
+          firstErrorFile: firstErr.file,
+          turbo: data.turbo || null
+        });
         if (!isAuto) document.getElementById('logDrawer').classList.add('open');
       }
     } catch (err) {
       if (err && err.name === 'AbortError') {
         setStatus('Compile cancelled', '');
+        emitLiveStatus({ compiling: false, rawPhase: 'Cancelled', statusClass: '', statusText: 'Compile cancelled' });
       } else {
         setStatus('Error', 'err');
         lastCompilerLog = err.message;
         renderClickableLog(err.message);
+        emitLiveStatus({
+          compiling: false,
+          lastCompileAt: Date.now(),
+          durationMs: Date.now() - compileStartMs,
+          rawPhase: '',
+          errorCount: 1,
+          warningCount: 0,
+          firstError: (err && err.message) ? err.message : 'Unexpected compile error.'
+        });
         if (!isAuto) document.getElementById('logDrawer').classList.add('open');
       }
     } finally {

@@ -19,6 +19,21 @@
       overflow: hidden !important;
       justify-content: flex-start !important;
       box-sizing: border-box !important;
+      cursor: pointer !important;
+      user-select: none !important;
+      transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
+    }
+    #statusPill:hover {
+      border-color: var(--border-strong, rgba(255, 255, 255, 0.24));
+      background: rgba(255, 255, 255, 0.07);
+    }
+    [data-theme="light"] #statusPill:hover {
+      background: rgba(15, 23, 42, 0.06);
+      border-color: rgba(15, 23, 42, 0.2);
+    }
+    #statusPill:focus-visible {
+      outline: 2px solid var(--accent, #6366f1);
+      outline-offset: 2px;
     }
     #statusText {
       display: block !important;
@@ -27,6 +42,60 @@
       overflow: hidden !important;
       text-overflow: ellipsis !important;
       white-space: nowrap !important;
+    }
+    #statusPill .ls-sp-caret {
+      width: 11px;
+      height: 11px;
+      flex: 0 0 11px;
+      opacity: 0.55;
+      transition: opacity 0.15s ease, transform 0.16s ease;
+    }
+    #statusPill:hover .ls-sp-caret,
+    #statusPill.err .ls-sp-caret,
+    #statusPill.warn .ls-sp-caret {
+      opacity: 0.95;
+    }
+    #statusPill[aria-expanded="true"] .ls-sp-caret {
+      transform: rotate(180deg);
+      opacity: 1;
+    }
+
+    @keyframes lsPillAttentionErr {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(248, 113, 113, 0.28); }
+      50%      { box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.16); }
+    }
+    @keyframes lsPillAttentionWarn {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.30); }
+      50%      { box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.16); }
+    }
+    .status-pill.warn {
+      color: #fde68a;
+      border-color: rgba(245, 158, 11, 0.45);
+      background: rgba(245, 158, 11, 0.13);
+      animation: lsPillAttentionWarn 2.4s ease-in-out infinite;
+    }
+    .status-pill.warn .status-dot {
+      background: #f59e0b;
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.75);
+    }
+    [data-theme="light"] .status-pill.warn {
+      color: #b45309;
+      border-color: rgba(217, 119, 6, 0.42);
+      background: rgba(245, 158, 11, 0.12);
+    }
+    .status-pill.err {
+      animation: lsPillAttentionErr 2.2s ease-in-out infinite;
+    }
+    .status-pill.err:hover {
+      background: rgba(248, 113, 113, 0.18) !important;
+      border-color: rgba(248, 113, 113, 0.62) !important;
+    }
+    .status-pill.warn:hover {
+      background: rgba(245, 158, 11, 0.22) !important;
+      border-color: rgba(245, 158, 11, 0.65) !important;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .status-pill.err, .status-pill.warn { animation: none; }
     }
     @media (max-width: 720px) {
       #statusPill {
@@ -44,6 +113,198 @@
         flex: 0 0 78px !important;
         padding: 0 6px !important;
       }
+      #statusPill .ls-sp-caret { display: none; }
+    }
+
+    /* ---------- NON-DISMISSING SETUP MODAL NUDGE ---------- */
+    @keyframes p29CardNudge {
+      0%, 100% { transform: translateX(0); }
+      20%      { transform: translateX(-5px); }
+      40%      { transform: translateX(5px); }
+      60%      { transform: translateX(-3px); }
+      80%      { transform: translateX(3px); }
+    }
+    .p29-card.p29-nudge {
+      animation: p29CardNudge 0.34s ease;
+      border-color: rgba(245, 158, 11, 0.65) !important;
+    }
+
+    /* ---------- DEDICATED LIVE STATUS & DETAILS POPOVER ---------- */
+    #lsStatusPop {
+      position: fixed;
+      z-index: 168;
+      width: 344px;
+      max-width: calc(100vw - 20px);
+      max-height: calc(100vh - 76px);
+      overflow-y: auto;
+      overflow-x: hidden;
+      box-sizing: border-box;
+      padding: 13px 14px;
+      border-radius: 14px;
+      background: rgba(16, 20, 30, 0.97);
+      backdrop-filter: blur(20px) saturate(160%);
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
+      border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.14));
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.58);
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--text);
+    }
+    [data-theme="light"] #lsStatusPop {
+      background: rgba(255, 255, 255, 0.98);
+      border-color: rgba(15, 23, 42, 0.12);
+      box-shadow: 0 18px 44px rgba(15, 23, 42, 0.16);
+      color: #0f172a;
+    }
+    #lsStatusPop.open {
+      display: flex;
+      animation: lsMenuUnfurl 0.17s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    }
+    .ls-sp-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .ls-sp-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 680;
+      min-width: 0;
+    }
+    .ls-sp-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--faint, #64748b);
+      flex-shrink: 0;
+    }
+    .ls-sp-dot.ok { background: #10b981; box-shadow: 0 0 8px rgba(16, 185, 129, 0.7); }
+    .ls-sp-dot.err { background: #f87171; box-shadow: 0 0 8px rgba(248, 113, 113, 0.75); }
+    .ls-sp-dot.warn { background: #f59e0b; box-shadow: 0 0 8px rgba(245, 158, 11, 0.75); }
+    .ls-sp-dot.busy { background: #818cf8; box-shadow: 0 0 8px rgba(129, 140, 248, 0.8); animation: pulse 1s infinite; }
+    .ls-sp-badge {
+      font-size: 10.2px;
+      font-weight: 650;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .ls-sp-badge.ok { background: rgba(16, 185, 129, 0.14); border-color: rgba(16, 185, 129, 0.34); color: #34d399; }
+    .ls-sp-badge.err { background: rgba(248, 113, 113, 0.15); border-color: rgba(248, 113, 113, 0.38); color: #fca5a5; }
+    .ls-sp-badge.warn { background: rgba(245, 158, 11, 0.15); border-color: rgba(245, 158, 11, 0.38); color: #fbbf24; }
+    .ls-sp-badge.busy { background: rgba(99, 102, 241, 0.16); border-color: rgba(129, 140, 248, 0.4); color: #c7d2fe; }
+    [data-theme="light"] .ls-sp-badge.ok { color: #047857; }
+    [data-theme="light"] .ls-sp-badge.err { color: #b91c1c; }
+    [data-theme="light"] .ls-sp-badge.warn { color: #b45309; }
+    [data-theme="light"] .ls-sp-badge.busy { color: #4338ca; }
+    .ls-sp-summary {
+      font-size: 11.7px;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+    .ls-sp-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .ls-sp-mcard {
+      padding: 7px 6px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      text-align: center;
+      min-width: 0;
+    }
+    .ls-sp-mcard b {
+      display: block;
+      font-size: 12.6px;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ls-sp-mcard span {
+      display: block;
+      font-size: 9.8px;
+      color: var(--muted);
+      margin-top: 1px;
+    }
+    .ls-sp-errbox {
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1px solid rgba(248, 113, 113, 0.34);
+      background: rgba(248, 113, 113, 0.09);
+      color: #fecaca;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.7px;
+      line-height: 1.42;
+      word-break: break-word;
+      max-height: 86px;
+      overflow-y: auto;
+    }
+    [data-theme="light"] .ls-sp-errbox {
+      color: #991b1b;
+      background: rgba(239, 68, 68, 0.08);
+      border-color: rgba(220, 38, 38, 0.28);
+    }
+    .ls-sp-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .ls-sp-chip {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.34);
+      color: #fde68a;
+    }
+    [data-theme="light"] .ls-sp-chip {
+      color: #92400e;
+      background: rgba(245, 158, 11, 0.12);
+    }
+    .ls-sp-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 2px;
+    }
+    .ls-sp-act-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .ls-sp-actions button {
+      height: 31px;
+      font-size: 11.6px;
+      justify-content: center;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .ls-sp-hint-warn {
+      color: #fbbf24 !important;
+      font-weight: 500;
+    }
+    [data-theme="light"] .ls-sp-hint-warn {
+      color: #b45309 !important;
+    }
+    .ls-sp-hint-ok {
+      color: #34d399 !important;
+    }
+    [data-theme="light"] .ls-sp-hint-ok {
+      color: #047857 !important;
     }
 
     /* ---------- CODEMIRROR-SAFE UI ZOOM (Never CSS-zooms .CodeMirror so taps stay 100% stagnant & accurate!) ---------- */
@@ -894,16 +1155,126 @@
   let lastSetupData = null;
   let allKitsReadyNow = false;
 
+  // =========================================================================
+  // SHARED LIVE STATUS STORE (powers #lsStatusPop across all packs)
+  // =========================================================================
+  const statusStore = (window.__lsStatusStore = Object.assign({
+    compiling: false,
+    compileStartedAt: 0,
+    elapsedMs: 0,
+    lastCompileAt: 0,
+    durationMs: 0,
+    rawPhase: '',
+    phaseLabel: 'Idle',
+    statusClass: '',
+    statusText: 'Ready',
+    modeLabel: '',
+    cacheHit: false,
+    passes: 0,
+    downloadedPkgs: 0,
+    engine: '',
+    errorCount: 0,
+    warningCount: 0,
+    firstError: '',
+    firstErrorLine: null,
+    firstErrorFile: '',
+    needsOnline: false,
+    offlineReason: '',
+    missingResources: [],
+    project: '',
+    mainFile: '',
+    dismissedByUser: false,
+    setup: {
+      cachedFiles: 0,
+      cacheSizeMb: '0.0',
+      hasFormat: false,
+      needsSetup: false,
+      pendingKits: [],
+      totalKits: 0,
+      readyKits: 0,
+      running: false,
+      phase: '',
+      percent: 0,
+      error: '',
+      dismissedByUser: false
+    }
+  }, window.__lsStatusStore || {}));
+  statusStore.setup = Object.assign({
+    cachedFiles: 0,
+    cacheSizeMb: '0.0',
+    hasFormat: false,
+    needsSetup: false,
+    pendingKits: [],
+    totalKits: 0,
+    readyKits: 0,
+    running: false,
+    phase: '',
+    percent: 0,
+    error: '',
+    dismissedByUser: false
+  }, statusStore.setup || {});
+
+  let renderStatusPopoverFn = null;
+  let syncSettingsSetupRowFn = null;
+
+  window.__lsUpdateLiveStatus = function lsUpdateLiveStatus(patch) {
+    if (!patch || typeof patch !== 'object') return statusStore;
+    if (patch.setup && typeof patch.setup === 'object') {
+      Object.assign(statusStore.setup, patch.setup);
+    }
+    const { setup: _ignoredSetup, turbo, ...rest } = patch;
+    Object.assign(statusStore, rest);
+    if (turbo && typeof turbo === 'object') {
+      if (turbo.durationMs != null) statusStore.durationMs = turbo.durationMs;
+      if (turbo.modeLabel != null) statusStore.modeLabel = turbo.modeLabel;
+      if (turbo.cacheHit != null) statusStore.cacheHit = Boolean(turbo.cacheHit);
+      if (turbo.passes != null) statusStore.passes = turbo.passes;
+      if (turbo.downloadedPkgs != null) statusStore.downloadedPkgs = turbo.downloadedPkgs;
+      if (turbo.engine != null) statusStore.engine = turbo.engine;
+    }
+    if (typeof syncSettingsSetupRowFn === 'function') syncSettingsSetupRowFn();
+    if (typeof renderStatusPopoverFn === 'function' && statusPop.classList.contains('open')) {
+      renderStatusPopoverFn();
+    }
+    return statusStore;
+  };
+  window.addEventListener('ls-status-change', () => {
+    if (typeof syncSettingsSetupRowFn === 'function') syncSettingsSetupRowFn();
+    if (typeof renderStatusPopoverFn === 'function' && statusPop.classList.contains('open')) {
+      renderStatusPopoverFn();
+    }
+  });
+
+  const nudgeSetupCard = () => {
+    const card = setupModal.querySelector('.p29-card');
+    if (!card) return;
+    card.classList.remove('p29-nudge');
+    void card.offsetWidth;
+    card.classList.add('p29-nudge');
+    setTimeout(() => card.classList.remove('p29-nudge'), 380);
+  };
+
   const closeSetupModal = () => {
     sessionStorage.setItem(SETUP_SKIP_KEY, '1');
     setupModal.classList.remove('open');
+    if (!allKitsReadyNow) {
+      window.__lsUpdateLiveStatus({ setup: { dismissedByUser: true } });
+      const pill = document.getElementById('statusPill');
+      const isIdle = pill && !pill.classList.contains('busy') && !pill.classList.contains('err');
+      if (isIdle && (statusStore.setup.needsSetup || (statusStore.missingResources && statusStore.missingResources.length > 0))) {
+        if (typeof setStatus === 'function') {
+          setStatus('Setup needed', 'warn');
+        }
+      }
+    }
   };
 
   function renderSetupStatus(d) {
     lastSetupData = d;
     const kits = d.kits || [];
-    const allReady = kits.length > 0 && kits.every(k => k.ready);
-    const pendingCount = kits.filter(k => !k.ready).length;
+    const pendingKits = kits.filter(k => !k.ready);
+    const allReady = kits.length > 0 && pendingKits.length === 0;
+    const pendingCount = pendingKits.length;
     allKitsReadyNow = allReady;
 
     const fmtLabel = d.hasFormat ? 'Format Ready' : 'Format Pending';
@@ -913,6 +1284,23 @@
 
     const running = Boolean(d.setup?.running);
     const curId = d.setup?.currentKitId;
+
+    window.__lsUpdateLiveStatus({
+      setup: {
+        cachedFiles: Number(d.cachedFiles || 0),
+        cacheSizeMb: String(d.cacheSizeMb || '0.0'),
+        hasFormat: Boolean(d.hasFormat),
+        needsSetup: Boolean(d.needsSetup),
+        pendingKits: pendingKits.map(k => ({ id: k.id, name: k.name || k.id })),
+        totalKits: kits.length,
+        readyKits: kits.length - pendingCount,
+        running,
+        phase: d.setup?.phase || '',
+        percent: Math.max(0, Math.min(100, Number(d.setup?.percent || 0))),
+        error: d.setup?.error || '',
+        dismissedByUser: allReady ? false : statusStore.setup.dismissedByUser
+      }
+    });
 
     const prevChecked = new Map();
     kitListEl.querySelectorAll('input[type="checkbox"]').forEach(cb => {
@@ -1281,9 +1669,18 @@
 
   document.getElementById('p29CloseBtn').onclick = () => modal.classList.remove('open');
   modal.onclick = (e) => { if (e.target === modal) modal.classList.remove('open'); };
-  setupModal.onclick = (e) => { if (e.target === setupModal) closeSetupModal(); };
+  // Never dismiss resource/engine setup prompt on accidental backdrop tap — require explicit button
+  setupModal.onclick = (e) => {
+    if (e.target === setupModal) nudgeSetupCard();
+  };
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    if (statusPop.classList.contains('open')) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeStatusPopover();
+      return;
+    }
     if (modal.classList.contains('open')) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -1291,7 +1688,7 @@
     } else if (setupModal.classList.contains('open')) {
       e.preventDefault();
       e.stopImmediatePropagation();
-      closeSetupModal();
+      nudgeSetupCard();
     }
   }, true);
   checkBtn.onclick = () => checkOnlineUpdate(false);
@@ -1299,6 +1696,386 @@
   localZipBtn.onclick = () => zipFileIn.click();
   diagBtn.onclick = runEngineDiag;
   apkBtn.onclick = () => { window.location.href = '/api/studio/download-apk'; };
+
+  // =========================================================================
+  // DEDICATED LIVE STATUS & DETAILS POPOVER (#lsStatusPop)
+  // =========================================================================
+  const statusPop = document.createElement('div');
+  statusPop.id = 'lsStatusPop';
+  statusPop.setAttribute('role', 'dialog');
+  statusPop.setAttribute('aria-label', 'Live Build Status');
+  document.body.appendChild(statusPop);
+
+  let statusPopTick = null;
+
+  const fmtDuration = (ms) => {
+    const n = Math.max(0, Number(ms) || 0);
+    if (!n) return '–';
+    if (n < 1000) return `${Math.round(n)}ms`;
+    return `${(n / 1000).toFixed(n < 10000 ? 1 : 0)}s`;
+  };
+
+  function getPillVisualState() {
+    const pill = document.getElementById('statusPill');
+    const txtEl = document.getElementById('statusText');
+    const cls = pill ? pill.className : '';
+    const text = txtEl ? (txtEl.textContent || '').trim() : (statusStore.statusText || 'Ready');
+    let state = '';
+    if (cls.includes('busy')) state = 'busy';
+    else if (cls.includes('err')) state = 'err';
+    else if (cls.includes('warn')) state = 'warn';
+    else if (cls.includes('ok')) state = 'ok';
+    return { pill, state, text };
+  }
+
+  function resolveLiveStatusView() {
+    const { state, text } = getPillVisualState();
+    const s = statusStore;
+    const setup = s.setup || {};
+    const missingList = Array.isArray(s.missingResources) ? s.missingResources.filter(Boolean) : [];
+    const pendingKits = Array.isArray(setup.pendingKits) ? setup.pendingKits : [];
+    const needsSetupAction = Boolean(
+      s.needsOnline ||
+      missingList.length > 0 ||
+      setup.needsSetup ||
+      (pendingKits.length > 0 && setup.dismissedByUser)
+    );
+
+    const rawPhase = String(s.rawPhase || window.__lsCompilePhase || '');
+    const lowPhase = (rawPhase + ' ' + text).toLowerCase();
+
+    let tone = state || 'idle';
+    let title = 'Idle';
+    let badge = 'Ready';
+    let summary = 'Ready to compile. Tap Compile (or press Ctrl+S) to build your PDF.';
+
+    if (setup.running) {
+      tone = 'busy';
+      title = 'Preparing Engine';
+      badge = `${Math.max(0, Math.min(100, Number(setup.percent || 0)))}%`;
+      summary = setup.phase || 'Downloading and preparing offline LaTeX packages…';
+    } else if (s.compiling || state === 'busy') {
+      tone = 'busy';
+      const elapsed = s.compileStartedAt ? Date.now() - s.compileStartedAt : (s.elapsedMs || 0);
+      if (/download|fetch|pack|cache|hydrat/i.test(lowPhase)) {
+        title = 'Downloading packages';
+      } else if (/pass|rerun|typeset|bibtex|compile/i.test(lowPhase)) {
+        title = 'Typesetting pass';
+      } else if (/pdf|output|write|build|sync|pack/i.test(lowPhase)) {
+        title = 'Building PDF';
+      } else if (rawPhase) {
+        title = rawPhase;
+      } else {
+        title = 'Compiling';
+      }
+      badge = elapsed > 0 ? fmtDuration(elapsed) : 'Running';
+      summary = rawPhase
+        ? `${rawPhase}${s.mainFile ? ` · ${s.mainFile}` : ''}`
+        : `Building ${s.mainFile || 'your document'}…`;
+    } else if (s.needsOnline || missingList.length > 0) {
+      tone = 'warn';
+      title = 'Missing Resources';
+      badge = 'Action needed';
+      summary = s.offlineReason || 'Some LaTeX packages or resources need to be downloaded before this project can compile.';
+    } else if (state === 'err' || (s.errorCount > 0 && /error|fail/i.test(text))) {
+      tone = 'err';
+      title = 'Compile Error';
+      badge = s.errorCount > 0 ? `${s.errorCount} error${s.errorCount === 1 ? '' : 's'}` : 'Failed';
+      summary = s.firstError
+        ? 'Compilation stopped with an error. Inspect the line below, open logs, or let AI fix it.'
+        : (text || 'Compilation failed — open Compiler Logs for details.');
+    } else if (state === 'warn' || setup.needsSetup) {
+      tone = 'warn';
+      title = setup.needsSetup ? 'Setup Needed' : 'Warning';
+      badge = pendingKits.length ? `${pendingKits.length} pending` : 'Attention';
+      summary = setup.needsSetup
+        ? 'Offline LaTeX engine kits are still pending. Download them anytime to compile reliably offline.'
+        : (text || 'Check status details below.');
+    } else if (state === 'ok' && s.lastCompileAt > 0) {
+      const hasWarn = s.warningCount > 0;
+      tone = hasWarn ? 'warn' : 'ok';
+      title = s.cacheHit ? 'Compiled (Cached)' : (hasWarn ? 'Compiled with warnings' : 'Compiled');
+      badge = s.durationMs ? fmtDuration(s.durationMs) : 'OK';
+      const parts = [];
+      if (s.modeLabel) parts.push(`${s.modeLabel} mode`);
+      if (s.passes > 0) parts.push(`${s.passes} pass${s.passes === 1 ? '' : 'es'}`);
+      if (s.downloadedPkgs > 0) parts.push(`+${s.downloadedPkgs} pkg${s.downloadedPkgs === 1 ? '' : 's'} downloaded`);
+      if (hasWarn) parts.push(`${s.warningCount} warning${s.warningCount === 1 ? '' : 's'}`);
+      summary = parts.length ? `Finished cleanly · ${parts.join(' · ')}.` : `Compiled successfully${s.durationMs ? ` in ${fmtDuration(s.durationMs)}` : ''}.`;
+    } else if (state === 'ok' && text) {
+      tone = 'ok';
+      title = text;
+      badge = 'OK';
+      summary = s.durationMs
+        ? `Last compile finished in ${fmtDuration(s.durationMs)}.`
+        : 'All systems ready.';
+    } else if (text && !/^ready$/i.test(text)) {
+      tone = 'idle';
+      title = text;
+      badge = 'Status';
+      summary = 'Current editor activity status.';
+    }
+
+    return {
+      tone,
+      title,
+      badge,
+      summary,
+      missingList,
+      pendingKits,
+      needsSetupAction,
+      isErrorState: tone === 'err' || (s.errorCount > 0 && !s.needsOnline && !s.compiling)
+    };
+  }
+
+  function renderStatusPopover() {
+    const view = resolveLiveStatusView();
+    const s = statusStore;
+    const setup = s.setup || {};
+    const timeVal = (s.compiling && s.compileStartedAt)
+      ? fmtDuration(Date.now() - s.compileStartedAt)
+      : (s.durationMs ? fmtDuration(s.durationMs) : '–');
+
+    const filesVal = setup.totalKits > 0
+      ? `${setup.readyKits}/${setup.totalKits} kits`
+      : (s.downloadedPkgs > 0 ? `+${s.downloadedPkgs} pkg` : (setup.cachedFiles > 0 ? `${setup.cachedFiles} files` : '0'));
+
+    const diagVal = (s.errorCount > 0 || s.warningCount > 0)
+      ? `${s.errorCount}E / ${s.warningCount}W`
+      : (s.compiling ? '…' : '0E / 0W');
+
+    const errLine = s.firstError
+      ? `${s.firstErrorFile ? s.firstErrorFile : ''}${s.firstErrorLine ? `:${s.firstErrorLine}` : ''}${s.firstErrorFile || s.firstErrorLine ? ' — ' : ''}${s.firstError}`
+      : '';
+
+    let extraHtml = '';
+    if (setup.running) {
+      const pct = Math.max(0, Math.min(100, Number(setup.percent || 0)));
+      extraHtml += `
+        <div style="display:flex;flex-direction:column;gap:5px;">
+          <div class="p29-prog-track"><div class="p29-prog-fill" style="width:${pct}%;"></div></div>
+          <div style="font-size:10.6px;color:var(--muted);">${esc(setup.phase || 'Preparing…')} (${pct}%)</div>
+        </div>
+      `;
+    }
+    if (view.missingList.length > 0) {
+      extraHtml += `
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          <span style="font-size:10.2px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em;">Missing Resources</span>
+          <div class="ls-sp-chips">${view.missingList.slice(0, 12).map(r => `<span class="ls-sp-chip">${esc(r)}</span>`).join('')}</div>
+        </div>
+      `;
+    }
+    if (errLine && (view.isErrorState || view.tone === 'err')) {
+      extraHtml += `<div class="ls-sp-errbox">${esc(errLine)}</div>`;
+    }
+    if (setup.error) {
+      extraHtml += `<div class="ls-sp-errbox">Setup error: ${esc(setup.error)}</div>`;
+    }
+
+    let actionsHtml = '';
+    if (s.compiling) {
+      actionsHtml = `
+        <div class="ls-sp-act-row">
+          <button id="lsSpCancelBtn" type="button" class="ghost-btn">Stop Compile</button>
+          <button id="lsSpLogsBtn" type="button" class="ghost-btn">Open Compiler Logs</button>
+        </div>
+      `;
+    } else if (view.needsSetupAction && view.isErrorState) {
+      actionsHtml = `
+        <button id="lsSpSetupBtn" type="button" class="primary">Download Resources / Prepare Engine</button>
+        <div class="ls-sp-act-row">
+          <button id="lsSpLogsBtn" type="button" class="ghost-btn">Open Compiler Logs</button>
+          <button id="lsSpFixAiBtn" type="button" class="ai-btn">Fix with AI</button>
+          <button id="lsSpRetryBtn" type="button" class="ghost-btn">Retry Compile</button>
+        </div>
+      `;
+    } else if (view.needsSetupAction) {
+      actionsHtml = `
+        <button id="lsSpSetupBtn" type="button" class="primary">Download Resources / Prepare Engine</button>
+        <div class="ls-sp-act-row">
+          ${s.needsOnline ? '<button id="lsSpRetryBtn" type="button" class="ghost-btn">Retry Compile</button>' : ''}
+          <button id="lsSpLogsBtn" type="button" class="ghost-btn">Open Compiler Logs</button>
+        </div>
+      `;
+    } else if (view.isErrorState) {
+      actionsHtml = `
+        <div class="ls-sp-act-row">
+          <button id="lsSpLogsBtn" type="button" class="ghost-btn">Open Compiler Logs</button>
+          <button id="lsSpFixAiBtn" type="button" class="ai-btn">Fix with AI</button>
+        </div>
+        <button id="lsSpRetryBtn" type="button" class="primary">Retry Compile</button>
+      `;
+    } else {
+      actionsHtml = `
+        <div class="ls-sp-act-row">
+          <button id="lsSpRetryBtn" type="button" class="primary">Recompile</button>
+          <button id="lsSpLogsBtn" type="button" class="ghost-btn">Open Compiler Logs</button>
+        </div>
+        ${view.pendingKits.length > 0 ? '<button id="lsSpSetupBtn" type="button" class="ghost-btn">Download Resources / Prepare Engine</button>' : ''}
+      `;
+    }
+
+    statusPop.innerHTML = `
+      <div class="ls-sp-head">
+        <div class="ls-sp-title">
+          <span class="ls-sp-dot ${esc(view.tone)}"></span>
+          <span>${esc(view.title)}</span>
+        </div>
+        <span class="ls-sp-badge ${esc(view.tone)}">${esc(view.badge)}</span>
+      </div>
+      <div class="ls-sp-summary">${esc(view.summary)}</div>
+      <div class="ls-sp-metrics">
+        <div class="ls-sp-mcard"><b>${esc(timeVal)}</b><span>${s.compiling ? 'Elapsed' : 'Build Time'}</span></div>
+        <div class="ls-sp-mcard"><b>${esc(filesVal)}</b><span>${setup.totalKits > 0 ? 'Offline Kits' : 'Packages'}</span></div>
+        <div class="ls-sp-mcard"><b>${esc(diagVal)}</b><span>Errors / Warn</span></div>
+      </div>
+      ${extraHtml}
+      <div class="ls-sp-actions">${actionsHtml}</div>
+    `;
+
+    const setupBtn = document.getElementById('lsSpSetupBtn');
+    if (setupBtn) {
+      setupBtn.onclick = () => {
+        closeStatusPopover();
+        if (s.needsOnline && typeof window.openMissingPackagesPrompt === 'function' && !setup.needsSetup && !view.pendingKits.length) {
+          window.openMissingPackagesPrompt();
+        } else {
+          openEngineSetup();
+        }
+      };
+    }
+    const logsBtn = document.getElementById('lsSpLogsBtn');
+    if (logsBtn) {
+      logsBtn.onclick = () => {
+        closeStatusPopover();
+        document.getElementById('logDrawer')?.classList.add('open');
+      };
+    }
+    const fixAiBtn = document.getElementById('lsSpFixAiBtn');
+    if (fixAiBtn) {
+      fixAiBtn.onclick = () => {
+        closeStatusPopover();
+        if (typeof window.askAiWithPrompt === 'function') {
+          window.askAiWithPrompt('Fix the compile error in my current file based on the compiler log and return the complete corrected .tex file.', true);
+        } else {
+          document.getElementById('fixErrorBtn')?.click();
+        }
+      };
+    }
+    const retryBtn = document.getElementById('lsSpRetryBtn');
+    if (retryBtn) {
+      retryBtn.onclick = () => {
+        closeStatusPopover();
+        if (typeof window.saveAndCompile === 'function') {
+          window.saveAndCompile(false);
+        }
+      };
+    }
+    const cancelBtn = document.getElementById('lsSpCancelBtn');
+    if (cancelBtn) {
+      cancelBtn.onclick = () => {
+        closeStatusPopover();
+        document.getElementById('cancelCompileBtn')?.click();
+      };
+    }
+  }
+  renderStatusPopoverFn = renderStatusPopover;
+
+  function closeStatusPopover() {
+    statusPop.classList.remove('open');
+    const pill = document.getElementById('statusPill');
+    if (pill) pill.setAttribute('aria-expanded', 'false');
+    if (statusPopTick) {
+      clearInterval(statusPopTick);
+      statusPopTick = null;
+    }
+  }
+
+  function openStatusPopover(anchor) {
+    if (statusPop.classList.contains('open')) {
+      closeStatusPopover();
+      return;
+    }
+    // Close sibling header popovers for clean UX
+    document.getElementById('turboPop')?.classList.remove('open');
+    document.getElementById('lsNetPopover')?.classList.remove('open');
+    document.getElementById('lsWasmPopover')?.classList.remove('open');
+
+    renderStatusPopover();
+    statusPop.classList.add('open');
+    if (anchor) anchor.setAttribute('aria-expanded', 'true');
+
+    const r = (anchor || document.getElementById('statusPill'))?.getBoundingClientRect();
+    if (r) {
+      const pw = statusPop.offsetWidth || 344;
+      statusPop.style.top = (r.bottom + 7) + 'px';
+      statusPop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pw - 10)) + 'px';
+    }
+
+    if (statusPopTick) clearInterval(statusPopTick);
+    statusPopTick = setInterval(() => {
+      if (!statusPop.classList.contains('open')) {
+        clearInterval(statusPopTick);
+        statusPopTick = null;
+        return;
+      }
+      if (statusStore.compiling || statusStore.setup?.running) {
+        renderStatusPopover();
+      }
+    }, 1000);
+  }
+
+  function wireStatusPillTrigger() {
+    const pill = document.getElementById('statusPill');
+    if (!pill || pill.dataset.lsStatusWired === '1') return;
+    pill.dataset.lsStatusWired = '1';
+    pill.setAttribute('role', 'button');
+    pill.setAttribute('tabindex', '0');
+    pill.setAttribute('aria-haspopup', 'true');
+    pill.setAttribute('aria-expanded', 'false');
+    pill.title = 'Live status & build details — tap to inspect';
+
+    if (!pill.querySelector('.ls-sp-caret')) {
+      const caret = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      caret.setAttribute('class', 'ic ls-sp-caret');
+      caret.setAttribute('viewBox', '0 0 24 24');
+      caret.setAttribute('aria-hidden', 'true');
+      caret.innerHTML = '<polyline points="6 9 12 15 18 9"/>';
+      pill.appendChild(caret);
+    }
+
+    pill.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openStatusPopover(pill);
+    });
+    pill.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        e.stopPropagation();
+        openStatusPopover(pill);
+      }
+    });
+
+    const txtEl = document.getElementById('statusText');
+    const syncFromDom = () => {
+      const { state, text } = getPillVisualState();
+      statusStore.statusClass = state;
+      statusStore.statusText = text;
+      if (statusPop.classList.contains('open')) renderStatusPopover();
+    };
+    new MutationObserver(syncFromDom).observe(pill, { attributes: true, attributeFilter: ['class'] });
+    if (txtEl) {
+      new MutationObserver(syncFromDom).observe(txtEl, { childList: true, characterData: true, subtree: true });
+    }
+  }
+
+  document.addEventListener('click', (e) => {
+    if (statusPop.classList.contains('open') && !statusPop.contains(e.target) && !e.target.closest?.('#statusPill')) {
+      closeStatusPopover();
+    }
+  });
+  window.addEventListener('resize', closeStatusPopover);
 
   // Non-flickering Live Compile Phase watcher
   let progTimer = null;
@@ -1325,8 +2102,15 @@
           try {
             const r = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/compile-progress`);
             const d = await r.json().catch(() => ({}));
+            if (!compileBtn.disabled) return;
             if (d.active && d.progress && d.progress.phase) {
-              window.__lsCompilePhase = d.progress.phase.replace(/\.\.\.$/, '');
+              const cleanPhase = d.progress.phase.replace(/\.\.\.$/, '');
+              window.__lsCompilePhase = cleanPhase;
+              window.__lsUpdateLiveStatus({
+                compiling: true,
+                rawPhase: cleanPhase,
+                setup: typeof d.progress.percent === 'number' ? { percent: d.progress.percent } : undefined
+              });
             }
           } catch {} finally {
             progInFlight = false;
@@ -1344,9 +2128,38 @@
     obs.observe(compileBtn, { attributes: true, attributeFilter: ['disabled'] });
   }
 
+  function syncSettingsSetupRow() {
+    const btn = document.getElementById('gsetSetupBtn');
+    const hint = document.getElementById('gsetSetupHint');
+    const setup = statusStore.setup || {};
+    const pendingCount = Array.isArray(setup.pendingKits) ? setup.pendingKits.length : 0;
+    const needsDl = Boolean(setup.needsSetup || pendingCount > 0 || statusStore.needsOnline || (statusStore.missingResources && statusStore.missingResources.length > 0));
+    if (btn) {
+      btn.textContent = needsDl ? 'Download Resources / Prepare Engine' : 'Prepare Engine';
+      btn.classList.toggle('primary', needsDl);
+      btn.classList.toggle('ghost-btn', !needsDl);
+    }
+    if (hint) {
+      if (needsDl) {
+        hint.className = 'ls-sp-hint-warn';
+        hint.textContent = pendingCount > 0
+          ? `Setup needed — ${pendingCount} kit${pendingCount === 1 ? '' : 's'} pending`
+          : 'Resources needed — tap to download offline packages';
+      } else if (setup.totalKits > 0) {
+        hint.className = 'ls-sp-hint-ok';
+        hint.textContent = `All ${setup.totalKits} offline kit${setup.totalKits === 1 ? '' : 's'} ready (${setup.cachedFiles} files cached)`;
+      } else {
+        hint.className = '';
+        hint.textContent = 'Prepare LaTeX kits or install the latest LoTusX Studio update';
+      }
+    }
+  }
+  syncSettingsSetupRowFn = syncSettingsSetupRow;
+
   function mountEntryPoints() {
     loadCurrentVersion();
     mountAppearanceZoomControl();
+    wireStatusPillTrigger();
     startCompileProgressWatcher();
     installStagnantTapGuard();
 
@@ -1364,9 +2177,10 @@
     const wfPane = document.querySelector('#genSettingsModal .gset-pane[data-pane="workflow"]');
     if (wfPane && !document.getElementById('gsetUpdaterBtn')) {
       const row = document.createElement('div');
+      row.id = 'gsetSetupRow';
       row.style.cssText = 'border-top:1px solid var(--border);margin-top:8px;padding-top:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;';
       row.innerHTML = `
-        <div class="gset-label"><b>Offline Engine &amp; App Updates</b><span>Prepare LaTeX kits or install the latest LoTusX Studio update</span></div>
+        <div class="gset-label"><b>Offline Engine &amp; App Updates</b><span id="gsetSetupHint">Prepare LaTeX kits or install the latest LoTusX Studio update</span></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button id="gsetSetupBtn" type="button" class="ghost-btn" style="height:30px;font-size:11.8px;">Prepare Engine</button>
           <button id="gsetUpdaterBtn" type="button" class="ghost-btn" style="height:30px;font-size:11.8px;">App Updates</button>
@@ -1381,11 +2195,15 @@
         document.getElementById('genSettingsModal')?.classList.remove('open');
         openUpdaterModal();
       };
+      syncSettingsSetupRow();
     }
 
     setTimeout(() => pollSetupStatus(true), 650);
     setTimeout(() => checkOnlineUpdate(true), 2200);
   }
+
+  // Wire #statusPill early so clicks work even before delayed entry mounts
+  wireStatusPillTrigger();
 
   if (window.LSBus && typeof window.LSBus.onReady === 'function') {
     window.LSBus.onReady(() => setTimeout(mountEntryPoints, 140), 98);

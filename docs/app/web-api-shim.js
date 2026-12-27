@@ -1800,6 +1800,8 @@
     if (pathname === '/api/studio/setup-cancel' && method === 'POST') {
       if (wasmCompiler && wasmPrewarmState.running) wasmCompiler.terminate();
       wasmPrewarmState.running = false;
+      wasmPrewarmState.phase = 'Cancelled';
+      wasmPrewarmState.error = '';
       return jsonResponse({ ok: true });
     }
 
@@ -3018,6 +3020,8 @@
             autoSwitchedFrom,
             needsOnline: hasMisses,
             missingPackages: res.offlineMisses || [],
+            missingResources: res.offlineMisses || [],
+            offlineReason: hasMisses ? (res.offlineHelp || 'Required LaTeX packages are not cached offline yet.') : '',
             turbo: { durationMs: res.durationMs, modeLabel, cacheHit: false, passes: res.passes || 1, downloadedPkgs: res.fetchedCount || 0, engine: 'wasm-pdftex' }
           });
         } catch (err) {
@@ -3365,9 +3369,18 @@
       if (row) row.style.display = 'none';
     }
     const updBtn = document.getElementById('gsetUpdaterBtn');
-    if (updBtn && updBtn.parentElement && updBtn.parentElement.parentElement) {
-      const row = updBtn.closest('.gset-pane > div');
-      if (row) row.style.display = 'none';
+    if (updBtn) {
+      updBtn.style.display = 'none';
+      const row = updBtn.closest('#gsetSetupRow, .gset-pane > div');
+      if (row) {
+        row.style.display = 'flex';
+        const titleEl = row.querySelector('.gset-label b');
+        const descEl = row.querySelector('#gsetSetupHint') || row.querySelector('.gset-label span');
+        if (titleEl) titleEl.textContent = 'Offline LaTeX Engine & Packages';
+        if (descEl && !descEl.classList.contains('ls-sp-hint-warn') && !descEl.classList.contains('ls-sp-hint-ok')) {
+          descEl.textContent = 'Download or pre-cache offline TeX packages for instant compiling';
+        }
+      }
     }
   }
 
@@ -3500,6 +3513,10 @@
         pop.classList.remove('open');
         return;
       }
+      document.getElementById('lsStatusPop')?.classList.remove('open');
+      document.getElementById('statusPill')?.setAttribute('aria-expanded', 'false');
+      document.getElementById('turboPop')?.classList.remove('open');
+      document.getElementById('lsNetPopover')?.classList.remove('open');
       await updateWasmPopoverStats();
       const r = btn.getBoundingClientRect();
       pop.classList.add('open');

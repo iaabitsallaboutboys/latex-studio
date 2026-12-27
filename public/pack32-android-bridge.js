@@ -34,6 +34,7 @@
     '#aiModelPop.open',
     '#quickFilePop.open',
     '#turboPop.open',
+    '#lsStatusPop.open',
     '#smartLintPop.open',
     '#lsNetPopover.open',
     '#diagPop.open',
