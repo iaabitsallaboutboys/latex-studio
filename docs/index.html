@@ -3,50 +3,98 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>LoTusX Studio by Lanzilotus — Offline LaTeX &amp; Web Workspace</title>
-  <meta name="description" content="LoTusX Studio by Lanzilotus: sleek offline LaTeX, Beamer, and TikZ studio for Android, plus an instant web app for iPad, iPhone, and PC." />
-  <meta name="theme-color" content="#0c0e14" />
+  <title>LoTusX Studio by Lanzilotus — Craft Papers, Slides &amp; Diagrams Offline</title>
+  <meta name="description" content="LoTusX Studio by Lanzilotus is an independent, offline-first LaTeX, Beamer, and TikZ studio. Write and compile papers, presentations, and diagrams on Web and Android with zero sign-ups." />
+  <meta name="author" content="Lanzilotus" />
+  <meta name="theme-color" content="#faf9fe" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="LoTusX Studio" />
 
-  <meta property="og:type" content="website" />
-  <meta property="og:title" content="LoTusX Studio by Lanzilotus" />
-  <meta property="og:description" content="Offline LaTeX, Beamer, and TikZ studio for Android, plus an instant web app for iPad, iPhone, and PC." />
-  <meta property="og:image" content="./icon-512.png?v=1.1.0" />
+  <link rel="canonical" href="https://lotusxstudio.github.io/" />
 
+  <!-- Open Graph / Social Sharing -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="LoTusX Studio" />
+  <meta property="og:url" content="https://lotusxstudio.github.io/" />
+  <meta property="og:title" content="LoTusX Studio by Lanzilotus — Craft Papers, Slides &amp; Diagrams Offline" />
+  <meta property="og:description" content="Independent offline-first LaTeX, Beamer, and TikZ workspace for Android, tablets, phones, and desktop browsers. Free Web PWA &amp; Android APK v1.1.0." />
+  <meta property="og:image" content="https://lotusxstudio.github.io/og-image.png?v=1.1.0" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="LoTusX Studio by Lanzilotus showing the Lotus + TeX emblem and a live LaTeX editor with PDF math preview." />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="LoTusX Studio by Lanzilotus" />
+  <meta name="twitter:description" content="Craft LaTeX papers, Beamer slides, and TikZ diagrams — offline. Free Web PWA &amp; Android APK v1.1.0." />
+  <meta name="twitter:image" content="https://lotusxstudio.github.io/og-image.png?v=1.1.0" />
+  <meta name="twitter:image:alt" content="LoTusX Studio by Lanzilotus — Offline-first LaTeX, Beamer, and TikZ workspace." />
+
+  <!-- Canonical v1.1.0 Icons & Manifest -->
   <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1.1.0" />
   <link rel="icon" type="image/png" sizes="64x64" href="./favicon.png?v=1.1.0" />
   <link rel="shortcut icon" href="./favicon.ico?v=1.1.0" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=1.1.0" />
+  <link rel="manifest" href="./manifest.webmanifest?v=1.1.0" />
 
+  <!-- Typography -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <!-- Structured Data -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "LoTusX Studio",
+    "alternateName": "LoTusX Studio by Lanzilotus",
+    "operatingSystem": "Web, Android, iOS, iPadOS, Windows, macOS, Linux",
+    "applicationCategory": "EducationalApplication",
+    "softwareVersion": "1.1.0",
+    "description": "Independent offline-first LaTeX, Beamer, and TikZ studio for crafting papers, presentations, and diagrams on any screen.",
+    "url": "https://lotusxstudio.github.io/",
+    "downloadUrl": "https://github.com/lotusxstudio/lotusxstudio.github.io/releases/latest/download/LoTusX-Studio-arm64.apk",
+    "author": {
+      "@type": "Organization",
+      "name": "Lanzilotus"
+    },
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
 
   <style>
     :root {
-      --bg: #0c0e14;
-      --bg-elev: #10131c;
-      --panel: rgba(16, 19, 28, 0.72);
-      --panel-strong: rgba(23, 27, 39, 0.84);
-      --panel-hover: rgba(32, 38, 56, 0.88);
-      --border: rgba(255, 255, 255, 0.09);
-      --border-strong: rgba(255, 255, 255, 0.16);
-      --border-accent: rgba(117, 121, 255, 0.36);
-      --text: #edf2fa;
-      --text-strong: #f8fafc;
-      --muted: #9aa5be;
-      --faint: #6f7b96;
-      --accent: #6366f1;
-      --accent-hover: #7579ff;
-      --accent-soft: rgba(99, 102, 241, 0.16);
-      --violet: #8b5cf6;
+      --bg: #faf9fe;
+      --bg-soft: #f3f0fc;
+      --surface: rgba(255, 255, 255, 0.88);
+      --surface-solid: #ffffff;
+      --surface-tint: #f6f3fd;
+      --border: rgba(45, 36, 92, 0.1);
+      --border-strong: rgba(45, 36, 92, 0.16);
+      --ink: #15122b;
+      --ink-soft: #2e2852;
+      --muted: #5a5375;
+      --faint: #7b7496;
+      --indigo: #4f46e5;
+      --violet: #7c3aed;
+      --magenta: #db2777;
+      --brand-grad: linear-gradient(135deg, #6366f1 0%, #8b5cf6 58%, #ec4899 100%);
+      --brand-grad-hover: linear-gradient(135deg, #5558ee 0%, #7c3aed 58%, #e11d74 100%);
       --ease: cubic-bezier(0.22, 1, 0.36, 1);
       --radius-sm: 10px;
-      --radius-md: 14px;
-      --radius-lg: 20px;
-      --max-w: 1080px;
+      --radius-md: 16px;
+      --radius-lg: 22px;
+      --radius-xl: 26px;
+      --max-w: 1120px;
+      --shadow-sm: 0 2px 8px rgba(21, 18, 43, 0.04), 0 1px 2px rgba(21, 18, 43, 0.03);
+      --shadow-md: 0 14px 34px rgba(32, 24, 72, 0.08), 0 2px 8px rgba(21, 18, 43, 0.04);
+      --shadow-lg: 0 28px 64px rgba(21, 18, 43, 0.14), 0 8px 20px rgba(99, 102, 241, 0.1);
     }
 
     *, *::before, *::after {
@@ -58,22 +106,21 @@
     html {
       scroll-behavior: smooth;
       background: var(--bg);
-      color-scheme: dark;
+      color-scheme: light;
     }
 
     body {
-      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
-      color: var(--text);
-      line-height: 1.55;
+      color: var(--ink);
+      line-height: 1.6;
       min-height: 100dvh;
       overflow-x: hidden;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
-      position: relative;
     }
 
-    /* Soft ambient indigo/violet backdrop */
+    /* Ambient alabaster-lavender surface washes */
     .ambient-bg {
       position: fixed;
       inset: 0;
@@ -87,25 +134,24 @@
       content: "";
       position: absolute;
       border-radius: 999px;
-      filter: blur(90px);
-      opacity: 0.42;
+      filter: blur(80px);
     }
 
     .ambient-bg::before {
-      width: min(760px, 95vw);
-      height: min(460px, 55vw);
-      top: -190px;
+      width: min(880px, 110vw);
+      height: min(520px, 65vw);
+      top: -210px;
       left: 50%;
       transform: translateX(-50%);
-      background: radial-gradient(ellipse at center, rgba(99, 102, 241, 0.42) 0%, rgba(139, 92, 246, 0.18) 48%, transparent 74%);
+      background: radial-gradient(ellipse at center, rgba(139, 92, 246, 0.19) 0%, rgba(99, 102, 241, 0.12) 45%, rgba(236, 72, 153, 0.08) 72%, transparent 82%);
     }
 
     .ambient-bg::after {
-      width: min(520px, 80vw);
-      height: min(420px, 60vw);
-      bottom: -180px;
+      width: min(620px, 85vw);
+      height: min(460px, 60vw);
+      bottom: -200px;
       right: -120px;
-      background: radial-gradient(circle, rgba(139, 92, 246, 0.22) 0%, rgba(99, 102, 241, 0.08) 52%, transparent 72%);
+      background: radial-gradient(circle, rgba(236, 72, 153, 0.12) 0%, rgba(139, 92, 246, 0.08) 52%, transparent 76%);
     }
 
     .page-shell {
@@ -121,29 +167,44 @@
       text-decoration: none;
     }
 
-    /* Focus visibility */
+    button {
+      font: inherit;
+      color: inherit;
+    }
+
     a:focus-visible,
-    button:focus-visible {
-      outline: 2px solid var(--accent-hover);
+    button:focus-visible,
+    summary:focus-visible {
+      outline: 2.5px solid var(--indigo);
       outline-offset: 3px;
     }
 
-    /* Top Navigation */
+    .container {
+      width: 100%;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* -----------------------------------------------------------------------
+       Sticky Navigation Header
+       ----------------------------------------------------------------------- */
     .site-header {
       position: sticky;
       top: 0;
-      z-index: 20;
+      z-index: 40;
       width: 100%;
       border-bottom: 1px solid transparent;
-      background: rgba(12, 14, 20, 0.56);
+      background: rgba(250, 249, 254, 0.72);
       backdrop-filter: blur(18px);
       -webkit-backdrop-filter: blur(18px);
-      transition: border-color 0.25s var(--ease), background-color 0.25s var(--ease);
+      transition: background-color 0.25s var(--ease), border-color 0.25s var(--ease), box-shadow 0.25s var(--ease);
     }
 
     .site-header.scrolled {
+      background: rgba(255, 255, 255, 0.88);
       border-bottom-color: var(--border);
-      background: rgba(12, 14, 20, 0.8);
+      box-shadow: 0 4px 20px rgba(21, 18, 43, 0.04);
     }
 
     .nav-inner {
@@ -153,7 +214,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
+      gap: 14px;
     }
 
     .nav-brand {
@@ -164,10 +225,10 @@
     }
 
     .nav-icon {
-      width: 30px;
-      height: 30px;
-      border-radius: 8px;
-      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 4px 12px rgba(99, 102, 241, 0.28);
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      box-shadow: 0 4px 12px rgba(99, 102, 241, 0.24);
       flex-shrink: 0;
       display: block;
     }
@@ -175,163 +236,386 @@
     .nav-brand-text {
       display: flex;
       flex-direction: column;
-      line-height: 1.1;
+      line-height: 1.08;
       gap: 1px;
-      min-width: 0;
     }
 
     .nav-title {
-      font-size: 0.92rem;
-      font-weight: 700;
-      color: var(--text-strong);
-      letter-spacing: -0.015em;
+      font-size: 0.96rem;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--ink);
       white-space: nowrap;
     }
 
     .nav-by {
       font-size: 0.72rem;
-      color: var(--muted);
+      font-weight: 600;
+      color: var(--faint);
       white-space: nowrap;
     }
 
-    .nav-links {
-      display: flex;
+    .nav-desktop {
+      display: none;
       align-items: center;
-      gap: 6px;
-      flex-shrink: 0;
+      gap: 4px;
     }
 
     .nav-link {
-      font-size: 0.84rem;
-      font-weight: 500;
+      font-size: 0.88rem;
+      font-weight: 600;
       color: var(--muted);
-      padding: 7px 11px;
-      border-radius: 9px;
+      padding: 8px 12px;
+      border-radius: 10px;
       transition: color 0.18s var(--ease), background-color 0.18s var(--ease);
     }
 
     .nav-link:hover {
-      color: var(--text-strong);
-      background: rgba(255, 255, 255, 0.06);
+      color: var(--ink);
+      background: rgba(99, 102, 241, 0.08);
     }
 
     .nav-cta {
-      display: none;
-      font-size: 0.82rem;
-      font-weight: 600;
-      color: var(--text-strong);
-      padding: 7px 13px;
-      border-radius: 9px;
-      background: var(--panel-strong);
-      border: 1px solid var(--border);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-      transition: border-color 0.2s var(--ease), background-color 0.2s var(--ease), transform 0.2s var(--ease);
+      margin-left: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 9px 16px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #ffffff;
+      background: var(--brand-grad);
+      box-shadow: 0 6px 16px rgba(99, 102, 241, 0.28);
+      transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease), filter 0.2s var(--ease);
     }
 
     .nav-cta:hover {
-      background: var(--panel-hover);
-      border-color: var(--border-strong);
       transform: translateY(-1px);
+      filter: brightness(1.04);
+      box-shadow: 0 10px 22px rgba(99, 102, 241, 0.34);
     }
 
-    /* Main Content Container */
-    main {
-      flex: 1;
-      width: 100%;
+    .nav-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--surface-solid);
+      color: var(--ink);
+      cursor: pointer;
+      box-shadow: var(--shadow-sm);
     }
 
-    .container {
-      width: 100%;
-      max-width: var(--max-w);
-      margin: 0 auto;
-      padding: 0 20px;
+    .nav-toggle svg {
+      width: 20px;
+      height: 20px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
     }
 
-    /* Hero Section */
-    .hero {
-      padding: 48px 0 56px;
+    .mobile-nav {
+      border-top: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      padding: 12px 20px 18px;
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .mobile-nav.is-open {
+      display: flex;
+    }
+
+    .mobile-nav a {
+      padding: 11px 12px;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--ink-soft);
+    }
+
+    .mobile-nav a:hover {
+      background: var(--bg-soft);
+      color: var(--indigo);
+    }
+
+    .mobile-nav .mobile-cta {
+      margin-top: 6px;
       text-align: center;
+      color: #ffffff;
+      background: var(--brand-grad);
+      box-shadow: 0 6px 16px rgba(99, 102, 241, 0.25);
+    }
+
+    /* -----------------------------------------------------------------------
+       Hero Section & Canonical 3-Layer Animated Lotus Emblem
+       ----------------------------------------------------------------------- */
+    .hero {
+      padding: 46px 0 52px;
+      text-align: center;
+    }
+
+    .hero-inner {
       display: flex;
       flex-direction: column;
       align-items: center;
     }
 
-    .hero-badge-wrap {
+    .hero-emblem-stage {
+      --tilt-gx: 50%;
+      --tilt-gy: 50%;
       position: relative;
-      display: inline-flex;
-      margin-bottom: 24px;
+      display: grid;
+      place-items: center;
+      width: 176px;
+      height: 176px;
+      margin-bottom: 18px;
+      cursor: default;
+      touch-action: manipulation;
     }
 
-    .hero-badge-wrap::before {
-      content: "";
+    /* Layer B: Breathing purple-pink radial halo */
+    .hero-halo {
       position: absolute;
-      inset: -14px;
-      border-radius: 34px;
-      background: radial-gradient(circle, rgba(99, 102, 241, 0.42) 0%, rgba(139, 92, 246, 0.16) 52%, transparent 74%);
-      filter: blur(18px);
-      z-index: 0;
+      inset: 4px;
+      border-radius: 44%;
+      background: radial-gradient(
+        circle at var(--tilt-gx) var(--tilt-gy),
+        rgba(236, 72, 153, 0.36) 0%,
+        rgba(139, 92, 246, 0.34) 42%,
+        rgba(99, 102, 241, 0.16) 66%,
+        transparent 78%
+      );
+      filter: blur(22px);
+      opacity: 0;
+      will-change: transform, opacity;
+      animation:
+        heroHaloIn 0.9s var(--ease) 0.05s forwards,
+        heroHaloPulse 6s ease-in-out 0.95s infinite;
+      pointer-events: none;
     }
 
-    .hero-badge {
+    .hero-emblem-stage.is-tilting .hero-halo {
+      opacity: 0.85;
+    }
+
+    /* Layer B: Continuous gentle levitation float */
+    .hero-emblem-float {
       position: relative;
-      z-index: 1;
-      width: 92px;
-      height: 92px;
-      border-radius: 24px;
+      z-index: 2;
+      will-change: transform;
+      animation: heroFloat 5.4s ease-in-out 0.85s infinite;
+    }
+
+    /* Layer C: Interactive 3D tilt wrapper (updated by landing.js) */
+    .hero-emblem-tilt {
+      position: relative;
+      width: 120px;
+      height: 120px;
+      border-radius: 32px;
+      transform-style: preserve-3d;
+      will-change: transform;
+      transition: transform 0.28s var(--ease);
+    }
+
+    .hero-emblem-stage.is-tilting .hero-emblem-tilt {
+      transition: transform 0.08s linear;
+    }
+
+    /* Layer A: Entrance scale + sheen container */
+    .hero-emblem-card {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 32px;
       overflow: hidden;
-      padding: 0;
       box-shadow:
-        0 20px 44px rgba(0, 0, 0, 0.5),
-        0 0 0 1px rgba(255, 255, 255, 0.22),
-        0 10px 28px rgba(99, 102, 241, 0.34);
-      background: #171b27;
-      transition: transform 0.35s var(--ease), box-shadow 0.35s var(--ease);
+        0 24px 48px rgba(79, 70, 229, 0.32),
+        0 10px 22px rgba(21, 18, 43, 0.16);
+      opacity: 0;
+      transform: scale(0.88);
+      will-change: transform, opacity;
+      animation: heroCardBloom 0.72s var(--ease) 0.06s forwards;
     }
 
-    .hero-badge:hover {
-      transform: translateY(-3px) scale(1.02);
-      box-shadow:
-        0 24px 52px rgba(0, 0, 0, 0.56),
-        0 0 0 1px rgba(255, 255, 255, 0.28),
-        0 14px 36px rgba(117, 121, 255, 0.42);
-    }
-
-    .hero-badge img {
+    .hero-emblem-svg {
       width: 100%;
       height: 100%;
       display: block;
-      object-fit: cover;
     }
 
+    /* Subtle GPU-composited light-sheen sweep */
+    .hero-emblem-sheen {
+      position: absolute;
+      inset: -30%;
+      pointer-events: none;
+      background: linear-gradient(
+        114deg,
+        transparent 38%,
+        rgba(255, 255, 255, 0.44) 49%,
+        rgba(255, 255, 255, 0.12) 56%,
+        transparent 66%
+      );
+      transform: translate3d(-140%, 0, 0);
+      opacity: 0;
+      will-change: transform, opacity;
+      animation: heroSheenSweep 7s var(--ease) 0.9s infinite;
+    }
+
+    /* Staggered Lotus petal unfolding (canonical geometry origins) */
+    .hero-petal,
+    .hero-seed,
+    .hero-tex-pill {
+      will-change: transform, opacity;
+    }
+
+    .hero-petal {
+      transform-origin: 40px 54px;
+      opacity: 0;
+    }
+
+    .hero-petal-c {
+      animation: petalBloomCenter 0.72s var(--ease) 0.12s forwards;
+    }
+
+    .hero-petal-il {
+      animation: petalBloomLeft 0.78s var(--ease) 0.2s forwards;
+    }
+
+    .hero-petal-ir {
+      animation: petalBloomRight 0.78s var(--ease) 0.2s forwards;
+    }
+
+    .hero-petal-ol {
+      animation: petalBloomOuterL 0.84s var(--ease) 0.28s forwards;
+    }
+
+    .hero-petal-or {
+      animation: petalBloomOuterR 0.84s var(--ease) 0.28s forwards;
+    }
+
+    .hero-seed {
+      transform-origin: 40px 49px;
+      opacity: 0;
+      animation: seedBloom 0.56s cubic-bezier(0.16, 1.35, 0.36, 1) 0.34s forwards;
+    }
+
+    .hero-tex-pill {
+      transform-origin: 256px 389px;
+      opacity: 0;
+      animation: pillBloom 0.56s cubic-bezier(0.16, 1.3, 0.36, 1) 0.38s forwards;
+    }
+
+    @keyframes heroCardBloom {
+      0% { opacity: 0; transform: scale(0.88); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    @keyframes heroHaloIn {
+      0% { opacity: 0; transform: scale(0.76); }
+      100% { opacity: 0.58; transform: scale(0.96); }
+    }
+
+    @keyframes heroHaloPulse {
+      0%, 100% { opacity: 0.48; transform: scale(0.94); }
+      50% { opacity: 0.74; transform: scale(1.08); }
+    }
+
+    @keyframes heroFloat {
+      0%, 100% { transform: translate3d(0, 0, 0); }
+      50% { transform: translate3d(0, -6px, 0); }
+    }
+
+    @keyframes heroSheenSweep {
+      0% { transform: translate3d(-140%, 0, 0); opacity: 0; }
+      10% { opacity: 1; }
+      28% { transform: translate3d(140%, 0, 0); opacity: 0; }
+      100% { transform: translate3d(140%, 0, 0); opacity: 0; }
+    }
+
+    @keyframes petalBloomCenter {
+      0% { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.65); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
+
+    @keyframes petalBloomLeft {
+      0% { opacity: 0; transform: rotate(16deg) scale(0.62); }
+      100% { opacity: 1; transform: rotate(0deg) scale(1); }
+    }
+
+    @keyframes petalBloomRight {
+      0% { opacity: 0; transform: rotate(-16deg) scale(0.62); }
+      100% { opacity: 1; transform: rotate(0deg) scale(1); }
+    }
+
+    @keyframes petalBloomOuterL {
+      0% { opacity: 0; transform: rotate(24deg) scale(0.58); }
+      100% { opacity: 1; transform: rotate(0deg) scale(1); }
+    }
+
+    @keyframes petalBloomOuterR {
+      0% { opacity: 0; transform: rotate(-24deg) scale(0.58); }
+      100% { opacity: 1; transform: rotate(0deg) scale(1); }
+    }
+
+    @keyframes seedBloom {
+      0% { opacity: 0; transform: scale(0.4); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    @keyframes pillBloom {
+      0% { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.84); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
+
+    /* Hero Typography */
     .hero h1 {
-      font-size: clamp(2.15rem, 6vw, 3.6rem);
+      font-size: clamp(2.35rem, 6.2vw, 4.1rem);
       font-weight: 800;
-      letter-spacing: -0.035em;
-      line-height: 1.06;
-      color: var(--text-strong);
-      margin-bottom: 8px;
+      letter-spacing: -0.04em;
+      line-height: 1.04;
+      color: var(--ink);
+      margin-bottom: 6px;
     }
 
     .hero-byline {
       font-size: clamp(0.95rem, 2.2vw, 1.08rem);
-      font-weight: 500;
-      color: var(--muted);
+      font-weight: 600;
+      color: var(--faint);
       letter-spacing: 0.01em;
       margin-bottom: 20px;
     }
 
-    .hero-lead {
-      max-width: 580px;
-      font-size: clamp(1rem, 2.4vw, 1.12rem);
-      line-height: 1.62;
-      color: #c6d0e3;
-      margin-bottom: 32px;
+    .hero-value {
+      font-size: clamp(1.22rem, 3.2vw, 1.65rem);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.25;
+      color: var(--ink-soft);
+      max-width: 660px;
+      margin-bottom: 14px;
     }
 
-    /* Action Buttons */
+    .hero-lead {
+      max-width: 600px;
+      font-size: clamp(0.98rem, 2.2vw, 1.08rem);
+      line-height: 1.62;
+      color: var(--muted);
+      margin-bottom: 30px;
+    }
+
+    /* Primary & Secondary CTAs */
     .cta-group {
       width: 100%;
-      max-width: 420px;
+      max-width: 440px;
       display: flex;
       flex-direction: column;
       align-items: stretch;
@@ -344,14 +628,13 @@
       align-items: center;
       justify-content: center;
       gap: 10px;
-      min-height: 52px;
-      padding: 13px 22px;
-      border-radius: var(--radius-md);
+      min-height: 54px;
+      padding: 13px 24px;
+      border-radius: 14px;
       font-size: 0.96rem;
-      font-weight: 600;
+      font-weight: 700;
       letter-spacing: -0.01em;
       cursor: pointer;
-      white-space: normal;
       text-align: center;
       transition: transform 0.22s var(--ease), box-shadow 0.22s var(--ease), background 0.22s var(--ease), border-color 0.22s var(--ease);
     }
@@ -362,28 +645,28 @@
       flex-shrink: 0;
       stroke: currentColor;
       fill: none;
-      stroke-width: 1.9;
+      stroke-width: 2;
       stroke-linecap: round;
       stroke-linejoin: round;
     }
 
     .btn-primary {
       color: #ffffff;
-      background: linear-gradient(135deg, #6d77f3 0%, #5b5fe0 55%, #7c56e8 100%);
-      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: var(--brand-grad);
+      border: 1px solid rgba(255, 255, 255, 0.26);
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.25),
-        0 10px 26px rgba(99, 102, 241, 0.36),
-        0 2px 6px rgba(0, 0, 0, 0.35);
+        inset 0 1px 0 rgba(255, 255, 255, 0.3),
+        0 14px 28px rgba(99, 102, 241, 0.3),
+        0 4px 10px rgba(21, 18, 43, 0.12);
     }
 
     .btn-primary:hover {
       transform: translateY(-2px);
-      background: linear-gradient(135deg, #7983ff 0%, #666aed 55%, #8a64f2 100%);
+      background: var(--brand-grad-hover);
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.32),
-        0 14px 34px rgba(99, 102, 241, 0.48),
-        0 4px 10px rgba(0, 0, 0, 0.4);
+        inset 0 1px 0 rgba(255, 255, 255, 0.35),
+        0 18px 34px rgba(99, 102, 241, 0.38),
+        0 6px 14px rgba(21, 18, 43, 0.14);
     }
 
     .btn-primary:active {
@@ -391,174 +674,684 @@
     }
 
     .btn-secondary {
-      color: var(--text-strong);
-      background: var(--panel-strong);
+      color: var(--ink);
+      background: var(--surface-solid);
       border: 1px solid var(--border-strong);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.08),
-        0 8px 22px rgba(0, 0, 0, 0.28);
+      box-shadow: var(--shadow-sm);
     }
 
     .btn-secondary:hover {
       transform: translateY(-2px);
-      background: var(--panel-hover);
-      border-color: rgba(255, 255, 255, 0.26);
-      box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.14),
-        0 12px 28px rgba(0, 0, 0, 0.34);
+      border-color: rgba(99, 102, 241, 0.38);
+      background: #fdfcff;
+      box-shadow: var(--shadow-md);
     }
 
     .btn-secondary:active {
       transform: translateY(0);
     }
 
-    .hero-note {
-      margin-top: 18px;
-      font-size: 0.84rem;
-      color: var(--muted);
+    .hero-meta {
+      margin-top: 22px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: center;
-      gap: 4px 18px;
+      gap: 6px 14px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--faint);
     }
 
-    .hero-note span {
+    .hero-meta span {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      white-space: nowrap;
     }
 
-    .hero-note span + span::before {
+    .hero-meta span + span::before {
       display: none;
     }
 
-    @media (min-width: 560px) {
-      .hero-note {
-        gap: 6px 12px;
-      }
-
-      .hero-note span + span::before {
-        display: inline;
-        content: "·";
-        color: var(--faint);
-        margin-right: 6px;
-      }
+    /* -----------------------------------------------------------------------
+       Shared Section Structure
+       ----------------------------------------------------------------------- */
+    .section {
+      padding: 56px 0;
     }
 
-    /* Section Headings */
-    .section {
-      padding: 44px 0;
+    .section-tint {
+      background: linear-gradient(180deg, rgba(243, 240, 252, 0.52) 0%, rgba(250, 249, 254, 0.25) 100%);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
     }
 
     .section-head {
+      max-width: 680px;
+      margin: 0 auto 36px;
       text-align: center;
-      max-width: 600px;
-      margin: 0 auto 30px;
     }
 
-    .section-head h2 {
-      font-size: clamp(1.5rem, 3.6vw, 2.05rem);
-      font-weight: 700;
-      letter-spacing: -0.028em;
-      line-height: 1.18;
-      color: var(--text-strong);
+    .section-kicker {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--indigo);
       margin-bottom: 10px;
     }
 
+    .section-head h2 {
+      font-size: clamp(1.65rem, 4vw, 2.45rem);
+      font-weight: 800;
+      letter-spacing: -0.032em;
+      line-height: 1.15;
+      color: var(--ink);
+      margin-bottom: 12px;
+    }
+
     .section-head p {
-      font-size: 0.96rem;
+      font-size: 1rem;
       color: var(--muted);
+      line-height: 1.62;
     }
 
-    /* Glass Surface */
-    .glass-card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.08),
-        0 14px 36px rgba(0, 0, 0, 0.32);
-      transition: transform 0.25s var(--ease), border-color 0.25s var(--ease), background-color 0.25s var(--ease);
+    /* -----------------------------------------------------------------------
+       Section 2: Interactive Studio Workspace Preview
+       ----------------------------------------------------------------------- */
+    .preview-shell {
+      border-radius: var(--radius-xl);
+      background: #141126;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
     }
 
-    /* Install Cards */
-    .install-grid {
+    .preview-topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      background: #1c1833;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    }
+
+    .window-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+
+    .window-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+
+    .window-dot.r { background: #fb7185; }
+    .window-dot.y { background: #fbbf24; }
+    .window-dot.g { background: #34d399; }
+
+    .preview-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .preview-tab {
+      padding: 7px 13px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #c5bede;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.2s var(--ease), color 0.2s var(--ease), border-color 0.2s var(--ease);
+    }
+
+    .preview-tab:hover {
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.07);
+    }
+
+    .preview-tab.is-active {
+      color: #ffffff;
+      background: rgba(139, 92, 246, 0.28);
+      border-color: rgba(196, 181, 253, 0.36);
+    }
+
+    .preview-meta {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.76rem;
+      color: #c4b5fd;
+    }
+
+    .preview-stage {
+      min-height: 390px;
+    }
+
+    .preview-panel {
+      display: grid;
+      grid-template-columns: 1fr;
+    }
+
+    .preview-panel[hidden] {
+      display: none;
+    }
+
+    .code-pane {
+      padding: 20px 18px;
+      background: #120f22;
+      color: #e6e1f7;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.8rem;
+      line-height: 1.72;
+      overflow-x: auto;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .code-line {
+      display: flex;
+      gap: 14px;
+      white-space: pre;
+    }
+
+    .ln {
+      color: #6b638f;
+      user-select: none;
+      width: 18px;
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .tok-cmd { color: #c4b5fd; }
+    .tok-arg { color: #93c5fd; }
+    .tok-math { color: #f9a8d4; }
+    .tok-cmt { color: #7c749e; font-style: italic; }
+
+    .inline-swatch {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      border: 1px solid rgba(255, 255, 255, 0.6);
+      vertical-align: middle;
+      margin-right: 4px;
+    }
+
+    .output-pane {
+      padding: 24px 18px;
+      background: #211c3a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .mock-paper {
+      width: 100%;
+      max-width: 440px;
+      background: #ffffff;
+      color: #1e1b4b;
+      border-radius: 10px;
+      padding: 22px 22px 20px;
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.34);
+    }
+
+    .mock-paper-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      text-align: center;
+      letter-spacing: -0.02em;
+      color: #1e1b4b;
+    }
+
+    .mock-paper-author {
+      font-size: 0.78rem;
+      color: #64748b;
+      text-align: center;
+      margin-top: 2px;
+      margin-bottom: 12px;
+    }
+
+    .mock-paper-rule {
+      width: 56px;
+      height: 2.5px;
+      margin: 0 auto 14px;
+      border-radius: 99px;
+      background: var(--brand-grad);
+    }
+
+    .mock-paper h3 {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: #4338ca;
+      margin-bottom: 6px;
+    }
+
+    .mock-paper p {
+      font-size: 0.82rem;
+      line-height: 1.52;
+      color: #334155;
+      margin-bottom: 10px;
+    }
+
+    .mock-eq {
+      padding: 12px 10px;
+      margin: 10px 0 12px;
+      border-radius: 8px;
+      background: #f5f3ff;
+      border: 1px solid #e0e7ff;
+      text-align: center;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 1.04rem;
+      font-style: italic;
+      color: #312e81;
+    }
+
+    .mock-proof {
+      padding: 10px 12px;
+      border-radius: 7px;
+      background: #fdf2f8;
+      border-left: 3px solid #ec4899;
+      font-size: 0.79rem;
+      color: #500724;
+      line-height: 1.48;
+    }
+
+    /* Beamer slide preview */
+    .mock-slide {
+      width: 100%;
+      max-width: 440px;
+      aspect-ratio: 16 / 10;
+      background: #ffffff;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.34);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .mock-slide-head {
+      padding: 14px 18px;
+      background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+      color: #ffffff;
+    }
+
+    .mock-slide-head h3 {
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+
+    .mock-slide-head p {
+      font-size: 0.74rem;
+      color: rgba(255, 255, 255, 0.85);
+      margin-top: 2px;
+    }
+
+    .mock-slide-body {
+      flex: 1;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      color: #1e1b4b;
+    }
+
+    .mock-slide-block {
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #f5f3ff;
+      border-left: 3px solid #6366f1;
+      font-size: 0.8rem;
+      line-height: 1.45;
+    }
+
+    .mock-slide-list {
+      list-style: none;
+      display: grid;
+      gap: 7px;
+      font-size: 0.8rem;
+      color: #334155;
+    }
+
+    .mock-slide-list li {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .mock-bullet {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ec4899;
+      flex-shrink: 0;
+    }
+
+    .mock-slide-foot {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.68rem;
+      color: #64748b;
+      border-top: 1px solid #e2e8f0;
+      padding-top: 8px;
+    }
+
+    /* TikZ preview */
+    .mock-tikz {
+      width: 100%;
+      max-width: 440px;
+      background: #ffffff;
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.34);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .mock-tikz svg {
+      width: 100%;
+      max-width: 300px;
+      height: auto;
+      display: block;
+    }
+
+    .mock-tikz-caption {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #475569;
+      text-align: center;
+    }
+
+    .preview-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 18px;
+      background: #1c1833;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 0.82rem;
+      color: #c5bede;
+    }
+
+    .preview-launch {
+      color: #ffffff;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      transition: background-color 0.2s var(--ease);
+    }
+
+    .preview-launch:hover {
+      background: rgba(139, 92, 246, 0.35);
+    }
+
+    /* -----------------------------------------------------------------------
+       Section 3: Benefits Bento Grid
+       ----------------------------------------------------------------------- */
+    .benefits-grid {
       display: grid;
       grid-template-columns: 1fr;
       gap: 16px;
     }
 
-    .install-card {
-      padding: 24px 22px;
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 26px 24px;
+      box-shadow: var(--shadow-sm);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      transition: transform 0.25s var(--ease), box-shadow 0.25s var(--ease), border-color 0.25s var(--ease);
+    }
+
+    .card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(99, 102, 241, 0.26);
+      box-shadow: var(--shadow-md);
+    }
+
+    .card-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      background: var(--surface-tint);
+      border: 1px solid rgba(99, 102, 241, 0.18);
+      color: var(--indigo);
+      margin-bottom: 16px;
+    }
+
+    .card-icon.magenta {
+      background: #fdf2f8;
+      border-color: rgba(236, 72, 153, 0.2);
+      color: var(--magenta);
+    }
+
+    .card-icon.violet {
+      background: #f5f3ff;
+      border-color: rgba(124, 58, 237, 0.2);
+      color: var(--violet);
+    }
+
+    .card-icon svg {
+      width: 21px;
+      height: 21px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .card h3 {
+      font-size: 1.12rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      margin-bottom: 8px;
+      line-height: 1.28;
+    }
+
+    .card p {
+      font-size: 0.93rem;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    /* -----------------------------------------------------------------------
+       Section 4: Templates & Productivity
+       ----------------------------------------------------------------------- */
+    .templates-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    .template-card {
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: transform 0.22s var(--ease), box-shadow 0.22s var(--ease), border-color 0.22s var(--ease);
+    }
+
+    .template-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(124, 58, 237, 0.28);
+      box-shadow: var(--shadow-md);
+    }
+
+    .template-tag {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.72rem;
+      font-weight: 500;
+      color: var(--indigo);
+      background: var(--bg-soft);
+      padding: 3px 9px;
+      border-radius: 6px;
+      align-self: flex-start;
+    }
+
+    .template-card h3 {
+      font-size: 1.02rem;
+      font-weight: 700;
+      color: var(--ink);
+      letter-spacing: -0.015em;
+    }
+
+    .template-card p {
+      font-size: 0.88rem;
+      color: var(--muted);
+      line-height: 1.54;
+    }
+
+    .productivity-strip {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      padding: 22px;
+      border-radius: var(--radius-lg);
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .prod-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .prod-check {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: var(--bg-soft);
+      color: var(--indigo);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .prod-check svg {
+      width: 14px;
+      height: 14px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .prod-item strong {
+      display: block;
+      font-size: 0.92rem;
+      color: var(--ink);
+      margin-bottom: 2px;
+    }
+
+    .prod-item span {
+      font-size: 0.86rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    /* -----------------------------------------------------------------------
+       Section 5: Platform Availability (Web + Android) & FAQ
+       ----------------------------------------------------------------------- */
+    .platforms-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+
+    .platform-card {
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      padding: 28px 24px;
+      box-shadow: var(--shadow-sm);
       display: flex;
       flex-direction: column;
       gap: 20px;
     }
 
-    .install-card:hover {
-      border-color: var(--border-strong);
-      background: rgba(19, 23, 35, 0.78);
-    }
-
-    .install-head {
+    .platform-head {
       display: flex;
       align-items: center;
       gap: 14px;
     }
 
-    .platform-icon {
-      width: 44px;
-      height: 44px;
-      border-radius: 12px;
-      background: rgba(99, 102, 241, 0.14);
-      border: 1px solid rgba(117, 121, 255, 0.22);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    .platform-badge {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
       display: grid;
       place-items: center;
-      color: #a5b4fc;
+      background: var(--bg-soft);
+      color: var(--indigo);
       flex-shrink: 0;
     }
 
-    .platform-icon.ios {
-      background: rgba(139, 92, 246, 0.14);
-      border-color: rgba(167, 139, 250, 0.24);
-      color: #c4b5fd;
+    .platform-badge.android {
+      background: #fdf2f8;
+      color: var(--magenta);
     }
 
-    .platform-icon svg {
-      width: 22px;
-      height: 22px;
+    .platform-badge svg {
+      width: 24px;
+      height: 24px;
       stroke: currentColor;
       fill: none;
-      stroke-width: 1.8;
+      stroke-width: 1.9;
       stroke-linecap: round;
       stroke-linejoin: round;
     }
 
-    .install-head h3 {
-      font-size: 1.1rem;
-      font-weight: 700;
-      letter-spacing: -0.015em;
-      color: var(--text-strong);
-      line-height: 1.25;
+    .platform-head h3 {
+      font-size: 1.2rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--ink);
     }
 
-    .install-sub {
-      font-size: 0.84rem;
-      color: var(--muted);
+    .platform-sub {
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--faint);
     }
 
     .steps {
       list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
+      display: grid;
+      gap: 15px;
     }
 
     .step {
@@ -572,11 +1365,10 @@
       width: 28px;
       height: 28px;
       border-radius: 50%;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid var(--border-strong);
-      color: var(--text-strong);
+      background: var(--bg-soft);
+      color: var(--indigo);
       font-size: 0.8rem;
-      font-weight: 700;
+      font-weight: 800;
       display: grid;
       place-items: center;
       margin-top: 1px;
@@ -584,205 +1376,186 @@
 
     .step-title {
       font-size: 0.94rem;
-      font-weight: 600;
-      color: var(--text-strong);
+      font-weight: 700;
+      color: var(--ink);
       margin-bottom: 2px;
     }
 
     .step-desc {
       font-size: 0.88rem;
       color: var(--muted);
-      line-height: 1.5;
+      line-height: 1.54;
     }
 
-    .inline-share {
-      display: inline-flex;
+    .platform-actions {
+      margin-top: auto;
+      display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 4px;
-      padding: 1px 7px;
-      margin: 0 2px;
-      border-radius: 6px;
-      background: rgba(255, 255, 255, 0.07);
-      border: 1px solid var(--border);
-      color: var(--text-strong);
-      font-size: 0.82rem;
-      font-weight: 600;
-      vertical-align: baseline;
-      white-space: nowrap;
+      gap: 12px;
+      padding-top: 4px;
     }
 
-    .inline-share svg {
-      width: 12px;
-      height: 12px;
-      stroke: currentColor;
-      fill: none;
-      stroke-width: 2;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-
-    .desktop-note {
-      margin-top: 18px;
-      text-align: center;
+    .text-link {
       font-size: 0.88rem;
-      color: var(--muted);
-    }
-
-    .desktop-note a {
-      color: #c7d2fe;
-      font-weight: 500;
-      border-bottom: 1px solid rgba(199, 210, 254, 0.35);
+      font-weight: 700;
+      color: var(--indigo);
+      border-bottom: 1.5px solid rgba(79, 70, 229, 0.3);
       transition: color 0.18s var(--ease), border-color 0.18s var(--ease);
     }
 
-    .desktop-note a:hover {
-      color: #ffffff;
-      border-bottom-color: rgba(255, 255, 255, 0.6);
+    .text-link:hover {
+      color: var(--violet);
+      border-color: var(--violet);
     }
 
-    /* Feature Grid */
-    .features-grid {
+    /* FAQ Accordion */
+    .faq-list {
+      max-width: 780px;
+      margin: 44px auto 0;
       display: grid;
-      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    .faq-item {
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .faq-item summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 18px 20px;
+      font-size: 0.97rem;
+      font-weight: 700;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
       gap: 14px;
     }
 
-    .feature-card {
-      padding: 22px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
+    .faq-item summary::-webkit-details-marker {
+      display: none;
     }
 
-    .feature-card:hover {
-      transform: translateY(-2px);
-      border-color: var(--border-strong);
-      background: rgba(21, 25, 38, 0.8);
+    .faq-item summary::after {
+      content: "+";
+      font-size: 1.25rem;
+      font-weight: 500;
+      color: var(--indigo);
+      flex-shrink: 0;
+      transition: transform 0.2s var(--ease);
     }
 
-    .feature-icon {
-      width: 40px;
-      height: 40px;
-      border-radius: 11px;
-      background: rgba(99, 102, 241, 0.13);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
-      display: grid;
-      place-items: center;
-      color: #a5b4fc;
+    .faq-item[open] summary::after {
+      transform: rotate(45deg);
     }
 
-    .feature-icon svg {
-      width: 20px;
-      height: 20px;
-      stroke: currentColor;
-      fill: none;
-      stroke-width: 1.8;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-
-    .feature-card h3 {
-      font-size: 1.02rem;
-      font-weight: 650;
-      letter-spacing: -0.015em;
-      color: var(--text-strong);
-      line-height: 1.28;
-    }
-
-    .feature-card p {
-      font-size: 0.89rem;
+    .faq-body {
+      padding: 0 20px 18px;
+      font-size: 0.92rem;
+      line-height: 1.62;
       color: var(--muted);
-      line-height: 1.56;
     }
 
-    /* Subtle Closing Divider & Footer */
+    .faq-body code {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.84em;
+      background: var(--bg-soft);
+      color: var(--indigo);
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    /* -----------------------------------------------------------------------
+       Footer
+       ----------------------------------------------------------------------- */
     .site-footer {
-      margin-top: 32px;
+      margin-top: 24px;
       border-top: 1px solid var(--border);
-      background: rgba(12, 14, 20, 0.55);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
+      background: rgba(255, 255, 255, 0.8);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
     }
 
     .footer-inner {
       max-width: var(--max-w);
       margin: 0 auto;
-      padding: 26px 20px calc(28px + env(safe-area-inset-bottom));
+      padding: 28px 20px calc(30px + env(safe-area-inset-bottom));
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 14px;
+      gap: 16px;
       text-align: center;
     }
 
     .footer-brand {
-      display: flex;
+      display: inline-flex;
       align-items: center;
-      gap: 9px;
-      font-size: 0.9rem;
-      font-weight: 600;
-      color: var(--text-strong);
+      gap: 10px;
+      font-size: 0.95rem;
+      color: var(--ink);
+    }
+
+    .footer-brand img {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      display: block;
     }
 
     .footer-brand span {
-      color: var(--muted);
-      font-weight: 400;
+      color: var(--faint);
+      font-weight: 600;
     }
 
     .footer-links {
       display: flex;
       flex-wrap: wrap;
       justify-content: center;
-      gap: 8px 20px;
-      font-size: 0.85rem;
+      gap: 8px 22px;
+      font-size: 0.88rem;
+      font-weight: 600;
       color: var(--muted);
     }
 
     .footer-links a:hover {
-      color: var(--text-strong);
+      color: var(--indigo);
     }
 
     .footer-copy {
-      font-size: 0.78rem;
+      font-size: 0.8rem;
       color: var(--faint);
+      font-weight: 500;
     }
 
-    /* Subtle entrance animation */
+    /* -----------------------------------------------------------------------
+       Scroll Reveal Animation
+       ----------------------------------------------------------------------- */
     .reveal {
       opacity: 0;
-      transform: translateY(14px);
-      transition: opacity 0.55s var(--ease), transform 0.55s var(--ease);
+      transform: translate3d(0, 16px, 0);
+      transition: opacity 0.6s var(--ease), transform 0.6s var(--ease);
     }
 
     .reveal.is-visible {
       opacity: 1;
-      transform: translateY(0);
+      transform: translate3d(0, 0, 0);
     }
 
-    /* Tablet */
-    @media (min-width: 640px) {
-      .nav-inner {
-        padding: 14px 28px;
-      }
-
-      .nav-cta {
-        display: inline-flex;
-        align-items: center;
-      }
-
-      .container {
-        padding: 0 28px;
-      }
-
-      .hero {
-        padding: 68px 0 64px;
-      }
-
-      .hero-badge {
-        width: 104px;
-        height: 104px;
-        border-radius: 26px;
+    /* -----------------------------------------------------------------------
+       Responsive Breakpoints
+       ----------------------------------------------------------------------- */
+    @media (min-width: 600px) {
+      .hero-meta span + span::before {
+        display: inline;
+        content: "\00B7";
+        color: var(--border-strong);
+        margin-right: 8px;
       }
 
       .cta-group {
@@ -794,120 +1567,297 @@
 
       .btn {
         min-width: 224px;
-        padding: 14px 24px;
       }
 
-      .features-grid {
+      .templates-grid {
         grid-template-columns: repeat(2, 1fr);
-        gap: 16px;
       }
 
-      .install-card {
-        padding: 28px;
+      .productivity-strip {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 18px 24px;
+      }
+    }
+
+    @media (min-width: 760px) {
+      .container {
+        padding: 0 28px;
+      }
+
+      .nav-inner {
+        padding: 14px 28px;
+      }
+
+      .nav-desktop {
+        display: flex;
+      }
+
+      .nav-toggle,
+      .mobile-nav {
+        display: none !important;
+      }
+
+      .hero {
+        padding: 66px 0 64px;
+      }
+
+      .hero-emblem-stage {
+        width: 196px;
+        height: 196px;
+      }
+
+      .hero-emblem-tilt {
+        width: 132px;
+        height: 132px;
+        border-radius: 35px;
+      }
+
+      .hero-emblem-card {
+        border-radius: 35px;
+      }
+
+      .section {
+        padding: 72px 0;
+      }
+
+      .benefits-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 18px;
+      }
+
+      .platforms-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 20px;
+      }
+
+      .preview-meta {
+        display: inline-flex;
+      }
+
+      .preview-panel {
+        grid-template-columns: 1.06fr 0.94fr;
+      }
+
+      .code-pane {
+        border-bottom: 0;
+        border-right: 1px solid rgba(255, 255, 255, 0.08);
+        padding: 24px 22px;
+      }
+
+      .output-pane {
+        padding: 28px 24px;
       }
 
       .footer-inner {
-        padding: 26px 28px;
+        padding: 28px;
         flex-direction: row;
         justify-content: space-between;
         text-align: left;
       }
     }
 
-    /* Desktop */
-    @media (min-width: 900px) {
-      .hero {
-        padding: 84px 0 76px;
-      }
-
-      .section {
-        padding: 56px 0;
-      }
-
-      .install-grid {
-        grid-template-columns: repeat(2, 1fr);
+    @media (min-width: 1024px) {
+      .benefits-grid {
+        grid-template-columns: repeat(3, 1fr);
         gap: 20px;
       }
 
-      .features-grid {
-        grid-template-columns: repeat(3, 1fr);
-        gap: 18px;
+      .benefit-wide {
+        grid-column: span 2;
       }
 
-      .feature-card {
-        padding: 24px;
+      .templates-grid {
+        grid-template-columns: repeat(4, 1fr);
+      }
+
+      .productivity-strip {
+        grid-template-columns: repeat(4, 1fr);
+        padding: 24px 26px;
       }
     }
 
-    /* Fallback if JS is disabled */
+    /* -----------------------------------------------------------------------
+       Reduced Motion Accessibility
+       ----------------------------------------------------------------------- */
     @media (prefers-reduced-motion: reduce) {
       html {
         scroll-behavior: auto;
       }
 
+      .hero-halo,
+      .hero-emblem-float,
+      .hero-emblem-card,
+      .hero-emblem-sheen,
+      .hero-petal,
+      .hero-seed,
+      .hero-tex-pill {
+        animation: none !important;
+        opacity: 1 !important;
+        transform: none !important;
+      }
+
+      .hero-halo {
+        opacity: 0.42 !important;
+      }
+
+      .hero-emblem-sheen {
+        display: none;
+      }
+
       .reveal {
-        opacity: 1;
-        transform: none;
-        transition: none;
+        opacity: 1 !important;
+        transform: none !important;
+        transition: none !important;
       }
 
       .btn,
-      .hero-badge,
-      .feature-card,
-      .install-card {
-        transition: none;
+      .card,
+      .template-card,
+      .nav-cta,
+      .hero-emblem-tilt {
+        transition: none !important;
       }
     }
   </style>
+
   <noscript>
     <style>
       .reveal { opacity: 1 !important; transform: none !important; }
     </style>
   </noscript>
+  <script src="./landing.js?v=1.1.0" defer></script>
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true"></div>
 
   <div class="page-shell">
+    <!-- Sticky Header -->
     <header class="site-header" id="site-header">
       <div class="nav-inner">
         <a href="#top" class="nav-brand" aria-label="LoTusX Studio home">
-          <img class="nav-icon" src="./icon-512.png?v=1.1.0" alt="LoTusX Studio icon" width="30" height="30" />
+          <img class="nav-icon" src="./logo.svg?v=1.1.0" alt="LoTusX Studio logo" width="32" height="32" />
           <span class="nav-brand-text">
             <span class="nav-title">LoTusX Studio</span>
             <span class="nav-by">by Lanzilotus</span>
           </span>
         </a>
 
-        <nav class="nav-links" aria-label="Primary navigation">
-          <a href="#install" class="nav-link">Install</a>
-          <a href="#features" class="nav-link">Features</a>
-          <a href="./app/" class="nav-cta" id="nav-web-app-link">Open Web App</a>
+        <nav class="nav-desktop" aria-label="Primary navigation">
+          <a href="#preview" class="nav-link">Preview</a>
+          <a href="#benefits" class="nav-link">Benefits</a>
+          <a href="#templates" class="nav-link">Templates</a>
+          <a href="#install" class="nav-link">Get LoTusX</a>
+          <a href="./app/" class="nav-cta" id="nav-open-studio">Open Web Studio</a>
         </nav>
+
+        <button
+          type="button"
+          class="nav-toggle"
+          id="nav-toggle"
+          aria-expanded="false"
+          aria-controls="mobile-nav"
+          aria-label="Open navigation menu"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 7h16" />
+            <path d="M4 12h16" />
+            <path d="M4 17h16" />
+          </svg>
+        </button>
       </div>
+
+      <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile navigation" hidden>
+        <a href="#preview">Workspace Preview</a>
+        <a href="#benefits">Benefits &amp; Features</a>
+        <a href="#templates">Templates</a>
+        <a href="#install">Get LoTusX Studio</a>
+        <a href="#faq">FAQ</a>
+        <a href="./app/" class="mobile-cta">Open Web Studio</a>
+      </nav>
     </header>
 
     <main id="top">
-      <!-- Hero -->
+      <!-- Hero Section -->
       <section class="hero" aria-labelledby="hero-title">
-        <div class="container" style="display:flex;flex-direction:column;align-items:center;">
-          <div class="hero-badge-wrap">
-            <div class="hero-badge">
-              <img src="./icon-512.png?v=1.1.0" alt="LoTusX Studio" width="104" height="104" />
+        <div class="container hero-inner">
+          <div class="hero-emblem-stage" id="hero-emblem-stage">
+            <div class="hero-halo" aria-hidden="true"></div>
+            <div class="hero-emblem-float">
+              <div class="hero-emblem-tilt" id="hero-emblem-tilt">
+                <div class="hero-emblem-card">
+                  <!-- Canonical v1.1.0 purple-pink gradient rounded-square Lotus + TeX logo -->
+                  <svg
+                    class="hero-emblem-svg"
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 512 512"
+                    width="512"
+                    height="512"
+                    role="img"
+                    aria-label="LoTusX Studio Lotus and TeX emblem"
+                  >
+                    <defs>
+                      <linearGradient id="heroBgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#6366F1" />
+                        <stop offset="62%" stop-color="#8B5CF6" />
+                        <stop offset="100%" stop-color="#EC4899" />
+                      </linearGradient>
+                      <linearGradient id="heroGlossGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22" />
+                        <stop offset="48%" stop-color="#FFFFFF" stop-opacity="0.04" />
+                        <stop offset="100%" stop-color="#000000" stop-opacity="0.08" />
+                      </linearGradient>
+                      <filter id="heroLotusShadow" x="-15%" y="-15%" width="130%" height="135%">
+                        <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.24" />
+                      </filter>
+                      <filter id="heroPillShadow" x="-15%" y="-25%" width="130%" height="165%">
+                        <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#0F172A" flood-opacity="0.22" />
+                      </filter>
+                    </defs>
+
+                    <rect x="8" y="8" width="496" height="496" rx="136" fill="url(#heroBgGrad)" />
+                    <rect x="8" y="8" width="496" height="496" rx="136" fill="url(#heroGlossGrad)" />
+                    <rect x="10" y="10" width="492" height="492" rx="134" fill="none" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="4" />
+
+                    <g transform="translate(52, 40) scale(5.1)" filter="url(#heroLotusShadow)">
+                      <path class="hero-petal hero-petal-ol" d="M40 54 C24 54 11 45 10 31 C22 30 33 38 40 54 Z" fill="rgba(255,255,255,0.68)" />
+                      <path class="hero-petal hero-petal-or" d="M40 54 C56 54 69 45 70 31 C58 30 47 38 40 54 Z" fill="rgba(255,255,255,0.68)" />
+                      <path class="hero-petal hero-petal-il" d="M40 54 C25 49 18 35 21 19 C32 23 39 36 40 54 Z" fill="rgba(255,255,255,0.88)" />
+                      <path class="hero-petal hero-petal-ir" d="M40 54 C55 49 62 35 59 19 C48 23 41 36 40 54 Z" fill="rgba(255,255,255,0.88)" />
+                      <path class="hero-petal hero-petal-c" d="M40 54 C30 42 30 24 40 12 C50 24 50 42 40 54 Z" fill="#FFFFFF" />
+                      <path class="hero-seed" d="M40 43 L44 49 L40 55 L36 49 Z" fill="#FDE68A" />
+                    </g>
+
+                    <g class="hero-tex-pill" filter="url(#heroPillShadow)">
+                      <rect x="148" y="346" width="216" height="86" rx="43" fill="#FFFFFF" stroke="#6366F1" stroke-opacity="0.3" stroke-width="5" />
+                      <text x="256" y="408" text-anchor="middle" font-family="Plus Jakarta Sans, Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="56" font-weight="800" letter-spacing="2" fill="#312E81">TeX</text>
+                    </g>
+                  </svg>
+                  <div class="hero-emblem-sheen" aria-hidden="true"></div>
+                </div>
+              </div>
             </div>
           </div>
 
           <h1 id="hero-title">LoTusX Studio</h1>
           <p class="hero-byline">by Lanzilotus</p>
-
+          <p class="hero-value">Craft papers, slides &amp; diagrams &mdash; offline</p>
           <p class="hero-lead">
-            A calm, focused LaTeX workspace for papers, Beamer slides, and TikZ diagrams. Compile offline on Android or launch instantly on iPad, iPhone, and PC.
+            An independent LaTeX, Beamer, and TikZ studio designed for calm, focused typesetting on phones, tablets, and desktops. Your projects stay directly on your device with zero forced sign-ups.
           </p>
 
           <div class="cta-group">
+            <a id="open-web-studio-btn" class="btn btn-primary" href="./app/">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="14" rx="2.5" />
+                <path d="M8 21h8" />
+                <path d="M12 18v3" />
+              </svg>
+              <span>Open Web Studio</span>
+            </a>
+
             <a
               id="download-apk-btn"
-              class="btn btn-primary"
+              class="btn btn-secondary"
               href="https://github.com/lotusxstudio/lotusxstudio.github.io/releases/latest/download/LoTusX-Studio-arm64.apk"
               download="LoTusX-Studio-arm64.apk"
             >
@@ -916,200 +1866,280 @@
                 <path d="m7 10 5 5 5-5" />
                 <path d="M5 19h14" />
               </svg>
-              <span>Download Android APK</span>
-            </a>
-
-            <a
-              id="open-web-app-btn"
-              class="btn btn-secondary"
-              href="./app/"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="14" rx="2.5" />
-                <path d="M8 21h8" />
-                <path d="M12 18v3" />
-              </svg>
-              <span>Open Web App (iPad, iPhone &amp; PC)</span>
+              <span>Download Android APK (v1.1.0)</span>
             </a>
           </div>
 
-          <div class="hero-note" aria-label="Compatibility summary">
+          <div class="hero-meta" aria-label="Release summary">
             <span>v1.1.0</span>
-            <span>Android (64-bit)</span>
-            <span>Works offline</span>
-            <span>Instant Safari &amp; desktop access</span>
+            <span>Offline-First</span>
+            <span>Free Web PWA &amp; Android ARM64</span>
+            <span>No Account Required</span>
           </div>
         </div>
       </section>
 
-      <!-- Install Guide -->
-      <section class="section" id="install" aria-labelledby="install-heading">
+      <!-- Interactive Studio Workspace Preview -->
+      <section class="section" id="preview" aria-labelledby="preview-heading">
         <div class="container">
           <div class="section-head reveal">
-            <h2 id="install-heading">Get started in 3 steps</h2>
-            <p>Install the standalone offline app on Android or pin the web app on iPhone and iPad.</p>
+            <span class="section-kicker">Workspace Preview</span>
+            <h2 id="preview-heading">See your document come alive as you write</h2>
+            <p>Switch between academic articles, Beamer presentations, and TikZ diagrams inside one focused editor paired with live PDF preview.</p>
           </div>
 
-          <div class="install-grid">
-            <!-- Android Card -->
-            <article class="glass-card install-card reveal" aria-labelledby="android-guide-title">
-              <div class="install-head">
-                <div class="platform-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24">
-                    <rect x="6" y="3" width="12" height="18" rx="2.5" />
-                    <path d="M10.5 18h3" />
-                    <path d="M10 6h4" />
-                  </svg>
+          <div class="preview-shell reveal">
+            <div class="preview-topbar">
+              <div class="window-dots" aria-hidden="true">
+                <span class="window-dot r"></span>
+                <span class="window-dot y"></span>
+                <span class="window-dot g"></span>
+              </div>
+
+              <div class="preview-tabs" role="tablist" aria-label="Workspace preview modes">
+                <button
+                  type="button"
+                  role="tab"
+                  class="preview-tab is-active"
+                  id="tab-article"
+                  aria-selected="true"
+                  aria-controls="panel-article"
+                  data-preview-tab="article"
+                >Academic Article</button>
+                <button
+                  type="button"
+                  role="tab"
+                  class="preview-tab"
+                  id="tab-beamer"
+                  aria-selected="false"
+                  aria-controls="panel-beamer"
+                  tabindex="-1"
+                  data-preview-tab="beamer"
+                >Beamer Slides</button>
+                <button
+                  type="button"
+                  role="tab"
+                  class="preview-tab"
+                  id="tab-tikz"
+                  aria-selected="false"
+                  aria-controls="panel-tikz"
+                  tabindex="-1"
+                  data-preview-tab="tikz"
+                >TikZ Diagram</button>
+              </div>
+
+              <div class="preview-meta">
+                <span id="studio-filename">main.tex</span>
+                <span>&middot;</span>
+                <span id="studio-status-badge">Live PDF &middot; SyncTeX</span>
+              </div>
+            </div>
+
+            <div class="preview-stage">
+              <!-- Panel 1: Academic Article -->
+              <div
+                class="preview-panel is-active"
+                role="tabpanel"
+                id="panel-article"
+                aria-labelledby="tab-article"
+                data-preview-panel="article"
+              >
+                <div class="code-pane" aria-label="LaTeX academic article source">
+                  <div class="code-line"><span class="ln">1</span><span><span class="tok-cmd">\documentclass</span>[11pt]{<span class="tok-arg">article</span>}</span></div>
+                  <div class="code-line"><span class="ln">2</span><span><span class="tok-cmd">\usepackage</span>{<span class="tok-arg">amsmath, amsthm, xcolor</span>}</span></div>
+                  <div class="code-line"><span class="ln">3</span><span><span class="tok-cmd">\definecolor</span>{<span class="tok-arg">lotus</span>}{HTML}{<span class="inline-swatch" style="background:#8b5cf6"></span><span class="tok-arg">8B5CF6</span>}</span></div>
+                  <div class="code-line"><span class="ln">4</span><span></span></div>
+                  <div class="code-line"><span class="ln">5</span><span><span class="tok-cmd">\section</span>{<span class="tok-arg">Main Results</span>}</span></div>
+                  <div class="code-line"><span class="ln">6</span><span><span class="tok-cmd">\begin</span>{<span class="tok-arg">theorem</span>}</span></div>
+                  <div class="code-line"><span class="ln">7</span><span>For every integer <span class="tok-math">$n \ge 1$</span>,</span></div>
+                  <div class="code-line"><span class="ln">8</span><span><span class="tok-math">\[</span></span></div>
+                  <div class="code-line"><span class="ln">9</span><span>  <span class="tok-math">\sum_{k=1}^{n} k = \frac{n(n+1)}{2}.</span></span></div>
+                  <div class="code-line"><span class="ln">10</span><span><span class="tok-math">\]</span></span></div>
+                  <div class="code-line"><span class="ln">11</span><span><span class="tok-cmd">\end</span>{<span class="tok-arg">theorem</span>}</span></div>
+                  <div class="code-line"><span class="ln">12</span><span><span class="tok-cmt">% Tap PDF preview to jump via SyncTeX</span></span></div>
                 </div>
-                <div>
-                  <h3 id="android-guide-title">Android</h3>
-                  <p class="install-sub">Standalone offline app</p>
+                <div class="output-pane">
+                  <div class="mock-paper">
+                    <div class="mock-paper-title">Series &amp; Mathematical Induction</div>
+                    <div class="mock-paper-author">Department of Mathematics &middot; 2026</div>
+                    <div class="mock-paper-rule"></div>
+                    <h3>1. Main Results</h3>
+                    <p><strong>Theorem 1.1.</strong> For every integer <em>n</em> &ge; 1, the sum of the first <em>n</em> positive integers satisfies:</p>
+                    <div class="mock-eq">&sum;<sub>k=1</sub><sup>n</sup> k &nbsp;=&nbsp; n(n + 1) / 2</div>
+                    <div class="mock-proof"><strong>Proof.</strong> For <em>n</em> = 1, both sides equal 1. Assuming the identity holds for <em>n</em> = <em>m</em>, adding <em>m</em> + 1 yields (<em>m</em>+1)(<em>m</em>+2)/2. &#9633;</div>
+                  </div>
                 </div>
               </div>
 
-              <ol class="steps">
-                <li class="step">
-                  <span class="step-num" aria-hidden="true">1</span>
-                  <div>
-                    <p class="step-title">Download the APK</p>
-                    <p class="step-desc">Tap <strong>Download Android APK</strong> above to save the latest installer to your phone.</p>
-                  </div>
-                </li>
-                <li class="step">
-                  <span class="step-num" aria-hidden="true">2</span>
-                  <div>
-                    <p class="step-title">Allow installation</p>
-                    <p class="step-desc">Open the downloaded file. If prompted, allow installs from your browser in Settings and tap <strong>Install</strong>.</p>
-                  </div>
-                </li>
-                <li class="step">
-                  <span class="step-num" aria-hidden="true">3</span>
-                  <div>
-                    <p class="step-title">Launch &amp; write offline</p>
-                    <p class="step-desc">Open LoTusX Studio and let the built-in typesetting engine finish its quick first-run setup—no internet needed afterward.</p>
-                  </div>
-                </li>
-              </ol>
-            </article>
-
-            <!-- iPhone / iPad Card -->
-            <article class="glass-card install-card reveal" aria-labelledby="ios-guide-title">
-              <div class="install-head">
-                <div class="platform-icon ios" aria-hidden="true">
-                  <svg viewBox="0 0 24 24">
-                    <rect x="4" y="3" width="16" height="18" rx="2.5" />
-                    <path d="M11 18h2" />
-                  </svg>
+              <!-- Panel 2: Beamer Slides -->
+              <div
+                class="preview-panel"
+                role="tabpanel"
+                id="panel-beamer"
+                aria-labelledby="tab-beamer"
+                data-preview-panel="beamer"
+                hidden
+              >
+                <div class="code-pane" aria-label="LaTeX Beamer slide source">
+                  <div class="code-line"><span class="ln">1</span><span><span class="tok-cmd">\documentclass</span>[aspectratio=169]{<span class="tok-arg">beamer</span>}</span></div>
+                  <div class="code-line"><span class="ln">2</span><span><span class="tok-cmd">\definecolor</span>{<span class="tok-arg">accent</span>}{HTML}{<span class="inline-swatch" style="background:#6366f1"></span><span class="tok-arg">6366F1</span>}</span></div>
+                  <div class="code-line"><span class="ln">3</span><span></span></div>
+                  <div class="code-line"><span class="ln">4</span><span><span class="tok-cmd">\begin</span>{<span class="tok-arg">frame</span>}{<span class="tok-arg">Research Overview</span>}</span></div>
+                  <div class="code-line"><span class="ln">5</span><span>  <span class="tok-cmd">\begin</span>{<span class="tok-arg">block</span>}{<span class="tok-arg">Objective</span>}</span></div>
+                  <div class="code-line"><span class="ln">6</span><span>    Build clean proofs and crisp slides offline.</span></div>
+                  <div class="code-line"><span class="ln">7</span><span>  <span class="tok-cmd">\end</span>{<span class="tok-arg">block</span>}</span></div>
+                  <div class="code-line"><span class="ln">8</span><span>  <span class="tok-cmd">\begin</span>{<span class="tok-arg">itemize</span>}</span></div>
+                  <div class="code-line"><span class="ln">9</span><span>    <span class="tok-cmd">\item</span> Offline-first compilation on device</span></div>
+                  <div class="code-line"><span class="ln">10</span><span>    <span class="tok-cmd">\item</span> High-DPI PDF &amp; coordinate ruler</span></div>
+                  <div class="code-line"><span class="ln">11</span><span>    <span class="tok-cmd">\item</span> One-tap local backup (.json)</span></div>
+                  <div class="code-line"><span class="ln">12</span><span>  <span class="tok-cmd">\end</span>{<span class="tok-arg">itemize</span>}</span></div>
+                  <div class="code-line"><span class="ln">13</span><span><span class="tok-cmd">\end</span>{<span class="tok-arg">frame</span>}</span></div>
                 </div>
-                <div>
-                  <h3 id="ios-guide-title">iPhone &amp; iPad (Safari)</h3>
-                  <p class="install-sub">Full-screen Home Screen app</p>
+                <div class="output-pane">
+                  <div class="mock-slide">
+                    <div class="mock-slide-head">
+                      <h3>Research Overview</h3>
+                      <p>Thesis Defense Deck &middot; LoTusX Studio</p>
+                    </div>
+                    <div class="mock-slide-body">
+                      <div class="mock-slide-block"><strong>Objective:</strong> Build clean proofs and crisp 16:9 presentation slides completely offline.</div>
+                      <ul class="mock-slide-list">
+                        <li><span class="mock-bullet"></span>Offline-first compilation on device</li>
+                        <li><span class="mock-bullet"></span>High-DPI PDF preview &amp; coordinate ruler</li>
+                        <li><span class="mock-bullet"></span>One-tap local backup (.json)</li>
+                      </ul>
+                      <div class="mock-slide-foot">
+                        <span>LoTusX Studio</span>
+                        <span>Slide 2 / 12</span>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <ol class="steps">
-                <li class="step">
-                  <span class="step-num" aria-hidden="true">1</span>
-                  <div>
-                    <p class="step-title">Open in Safari</p>
-                    <p class="step-desc">Tap <strong>Open Web App</strong> above using Safari on your iPhone or iPad.</p>
+              <!-- Panel 3: TikZ Diagram -->
+              <div
+                class="preview-panel"
+                role="tabpanel"
+                id="panel-tikz"
+                aria-labelledby="tab-tikz"
+                data-preview-panel="tikz"
+                hidden
+              >
+                <div class="code-pane" aria-label="TikZ diagram source">
+                  <div class="code-line"><span class="ln">1</span><span><span class="tok-cmd">\usepackage</span>{<span class="tok-arg">tikz</span>}</span></div>
+                  <div class="code-line"><span class="ln">2</span><span><span class="tok-cmd">\definecolor</span>{<span class="tok-arg">rose</span>}{HTML}{<span class="inline-swatch" style="background:#ec4899"></span><span class="tok-arg">EC4899</span>}</span></div>
+                  <div class="code-line"><span class="ln">3</span><span><span class="tok-cmd">\begin</span>{<span class="tok-arg">tikzpicture</span>}[scale=1.15]</span></div>
+                  <div class="code-line"><span class="ln">4</span><span>  <span class="tok-cmd">\draw</span>[gray!35, step=0.5] (0,0) grid (3,2);</span></div>
+                  <div class="code-line"><span class="ln">5</span><span>  <span class="tok-cmd">\draw</span>[thick, violet]</span></div>
+                  <div class="code-line"><span class="ln">6</span><span>    (0.4,0.4) -- (2.6,0.4) -- (1.5,1.8) -- cycle;</span></div>
+                  <div class="code-line"><span class="ln">7</span><span>  <span class="tok-cmd">\fill</span>[rose] (0.4,0.4) circle (2.2pt);</span></div>
+                  <div class="code-line"><span class="ln">8</span><span>  <span class="tok-cmd">\fill</span>[rose] (2.6,0.4) circle (2.2pt);</span></div>
+                  <div class="code-line"><span class="ln">9</span><span>  <span class="tok-cmd">\fill</span>[indigo] (1.5,1.8) circle (2.2pt);</span></div>
+                  <div class="code-line"><span class="ln">10</span><span>  <span class="tok-cmd">\node</span>[above] at (1.5,1.8) {<span class="tok-math">$C$</span>};</span></div>
+                  <div class="code-line"><span class="ln">11</span><span><span class="tok-cmd">\end</span>{<span class="tok-arg">tikzpicture</span>}</span></div>
+                  <div class="code-line"><span class="ln">12</span><span><span class="tok-cmt">% Built visually in TikZ Visual Studio</span></span></div>
+                </div>
+                <div class="output-pane">
+                  <div class="mock-tikz">
+                    <svg viewBox="0 0 260 180" role="img" aria-label="Rendered TikZ triangle diagram with vertices A, B, and C">
+                      <defs>
+                        <linearGradient id="tikzFill" x1="0%" y1="0%" x2="100%" y2="100%">
+                          <stop offset="0%" stop-color="#6366f1" stop-opacity="0.14" />
+                          <stop offset="100%" stop-color="#ec4899" stop-opacity="0.16" />
+                        </linearGradient>
+                      </defs>
+                      <g stroke="#e2e8f0" stroke-width="1">
+                        <line x1="20" y1="30" x2="240" y2="30" />
+                        <line x1="20" y1="65" x2="240" y2="65" />
+                        <line x1="20" y1="100" x2="240" y2="100" />
+                        <line x1="20" y1="135" x2="240" y2="135" />
+                        <line x1="55" y1="20" x2="55" y2="155" />
+                        <line x1="95" y1="20" x2="95" y2="155" />
+                        <line x1="130" y1="20" x2="130" y2="155" />
+                        <line x1="165" y1="20" x2="165" y2="155" />
+                        <line x1="205" y1="20" x2="205" y2="155" />
+                      </g>
+                      <polygon points="48,135 212,135 130,36" fill="url(#tikzFill)" stroke="#7c3aed" stroke-width="2.5" stroke-linejoin="round" />
+                      <line x1="130" y1="36" x2="130" y2="135" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="4 4" />
+                      <circle cx="48" cy="135" r="5" fill="#ec4899" />
+                      <circle cx="212" cy="135" r="5" fill="#ec4899" />
+                      <circle cx="130" cy="36" r="5" fill="#4f46e5" />
+                      <text x="34" y="152" font-family="Georgia, serif" font-style="italic" font-size="14" fill="#1e1b4b">A</text>
+                      <text x="216" y="152" font-family="Georgia, serif" font-style="italic" font-size="14" fill="#1e1b4b">B</text>
+                      <text x="125" y="25" font-family="Georgia, serif" font-style="italic" font-size="14" fill="#1e1b4b">C</text>
+                      <text x="136" y="96" font-family="Georgia, serif" font-style="italic" font-size="12" fill="#4338ca">h</text>
+                    </svg>
+                    <p class="mock-tikz-caption">Interactive graph &amp; geometry builder &mdash; live vector preview</p>
                   </div>
-                </li>
-                <li class="step">
-                  <span class="step-num" aria-hidden="true">2</span>
-                  <div>
-                    <p class="step-title">Tap the Share button</p>
-                    <p class="step-desc">
-                      In Safari’s toolbar, tap
-                      <span class="inline-share">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                          <path d="M12 3v12" />
-                          <path d="m8 7 4-4 4 4" />
-                          <path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
-                        </svg>
-                        Share
-                      </span>
-                      to open the action sheet.
-                    </p>
-                  </div>
-                </li>
-                <li class="step">
-                  <span class="step-num" aria-hidden="true">3</span>
-                  <div>
-                    <p class="step-title">Add to Home Screen</p>
-                    <p class="step-desc">Choose <strong>Add to Home Screen</strong>, confirm the name, and tap <strong>Add</strong> to launch it like a native app.</p>
-                  </div>
-                </li>
-              </ol>
-            </article>
-          </div>
+                </div>
+              </div>
+            </div>
 
-          <p class="desktop-note reveal">
-            Using Windows, macOS, or Linux? Simply <a href="./app/">open the web app</a> in your browser—no installation required.
-          </p>
+            <div class="preview-footer">
+              <span>All previews reflect real LoTusX Studio workflows running locally on your device.</span>
+              <a href="./app/" class="preview-launch">Launch in Web Studio &rarr;</a>
+            </div>
+          </div>
         </div>
       </section>
 
-      <!-- Features -->
-      <section class="section" id="features" aria-labelledby="features-heading">
+      <!-- Core Benefits & Features Bento Grid -->
+      <section class="section section-tint" id="benefits" aria-labelledby="benefits-heading">
         <div class="container">
           <div class="section-head reveal">
-            <h2 id="features-heading">Built for serious typesetting</h2>
-            <p>Everything you need to write, visualize, measure, and publish LaTeX in one unified workspace.</p>
+            <span class="section-kicker">Why LoTusX Studio</span>
+            <h2 id="benefits-heading">Built for serious writing without the friction</h2>
+            <p>Every feature is verified inside LoTusX Studio v1.1.0 &mdash; engineered to keep your papers, presentations, and diagrams fast, private, and portable.</p>
           </div>
 
-          <div class="features-grid">
-            <article class="glass-card feature-card reveal">
-              <div class="feature-icon" aria-hidden="true">
+          <div class="benefits-grid">
+            <article class="card benefit-wide reveal">
+              <div class="card-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24">
                   <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />
                 </svg>
               </div>
-              <h3>Offline LaTeX &amp; Beamer Compiling</h3>
-              <p>Compile articles, full books, and Beamer slide decks directly on Android with a pre-warmed engine—even in airplane mode.</p>
+              <h3>Offline-First Freedom</h3>
+              <p>Write and compile LaTeX papers, Beamer presentations, and TikZ diagrams anywhere &mdash; even in airplane mode. The Android app runs a local pre-warmed engine, while the installable Web Studio runs a client-side WebAssembly pdfTeX engine directly in your browser after setup.</p>
             </article>
 
-            <article class="glass-card feature-card reveal">
-              <div class="feature-icon" aria-hidden="true">
+            <article class="card reveal">
+              <div class="card-icon magenta" aria-hidden="true">
                 <svg viewBox="0 0 24 24">
-                  <path d="M12 3a9 9 0 1 0 0 18h1.2a2.3 2.3 0 0 0 0-4.6H12a1.8 1.8 0 0 1 0-3.6h4.5A4.5 4.5 0 0 0 21 8.3C21 5.2 17 3 12 3Z" />
-                  <circle cx="8" cy="10" r="1" fill="currentColor" stroke="none" />
-                  <circle cx="11.5" cy="7.5" r="1" fill="currentColor" stroke="none" />
-                  <circle cx="15.5" cy="8.5" r="1" fill="currentColor" stroke="none" />
+                  <rect x="3" y="4" width="12" height="16" rx="2.5" />
+                  <rect x="17" y="8" width="4" height="12" rx="1.2" />
+                  <path d="M7 16h4" />
                 </svg>
               </div>
-              <h3>Live Color Swatches</h3>
-              <p>See inline color previews right beside every color definition and tap any swatch to dial in hues visually with instant code updates.</p>
+              <h3>Built for Every Screen</h3>
+              <p>Ergonomic touch workflow for phones and tablets with full-screen focus mode, alongside keyboard shortcuts, code folding, and auto-pairs for laptops and desktops.</p>
             </article>
 
-            <article class="glass-card feature-card reveal">
-              <div class="feature-icon" aria-hidden="true">
+            <article class="card reveal">
+              <div class="card-icon violet" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path d="M12 3 4 7v6c0 4.8 3.4 8.2 8 9 4.6-.8 8-4.2 8-9V7l-8-4Z" />
+                  <path d="m9 12 2 2 4-4" />
+                </svg>
+              </div>
+              <h3>Privacy &amp; Safe Local Backups</h3>
+              <p>Your projects live directly on your device with zero forced sign-ups. Use one-tap Export/Import Full Backup (<code>.json</code>) or project <code>.zip</code> transfer so clearing cache never means losing work.</p>
+            </article>
+
+            <article class="card reveal">
+              <div class="card-icon magenta" aria-hidden="true">
                 <svg viewBox="0 0 24 24">
                   <path d="M12 3 4 19h16L12 3Z" />
                   <circle cx="12" cy="13" r="2.2" />
                 </svg>
               </div>
-              <h3>TikZ Visual Studio</h3>
-              <p>Build geometric figures, plots, and diagrams interactively, preview the result live, and drop clean TikZ code straight into your file.</p>
+              <h3>Visual Authoring &amp; Math Research</h3>
+              <p>Create figures in the TikZ Visual Studio, dial in inline color swatches right inside your code, explore theorem dependency graphs, manage notation maps, and peek at cited equations.</p>
             </article>
 
-            <article class="glass-card feature-card reveal">
-              <div class="feature-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24">
-                  <circle cx="6" cy="18" r="2.2" />
-                  <circle cx="18" cy="6" r="2.2" />
-                  <circle cx="18" cy="18" r="2.2" />
-                  <path d="M8.2 18h7.6" />
-                  <path d="M7.6 16.4 16.4 7.6" />
-                  <path d="M18 8.2v7.6" />
-                </svg>
-              </div>
-              <h3>Math Research Tools</h3>
-              <p>Explore theorem dependency graphs, manage custom notation maps, and peek at cited equations without losing your place.</p>
-            </article>
-
-            <article class="glass-card feature-card reveal">
-              <div class="feature-icon" aria-hidden="true">
+            <article class="card reveal">
+              <div class="card-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24">
                   <path d="M3 17 17 3l4 4L7 21H3v-4Z" />
                   <path d="m14 6 4 4" />
@@ -1117,72 +2147,272 @@
                   <path d="m6.5 13.5 2 2" />
                 </svg>
               </div>
-              <h3>PDF Coordinate Ruler &amp; Merger</h3>
-              <p>Overlay a live coordinate and margin ruler onto your compiled PDFs and combine multiple chapter PDFs into a single book in one tap.</p>
+              <h3>Precision PDF &amp; Book Tools</h3>
+              <p>Inspect high-DPI PDFs with SyncTeX tap-to-jump, overlay a live coordinate and margin ruler, toggle night-reading PDF mode, and merge multiple chapter PDFs into a complete book in one click.</p>
             </article>
 
-            <article class="glass-card feature-card reveal">
-              <div class="feature-icon" aria-hidden="true">
+            <article class="card benefit-wide reveal">
+              <div class="card-icon violet" aria-hidden="true">
                 <svg viewBox="0 0 24 24">
                   <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
                   <path d="M3 3v5h5" />
                   <path d="M12 7v5l3.5 2" />
                 </svg>
               </div>
-              <h3>Google Docs-Style Version History</h3>
-              <p>Browse automatic snapshots of every draft, compare clear line-by-line diffs, and restore any earlier version with a single tap.</p>
+              <h3>Automatic Revision Snapshots</h3>
+              <p>LoTusX Studio automatically tracks local draft snapshots as you edit. Review clear line-by-line diffs between revisions and restore any earlier version with a single tap &mdash; all saved privately on your device.</p>
             </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Templates & Productivity -->
+      <section class="section" id="templates" aria-labelledby="templates-heading">
+        <div class="container">
+          <div class="section-head reveal">
+            <span class="section-kicker">Templates &amp; Productivity</span>
+            <h2 id="templates-heading">Start from clean structure in seconds</h2>
+            <p>Pick a ready-made academic template, keep your editor distraction-free, and toggle quick-insert math snippets only when you want them.</p>
+          </div>
+
+          <div class="templates-grid">
+            <article class="template-card reveal">
+              <span class="template-tag">article</span>
+              <h3>Academic Article</h3>
+              <p>Ready with theorem environments, abstract, numbered sections, tables, and bibliography hooks.</p>
+            </article>
+
+            <article class="template-card reveal">
+              <span class="template-tag">thesis</span>
+              <h3>Thesis Skeleton</h3>
+              <p>Multi-chapter academic structure built for long-form papers, front matter, and book PDF merging.</p>
+            </article>
+
+            <article class="template-card reveal">
+              <span class="template-tag">beamer</span>
+              <h3>Beamer Defense &amp; Slides</h3>
+              <p>Clean slide decks for thesis defenses, lectures, and conference talks with structured blocks.</p>
+            </article>
+
+            <article class="template-card reveal">
+              <span class="template-tag">more</span>
+              <h3>Math, Lab &amp; Blank</h3>
+              <p>Includes Math Paper, Lab Report, Worksheet, Report, and Blank starters so every project begins cleanly.</p>
+            </article>
+          </div>
+
+          <div class="productivity-strip reveal" aria-label="Productivity tools">
+            <div class="prod-item">
+              <div class="prod-check" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7" /></svg>
+              </div>
+              <div>
+                <strong>Syntax Highlighting &amp; Folding</strong>
+                <span>Clear LaTeX coloring, bracket matching, auto-pairs, and collapsible sections.</span>
+              </div>
+            </div>
+
+            <div class="prod-item">
+              <div class="prod-check" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7" /></svg>
+              </div>
+              <div>
+                <strong>Live PDF &amp; SyncTeX</strong>
+                <span>Instant high-DPI rendering with tap-to-jump navigation between source and PDF.</span>
+              </div>
+            </div>
+
+            <div class="prod-item">
+              <div class="prod-check" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7" /></svg>
+              </div>
+              <div>
+                <strong>Smart LaTeX Diagnostics</strong>
+                <span>Built-in linting and find-and-replace help catch mismatched environments early.</span>
+              </div>
+            </div>
+
+            <div class="prod-item">
+              <div class="prod-check" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7" /></svg>
+              </div>
+              <div>
+                <strong>Optional Math Snippets</strong>
+                <span>Quick-insert toolbar stays off by default for a calm canvas &mdash; toggle it anytime.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Platform Availability & Install Guide -->
+      <section class="section section-tint" id="install" aria-labelledby="install-heading">
+        <div class="container">
+          <div class="section-head reveal">
+            <span class="section-kicker">Get LoTusX Studio</span>
+            <h2 id="install-heading">Free on the Web &amp; standalone on Android</h2>
+            <p>Launch instantly in any modern browser, install it as a full-screen PWA, or download the standalone Android ARM64 installer.</p>
+          </div>
+
+          <div class="platforms-grid">
+            <!-- Web PWA Card -->
+            <article class="platform-card reveal" aria-labelledby="web-card-title">
+              <div class="platform-head">
+                <div class="platform-badge" aria-hidden="true">
+                  <svg viewBox="0 0 24 24">
+                    <rect x="3" y="4" width="18" height="14" rx="2.5" />
+                    <path d="M8 21h8" />
+                    <path d="M12 18v3" />
+                  </svg>
+                </div>
+                <div>
+                  <h3 id="web-card-title">Web Studio (Installable PWA)</h3>
+                  <p class="platform-sub">Windows, macOS, Linux, iPad &amp; iPhone</p>
+                </div>
+              </div>
+
+              <ol class="steps">
+                <li class="step">
+                  <span class="step-num" aria-hidden="true">1</span>
+                  <div>
+                    <p class="step-title">Launch instantly</p>
+                    <p class="step-desc">Open the Web Studio right in your browser &mdash; no account or desktop setup required.</p>
+                  </div>
+                </li>
+                <li class="step">
+                  <span class="step-num" aria-hidden="true">2</span>
+                  <div>
+                    <p class="step-title">Pin to your Home Screen or dock</p>
+                    <p class="step-desc">On iPhone or iPad, tap <strong>Share</strong> &rarr; <strong>Add to Home Screen</strong>. On desktop browsers, use the install icon in the address bar.</p>
+                  </div>
+                </li>
+                <li class="step">
+                  <span class="step-num" aria-hidden="true">3</span>
+                  <div>
+                    <p class="step-title">Back up anytime</p>
+                    <p class="step-desc">Your projects stay locally on your device. Export a full <code>.json</code> backup anytime for effortless safekeeping.</p>
+                  </div>
+                </li>
+              </ol>
+
+              <div class="platform-actions">
+                <a href="./app/" class="btn btn-primary">
+                  <span>Open Web Studio</span>
+                </a>
+              </div>
+            </article>
+
+            <!-- Android APK Card -->
+            <article class="platform-card reveal" aria-labelledby="android-card-title">
+              <div class="platform-head">
+                <div class="platform-badge android" aria-hidden="true">
+                  <svg viewBox="0 0 24 24">
+                    <rect x="6" y="3" width="12" height="18" rx="2.5" />
+                    <path d="M10.5 18h3" />
+                    <path d="M10 6h4" />
+                  </svg>
+                </div>
+                <div>
+                  <h3 id="android-card-title">Android Standalone APK</h3>
+                  <p class="platform-sub">v1.1.0 &middot; ARM64 &middot; Full Offline Engine</p>
+                </div>
+              </div>
+
+              <ol class="steps">
+                <li class="step">
+                  <span class="step-num" aria-hidden="true">1</span>
+                  <div>
+                    <p class="step-title">Download the v1.1.0 APK</p>
+                    <p class="step-desc">Grab the official <code>LoTusX-Studio-arm64.apk</code> installer directly from the latest release.</p>
+                  </div>
+                </li>
+                <li class="step">
+                  <span class="step-num" aria-hidden="true">2</span>
+                  <div>
+                    <p class="step-title">Allow installation &amp; install</p>
+                    <p class="step-desc">Open the downloaded file. If prompted, allow installs from your browser in Settings and tap <strong>Install</strong>.</p>
+                  </div>
+                </li>
+                <li class="step">
+                  <span class="step-num" aria-hidden="true">3</span>
+                  <div>
+                    <p class="step-title">Write &amp; compile offline</p>
+                    <p class="step-desc">Launch LoTusX Studio, let the built-in engine finish its quick first-run setup, and typeset offline anywhere.</p>
+                  </div>
+                </li>
+              </ol>
+
+              <div class="platform-actions">
+                <a
+                  href="https://github.com/lotusxstudio/lotusxstudio.github.io/releases/latest/download/LoTusX-Studio-arm64.apk"
+                  download="LoTusX-Studio-arm64.apk"
+                  class="btn btn-secondary"
+                >
+                  <span>Download Android APK (v1.1.0)</span>
+                </a>
+                <a
+                  href="https://github.com/lotusxstudio/lotusxstudio.github.io/releases/latest"
+                  class="text-link"
+                >Release notes</a>
+              </div>
+            </article>
+          </div>
+
+          <!-- FAQ -->
+          <div class="faq-list reveal" id="faq" aria-label="Frequently asked questions">
+            <details class="faq-item">
+              <summary>Does LoTusX Studio really work offline?</summary>
+              <div class="faq-body">
+                Yes. On Android, the standalone APK includes a local pre-warmed typesetting engine so you can compile papers, books, and Beamer slides without internet. On the Web, the installable PWA caches the workspace and compiles client-side using WebAssembly pdfTeX.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary>Is LoTusX Studio free, and do I need to create an account?</summary>
+              <div class="faq-body">
+                LoTusX Studio by Lanzilotus is completely free to use with zero forced sign-ups. Simply open the Web Studio or install the Android APK and start writing right away.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary>Where are my projects stored, and how do backups work?</summary>
+              <div class="faq-body">
+                All projects live directly on your device &mdash; keeping your research private. Whenever you want a portable copy or plan to clear browser storage, use <strong>Export Full Backup (<code>.json</code>)</strong> in Settings to save every project, template, snippet, and preference in one file, then restore it anytime with <strong>Import Backup (<code>.json</code>)</strong>.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary>Are the quick-insert math snippets always taking up screen space?</summary>
+              <div class="faq-body">
+                No. The quick-insert math/LaTeX snippet toolbar starts collapsed by default so your editor stays clean and calm. Tap its toolbar button whenever you want rapid snippet insertion.
+              </div>
+            </details>
           </div>
         </div>
       </section>
     </main>
 
+    <!-- Footer -->
     <footer class="site-footer">
       <div class="footer-inner">
         <div class="footer-brand">
-          <img class="nav-icon" src="./icon-512.png?v=1.1.0" alt="" width="24" height="24" style="width:24px;height:24px;border-radius:6px;" />
+          <img src="./logo.svg?v=1.1.0" alt="" width="26" height="26" />
           <strong>LoTusX Studio</strong>
           <span>by Lanzilotus</span>
         </div>
 
         <nav class="footer-links" aria-label="Footer navigation">
-          <a href="https://github.com/lotusxstudio/lotusxstudio.github.io/releases/latest/download/LoTusX-Studio-arm64.apk" download="LoTusX-Studio-arm64.apk">Download APK</a>
-          <a href="./app/">Open Web App</a>
-          <a href="#install">Install Guide</a>
-          <a href="#features">Features</a>
+          <a href="./app/">Open Web Studio</a>
+          <a href="https://github.com/lotusxstudio/lotusxstudio.github.io/releases/latest/download/LoTusX-Studio-arm64.apk" download="LoTusX-Studio-arm64.apk">Android APK (v1.1.0)</a>
+          <a href="https://github.com/lotusxstudio/lotusxstudio.github.io/releases/latest">Releases</a>
+          <a href="#benefits">Benefits</a>
+          <a href="#templates">Templates</a>
+          <a href="#install">Get LoTusX</a>
         </nav>
 
         <p class="footer-copy">&copy; 2026 Lanzilotus &middot; v1.1.0</p>
       </div>
     </footer>
   </div>
-
-  <script>
-    (() => {
-      const header = document.getElementById('site-header');
-      const onScroll = () => {
-        if (!header) return;
-        header.classList.toggle('scrolled', window.scrollY > 12);
-      };
-      onScroll();
-      window.addEventListener('scroll', onScroll, { passive: true });
-
-      const revealItems = document.querySelectorAll('.reveal');
-      if ('IntersectionObserver' in window && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        const observer = new IntersectionObserver((entries) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              entry.target.classList.add('is-visible');
-              observer.unobserve(entry.target);
-            }
-          });
-        }, { threshold: 0.12, rootMargin: '0px 0px -24px 0px' });
-
-        revealItems.forEach((el) => observer.observe(el));
-      } else {
-        revealItems.forEach((el) => el.classList.add('is-visible'));
-      }
-    })();
-  </script>
 </body>
 </html>
