@@ -752,6 +752,9 @@
       showP29Toast(`Interface Zoom: ${uiZoomPct}%`, 1200);
     }
   }
+  window.addEventListener('ls-backup-restored', () => {
+    applyUiZoom(getSavedUiZoom(), false, false);
+  });
 
   // Keep coding panel completely stagnant on tap (prevents Android WebView soft-keyboard focus-scroll jumps)
   function installStagnantTapGuard() {
@@ -1292,7 +1295,7 @@
             <div style="font-weight:650;font-size:13.2px;color:var(--text);">LoTusX Studio</div>
             <div style="font-size:11px;color:var(--muted);">by Lanzilotus · Projects &amp; settings stay safe</div>
           </div>
-          <span id="p29CurVer" class="p29-pill">v1.0</span>
+          <span id="p29CurVer" class="p29-pill">v1.0.0</span>
         </div>
 
         <div id="p29ResultBox" class="p29-box">
@@ -1351,7 +1354,7 @@
       const r = await fetch('/api/studio/version');
       const d = await r.json();
       if (!d.ok) return;
-      curVerEl.textContent = 'v' + (d.versionName || '1.0');
+      curVerEl.textContent = 'v' + (d.versionName || '1.0.0');
 
       if ((d.appMode || 'termux') === 'android') {
         const hb = document.getElementById('homeGitSyncBtn');
@@ -1402,7 +1405,7 @@
         if (d.remote.hasBundle || d.remote.bundleUrl) installBtn.style.display = 'inline-flex';
         if (d.remote.hasApk || d.remote.apkUrl) apkBtn.style.display = 'inline-flex';
       } else {
-        resultBox.innerHTML = `<b style="color:var(--success);">&#10003; You're up to date!</b> (LoTusX Studio v${esc(d.current.versionName)})`;
+        resultBox.innerHTML = `<b style="color:var(--success);">&#10003; You're up to date!</b> (LoTusX Studio v${esc(d.current?.versionName || '1.0.0')})`;
       }
     } catch (err) {
       if (!silent) {

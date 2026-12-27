@@ -1505,6 +1505,16 @@
           Downloads one dated <code>.zip</code> archive with all your projects (excluding cache/build junk), saved reusable templates, version history, and custom snippets.
         </div>
         <button id="bkDownloadBtn" class="primary" style="height:36px;font-size:13px;">&#11015; Download Full Workspace Backup (.zip)</button>
+        <div style="border-top:1px solid var(--border);padding-top:11px;display:flex;flex-direction:column;gap:8px;">
+          <b style="font-size:12.5px;">Local Full Backup (.json)</b>
+          <div style="font-size:11.5px;color:var(--muted);line-height:1.45;">Save or restore all local projects, templates, snippets, and app settings in a single <code>.json</code> file on your device so clearing cache never loses your work.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="bkExportJsonBtn" class="ghost-btn" style="height:32px;font-size:12px;">Export Full Backup (.json)</button>
+            <button type="button" id="bkImportJsonBtn" class="ghost-btn" style="height:32px;font-size:12px;">Import Backup (.json)</button>
+            <input id="bkImportJsonFile" type="file" accept=".json,application/json" hidden />
+          </div>
+          <span id="bkJsonStatus" style="font-size:11.5px;color:var(--muted);min-height:14px;"></span>
+        </div>
         <div style="border-top:1px solid var(--border);padding-top:12px;display:flex;flex-direction:column;gap:9px;">
           <b style="font-size:12.5px;">Restore from Backup or Project Archive (.zip)</b>
           <div style="font-size:11.5px;color:var(--muted);">Pick any backup or multi-project <code>.zip</code> — we scan it first so you can restore <b>all</b> projects or pick only specific ones safely.</div>
@@ -1727,6 +1737,27 @@
     document.getElementById('bkStatus').textContent = 'Backup download started!';
     document.getElementById('bkStatus').style.color = 'var(--success)';
   };
+  const bkJsonStatus = document.getElementById('bkJsonStatus');
+  const bkExportJsonBtn = document.getElementById('bkExportJsonBtn');
+  const bkImportJsonBtn = document.getElementById('bkImportJsonBtn');
+  const bkImportJsonFile = document.getElementById('bkImportJsonFile');
+  if (bkExportJsonBtn) {
+    bkExportJsonBtn.onclick = () => {
+      if (typeof window.exportFullJsonBackup === 'function') {
+        window.exportFullJsonBackup(bkJsonStatus);
+      }
+    };
+  }
+  if (bkImportJsonBtn && bkImportJsonFile) {
+    bkImportJsonBtn.onclick = () => { bkImportJsonFile.value = ''; bkImportJsonFile.click(); };
+    bkImportJsonFile.onchange = async (e) => {
+      const f = e.target.files && e.target.files[0];
+      bkImportJsonFile.value = '';
+      if (!f || typeof window.importFullJsonBackup !== 'function') return;
+      const ok = await window.importFullJsonBackup(f, bkJsonStatus);
+      if (ok) await refreshBackupStats();
+    };
+  }
 
   const bkDrop = document.getElementById('bkDropZone');
   const bkFileIn = document.getElementById('bkRestoreFile');

@@ -185,7 +185,7 @@
   const editorPane = document.getElementById('editorPane');
   const bar = document.createElement('div');
   bar.id = 'snippetBar';
-  bar.className = 'snippet-bar';
+  bar.className = 'snippet-bar collapsed';
   bar.innerHTML =
     '<div class="snippet-tabs" id="snippetTabs"></div>' +
     '<div class="snippet-items" id="snippetItems"></div>';
@@ -262,12 +262,12 @@
   function setCollapsed(c) {
     bar.classList.toggle('collapsed', c);
     toggleBtn.classList.toggle('snip-active', !c);
-    localStorage.setItem('latex_snip_collapsed', c ? '1' : '0');
+    toggleBtn.setAttribute('aria-pressed', String(!c));
     cm.refresh();
   }
 
   toggleBtn.onclick = () => setCollapsed(!bar.classList.contains('collapsed'));
   renderTabs();
   renderItems();
-  setCollapsed(localStorage.getItem('latex_snip_collapsed') === '1');
+  setCollapsed(true);
 })();

@@ -234,6 +234,26 @@
     return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   }
 
+  function bytesToBase64(bytes) {
+    const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || 0);
+    const chunkSize = 0x8000;
+    const parts = [];
+    for (let i = 0; i < arr.length; i += chunkSize) {
+      const sub = arr.subarray(i, Math.min(i + chunkSize, arr.length));
+      parts.push(String.fromCharCode.apply(null, sub));
+    }
+    return btoa(parts.join(''));
+  }
+
+  function base64ToBytes(b64) {
+    const binStr = atob(String(b64 || ''));
+    const out = new Uint8Array(binStr.length);
+    for (let i = 0; i < binStr.length; i++) {
+      out[i] = binStr.charCodeAt(i);
+    }
+    return out;
+  }
+
   async function readRequestJson(init) {
     if (!init || init.body == null) return {};
     if (typeof init.body === 'string') {
@@ -1739,10 +1759,17 @@
 
     // ----- /api/studio/* -----
     if (pathname === '/api/studio/version') {
-      return jsonResponse({ ok: true, version: 'Web WASM', webMode: true });
+      return jsonResponse({ ok: true, version: '1.0.0', versionName: '1.0.0', webMode: true });
     }
     if (pathname === '/api/studio/check-update') {
-      return jsonResponse({ ok: true, hasUpdate: false, currentVersion: 'Web WASM' });
+      return jsonResponse({
+        ok: true,
+        reachable: true,
+        hasUpdate: false,
+        currentVersion: '1.0.0',
+        current: { versionName: '1.0.0', versionCode: 100 },
+        remote: { versionName: '1.0.0', versionCode: 100 }
+      });
     }
     if (pathname === '/api/studio/diag') {
       const stats = global.LotusDB ? await global.LotusDB.getTexCacheStats() : { fileCount: 0, totalBytes: 0 };
@@ -2245,6 +2272,150 @@
       } catch (err) {
         return jsonResponse({ ok: false, error: 'Restore failed: ' + err.message }, 400);
       }
+    }
+    if (pathname === '/api/workspace/backup-json') {
+      const projs = await listProjectsRaw();
+      const projects = [];
+      for (const p of projs) {
+        const fmap = await getProjectFilesMap(p.name, false);
+        const files = {};
+        for (const [rel, entry] of Object.entries(fmap)) {
+          if (entry.isBinary && entry.binary) {
+            files[rel] = { encoding: 'base64', data: bytesToBase64(entry.binary), mtimeMs: entry.mtimeMs || Date.now() };
+          } else {
+            files[rel] = { encoding: 'utf8', text: String(entry.text || ''), mtimeMs: entry.mtimeMs || Date.now() };
+          }
+        }
+        const hrows = await listHistoryRows(p.name);
+        const history = hrows.map((h) => ({
+          id: h.id,
+          label: h.label,
+          reason: h.reason,
+          createdAt: h.createdAt,
+          files: h.files
+        }));
+        projects.push({ name: p.name, meta: p, files, history });
+      }
+      const db = await openFsDb();
+      const tpls = (await reqP(db.transaction(STORES.TEMPLATES, 'readonly').objectStore(STORES.TEMPLATES).getAll())) || [];
+      const templates = tpls.map((t) => {
+        const files = {};
+        for (const [rel, entry] of Object.entries(t.files || {})) {
+          if (entry && entry.isBinary && entry.binary) {
+            files[rel] = { encoding: 'base64', data: bytesToBase64(entry.binary), mtimeMs: entry.mtimeMs || Date.now() };
+          } else {
+            files[rel] = { encoding: 'utf8', text: String((entry && entry.text) || ''), mtimeMs: (entry && entry.mtimeMs) || Date.now() };
+          }
+        }
+        return { id: t.id, meta: t.meta, files };
+      });
+      const snippets = (await kvGet('snippets', [])) || [];
+      return jsonResponse({
+        ok: true,
+        format: 'lotusx-studio-backup-v1',
+        app: 'LoTusX Studio',
+        version: '1.0.0',
+        exportedAt: new Date().toISOString(),
+        projects,
+        templates,
+        snippets
+      });
+    }
+    if (pathname === '/api/workspace/restore-json' && method === 'POST') {
+      const body = await readRequestJson(init);
+      const hasProjects = Array.isArray(body.projects);
+      const hasTemplates = Array.isArray(body.templates);
+      const hasSnippets = Array.isArray(body.snippets);
+      if (!hasProjects && !hasTemplates && !hasSnippets) {
+        return jsonResponse({ ok: false, error: 'Invalid backup JSON payload.' }, 400);
+      }
+      let projectsRestored = 0;
+      let templatesRestored = 0;
+      let snippetsRestored = 0;
+      let historyRestored = 0;
+      const db = await openFsDb();
+
+      if (hasProjects) {
+        for (const p of body.projects) {
+          const cleanName = safeName(p && p.name);
+          if (!cleanName) continue;
+          // Clear stale file rows before overwriting so deleted files do not linger
+          const delTx = db.transaction([STORES.FILES], 'readwrite');
+          const oldKeys = await reqP(delTx.objectStore(STORES.FILES).index('project').getAllKeys(cleanName));
+          for (const k of oldKeys || []) {
+            delTx.objectStore(STORES.FILES).delete(k);
+          }
+          await txDone(delTx);
+
+          const filesMap = {};
+          const rawFiles = (p && p.files && typeof p.files === 'object') ? p.files : {};
+          for (const [rel, f] of Object.entries(rawFiles)) {
+            const pNorm = normalizePath(rel);
+            if (!pNorm) continue;
+            if (f && f.encoding === 'base64') {
+              filesMap[pNorm] = { isBinary: true, binary: base64ToBytes(f.data), mtimeMs: f.mtimeMs || Date.now() };
+            } else {
+              const txt = typeof f === 'string' ? f : String((f && f.text) || '');
+              filesMap[pNorm] = { isBinary: false, text: txt, mtimeMs: (f && f.mtimeMs) || Date.now() };
+            }
+          }
+          const pm = (p && p.meta) || {};
+          await createProjectWithFiles(cleanName, filesMap, {
+            allowOverwrite: true,
+            lastOpenedAt: pm.lastOpenedAt || null,
+            lastOpenedFile: pm.lastOpenedFile || null,
+            manualRoot: pm.manualRoot || null,
+            emptyDirs: Array.isArray(pm.emptyDirs) ? pm.emptyDirs : []
+          });
+          if (Array.isArray(p.history) && p.history.length > 0) {
+            const hTx = db.transaction([STORES.HISTORY], 'readwrite');
+            const hStore = hTx.objectStore(STORES.HISTORY);
+            for (const h of p.history) {
+              if (!h || !h.id) continue;
+              hStore.put({
+                key: historyKey(cleanName, h.id),
+                project: cleanName,
+                id: h.id,
+                label: h.label || '',
+                reason: h.reason || 'restore',
+                createdAt: h.createdAt || Date.now(),
+                files: h.files || {}
+              });
+              historyRestored++;
+            }
+            await txDone(hTx);
+          }
+          projectsRestored++;
+        }
+      }
+
+      if (hasTemplates) {
+        const tTx = db.transaction([STORES.TEMPLATES], 'readwrite');
+        const tStore = tTx.objectStore(STORES.TEMPLATES);
+        for (const t of body.templates) {
+          if (!t || !t.id || !t.meta) continue;
+          const filesObj = {};
+          for (const [rel, f] of Object.entries(t.files || {})) {
+            const pNorm = normalizePath(rel);
+            if (!pNorm) continue;
+            if (f && f.encoding === 'base64') {
+              filesObj[pNorm] = { isBinary: true, binary: base64ToBytes(f.data), mtimeMs: f.mtimeMs || Date.now() };
+            } else {
+              filesObj[pNorm] = { isBinary: false, text: typeof f === 'string' ? f : String((f && f.text) || ''), mtimeMs: (f && f.mtimeMs) || Date.now() };
+            }
+          }
+          tStore.put({ id: t.id, meta: t.meta, files: filesObj });
+          templatesRestored++;
+        }
+        await txDone(tTx);
+      }
+
+      if (hasSnippets) {
+        await kvSet('snippets', body.snippets);
+        snippetsRestored = body.snippets.length;
+      }
+
+      return jsonResponse({ ok: true, projectsRestored, templatesRestored, snippetsRestored, historyRestored });
     }
 
     // ----- /api/import/* -----

@@ -2,6 +2,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const express = require('express');
 const multer = require('multer');
 const AdmZip = require('adm-zip');
 const { stripLineComment, readBalanced } = require('./lib/tex-utils');
@@ -873,6 +874,172 @@ module.exports = function registerPack13Routes(app, { PROJECTS_DIR, safeName, re
       res.status(400).json({ ok: false, error: 'Restore failed: ' + err.message });
     } finally {
       fs.unlink(req.file.path, () => {});
+    }
+  });
+
+  app.get('/api/workspace/backup-json', (_req, res) => {
+    try {
+      const TEXT_EXT_RE = /\.(tex|ltx|bib|sty|cls|txt|md|cfg|def|bst|json|csv|svg|xml|yml|yaml|js|css|html|sh|py|lua|mp|asy|tikz|pgf)$/i;
+      const isTextFile = (relPath, buf) => {
+        if (!TEXT_EXT_RE.test(String(relPath || ''))) return false;
+        const limit = Math.min(buf.length, 4096);
+        for (let i = 0; i < limit; i++) {
+          if (buf[i] === 0) return false;
+        }
+        return true;
+      };
+      const collectDir = (diskDir, relPrefix, outFiles) => {
+        if (!fs.existsSync(diskDir)) return;
+        for (const entry of fs.readdirSync(diskDir, { withFileTypes: true })) {
+          if (isJunk(entry.name)) continue;
+          const full = path.join(diskDir, entry.name);
+          const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+          if (entry.isDirectory()) {
+            collectDir(full, rel, outFiles);
+          } else if (entry.isFile()) {
+            const buf = fs.readFileSync(full);
+            const st = fs.statSync(full);
+            if (isTextFile(rel, buf)) {
+              outFiles[rel] = { encoding: 'utf8', text: buf.toString('utf8'), mtimeMs: st.mtimeMs };
+            } else {
+              outFiles[rel] = { encoding: 'base64', data: buf.toString('base64'), mtimeMs: st.mtimeMs };
+            }
+          }
+        }
+      };
+
+      const projects = [];
+      const projNames = fs.existsSync(PROJECTS_DIR)
+        ? fs.readdirSync(PROJECTS_DIR, { withFileTypes: true }).filter(d => d.isDirectory() && !d.name.startsWith('.')).map(d => d.name)
+        : [];
+      for (const name of projNames) {
+        const files = {};
+        collectDir(path.join(PROJECTS_DIR, name), '', files);
+        const history = [];
+        const pHistDir = path.join(HISTORY_DIR, name);
+        if (fs.existsSync(pHistDir)) {
+          for (const hf of fs.readdirSync(pHistDir)) {
+            if (!hf.endsWith('.json')) continue;
+            try {
+              const row = JSON.parse(fs.readFileSync(path.join(pHistDir, hf), 'utf8'));
+              if (row && row.id) history.push(row);
+            } catch {}
+          }
+        }
+        projects.push({ name, meta: { name }, files, history });
+      }
+
+      const templates = [];
+      if (fs.existsSync(TEMPLATES_DIR)) {
+        for (const entry of fs.readdirSync(TEMPLATES_DIR, { withFileTypes: true })) {
+          if (!entry.isDirectory()) continue;
+          const tplDir = path.join(TEMPLATES_DIR, entry.name);
+          const metaPath = path.join(tplDir, 'template.json');
+          if (!fs.existsSync(metaPath)) continue;
+          try {
+            const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+            const files = {};
+            collectDir(path.join(tplDir, 'files'), '', files);
+            templates.push({ id: meta.id || entry.name, meta, files });
+          } catch {}
+        }
+      }
+
+      const snippets = readSnippets();
+      res.json({
+        ok: true,
+        format: 'lotusx-studio-backup-v1',
+        app: 'LoTusX Studio',
+        version: '1.0.0',
+        exportedAt: new Date().toISOString(),
+        projects,
+        templates,
+        snippets
+      });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: 'JSON backup failed: ' + err.message });
+    }
+  });
+
+  app.post('/api/workspace/restore-json', express.json({ limit: '50mb' }), (req, res) => {
+    try {
+      const body = req.body || {};
+      const hasProjects = Array.isArray(body.projects);
+      const hasTemplates = Array.isArray(body.templates);
+      const hasSnippets = Array.isArray(body.snippets);
+      if (!hasProjects && !hasTemplates && !hasSnippets) {
+        return res.status(400).json({ ok: false, error: 'Invalid backup JSON payload.' });
+      }
+
+      const writeInsideRoot = (baseDir, relPath, entry) => {
+        const cleanRel = String(relPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+        if (!cleanRel || cleanRel.includes('\0')) return false;
+        const resolvedBase = path.resolve(baseDir);
+        const dest = path.resolve(resolvedBase, cleanRel);
+        if (dest !== resolvedBase && !dest.startsWith(resolvedBase + path.sep)) return false;
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        if (entry && entry.encoding === 'base64') {
+          fs.writeFileSync(dest, Buffer.from(String(entry.data || ''), 'base64'));
+        } else {
+          const text = typeof entry === 'string' ? entry : String((entry && entry.text) || '');
+          fs.writeFileSync(dest, text, 'utf8');
+        }
+        return true;
+      };
+
+      let projectsRestored = 0;
+      let templatesRestored = 0;
+      let snippetsRestored = 0;
+      let historyRestored = 0;
+
+      if (hasProjects) {
+        for (const p of body.projects) {
+          const cleanName = safeNameStrict(p && p.name);
+          if (!cleanName) continue;
+          const projDir = path.join(PROJECTS_DIR, cleanName);
+          fs.mkdirSync(projDir, { recursive: true });
+          const filesObj = (p && p.files && typeof p.files === 'object') ? p.files : {};
+          for (const [rel, entry] of Object.entries(filesObj)) {
+            writeInsideRoot(projDir, rel, entry);
+          }
+          if (Array.isArray(p.history) && p.history.length > 0) {
+            const pHistDir = path.join(HISTORY_DIR, cleanName);
+            fs.mkdirSync(pHistDir, { recursive: true });
+            for (const h of p.history) {
+              const hid = safeNameStrict(h && h.id);
+              if (!hid) continue;
+              atomicWriteFileSync(path.join(pHistDir, `${hid}.json`), JSON.stringify(h), 'utf8');
+              historyRestored++;
+            }
+          }
+          projectsRestored++;
+        }
+      }
+
+      if (hasTemplates) {
+        for (const t of body.templates) {
+          const tid = safeNameStrict((t && (t.id || (t.meta && t.meta.id))) || '');
+          if (!tid || !t.meta) continue;
+          const tplDir = path.join(TEMPLATES_DIR, tid);
+          const filesDir = path.join(tplDir, 'files');
+          fs.mkdirSync(filesDir, { recursive: true });
+          atomicWriteFileSync(path.join(tplDir, 'template.json'), JSON.stringify(t.meta, null, 2), 'utf8');
+          const filesObj = (t.files && typeof t.files === 'object') ? t.files : {};
+          for (const [rel, entry] of Object.entries(filesObj)) {
+            writeInsideRoot(filesDir, rel, entry);
+          }
+          templatesRestored++;
+        }
+      }
+
+      if (hasSnippets) {
+        atomicWriteFileSync(SNIPPETS_FILE, JSON.stringify(body.snippets, null, 2), 'utf8');
+        snippetsRestored = body.snippets.length;
+      }
+
+      res.json({ ok: true, projectsRestored, templatesRestored, snippetsRestored, historyRestored });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: 'JSON restore failed: ' + err.message });
     }
   });
 };

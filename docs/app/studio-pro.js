@@ -906,7 +906,7 @@
   gModalBg.innerHTML = `
     <div class="modal gset-modal">
       <div class="gset-head">
-        <h3>General Settings</h3>
+        <h3>General Settings <span style="font-size:10.5px;font-weight:650;padding:2px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent-light);margin-left:6px;vertical-align:middle;">v1.0.0</span></h3>
         <button id="gsetCloseBtn" class="icon-btn" title="Close">
           <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
@@ -1019,6 +1019,16 @@
               <button id="gsetClearHistoryBtn" type="button" class="ghost-btn" style="height:30px;font-size:11.8px;color:var(--danger);">Clear History</button>
             </div>
             <span id="gsetStorageStatus" style="font-size:11.3px;color:var(--muted);min-height:14px;"></span>
+          </div>
+          <div style="border-top:1px solid var(--border);margin-top:8px;padding-top:10px;display:flex;flex-direction:column;gap:8px;">
+            <div style="font-size:12px;font-weight:650;color:var(--text);">Local Full Backup (.json)</div>
+            <div style="font-size:11.5px;color:var(--muted);line-height:1.45;">Save or restore all local projects, templates, snippets, and settings in a single <code>.json</code> file on your device so clearing browser cache never causes data loss.</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="gsetExportJsonBackupBtn" type="button" class="primary" style="height:32px;font-size:12px;">Export Full Backup (.json)</button>
+              <button id="gsetImportJsonBackupBtn" type="button" class="ghost-btn" style="height:32px;font-size:12px;">Import Backup (.json)</button>
+              <input id="gsetImportJsonBackupFile" type="file" accept=".json,application/json" hidden />
+            </div>
+            <span id="gsetJsonBackupStatus" style="font-size:11.5px;color:var(--muted);min-height:15px;"></span>
           </div>
         </div>
 
@@ -1227,6 +1237,174 @@
       stEl.textContent = err.message;
     }
   };
+
+  // =========================================================================
+  // LOCAL FULL BACKUP (EXPORT / IMPORT .JSON — PROJECTS + SETTINGS)
+  // =========================================================================
+  window.exportFullJsonBackup = async function exportFullJsonBackup(statusEl) {
+    const outEl = statusEl || document.getElementById('gsetJsonBackupStatus');
+    const setMsg = (msg, color) => {
+      if (!outEl) return;
+      outEl.style.color = color || 'var(--muted)';
+      outEl.textContent = msg;
+    };
+    setMsg('Preparing full JSON backup...');
+    try {
+      const r = await fetch('/api/workspace/backup-json');
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.error || 'Could not export backup.');
+
+      const localStorageMap = {};
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!k || k === 'latex_snip_collapsed') continue;
+          localStorageMap[k] = localStorage.getItem(k);
+        }
+      } catch {}
+
+      const payload = {
+        format: 'lotusx-studio-backup-v1',
+        app: 'LoTusX Studio',
+        version: '1.0.0',
+        exportedAt: new Date().toISOString(),
+        projects: Array.isArray(d.projects) ? d.projects : [],
+        templates: Array.isArray(d.templates) ? d.templates : [],
+        snippets: Array.isArray(d.snippets) ? d.snippets : [],
+        localStorage: localStorageMap
+      };
+
+      const jsonText = JSON.stringify(payload, null, 2);
+      const blob = new Blob([jsonText], { type: 'application/json' });
+      const stamp = new Date().toISOString().slice(0, 10);
+      const fileName = `LoTusX_Studio_Backup_${stamp}.json`;
+
+      if (window.AndroidBridge && typeof window.AndroidBridge.shareBase64File === 'function' && typeof window.lsShareExportBlob === 'function') {
+        await window.lsShareExportBlob(blob, fileName, 'application/json');
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
+
+      const pCount = payload.projects.length;
+      const sCount = Object.keys(localStorageMap).length;
+      setMsg(`Exported ${pCount} project${pCount === 1 ? '' : 's'} & ${sCount} setting${sCount === 1 ? '' : 's'} to ${fileName}`, 'var(--success)');
+      if (typeof setStatus === 'function') setStatus('Full JSON backup exported', 'ok');
+      return { ok: true, fileName, payload };
+    } catch (err) {
+      setMsg(err.message || 'Export failed.', 'var(--danger)');
+      return { ok: false, error: err.message };
+    }
+  };
+
+  window.importFullJsonBackup = async function importFullJsonBackup(file, statusEl) {
+    const outEl = statusEl || document.getElementById('gsetJsonBackupStatus');
+    const setMsg = (msg, color) => {
+      if (!outEl) return;
+      outEl.style.color = color || 'var(--muted)';
+      outEl.textContent = msg;
+    };
+    if (!file) return false;
+    setMsg(`Reading ${file.name}...`);
+    try {
+      const raw = await file.text();
+      let data;
+      try { data = JSON.parse(raw); } catch {
+        throw new Error('This file is not valid JSON.');
+      }
+      const hasWorkspace = Array.isArray(data.projects) || Array.isArray(data.templates) || Array.isArray(data.snippets);
+      const hasLs = Boolean(data.localStorage && typeof data.localStorage === 'object' && !Array.isArray(data.localStorage));
+      if (!data || (data.format !== 'lotusx-studio-backup-v1' && !hasWorkspace && !hasLs)) {
+        throw new Error('Unrecognized LoTusX Studio backup format.');
+      }
+
+      const pCnt = Array.isArray(data.projects) ? data.projects.length : 0;
+      const tCnt = Array.isArray(data.templates) ? data.templates.length : 0;
+      const snCnt = Array.isArray(data.snippets) ? data.snippets.length : 0;
+      const lsCnt = hasLs ? Object.keys(data.localStorage).length : 0;
+
+      const summary = [
+        `${pCnt} project${pCnt === 1 ? '' : 's'}`,
+        `${tCnt} template${tCnt === 1 ? '' : 's'}`,
+        `${snCnt} snippet${snCnt === 1 ? '' : 's'}`,
+        `${lsCnt} setting${lsCnt === 1 ? '' : 's'}`
+      ].join(', ');
+      const okConfirm = await (window.lsConfirm
+        ? window.lsConfirm(`Restore ${summary} from "${file.name}"? Matching projects and settings will be updated.`, { title: 'Import Full Backup?', okText: 'Restore' })
+        : confirm(`Restore ${summary} from "${file.name}"?`));
+      if (!okConfirm) {
+        setMsg('Import cancelled.');
+        return false;
+      }
+
+      setMsg('Restoring backup...');
+      if (hasWorkspace) {
+        const r = await fetch('/api/workspace/restore-json', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            projects: data.projects,
+            templates: data.templates,
+            snippets: data.snippets
+          })
+        });
+        const resData = await r.json();
+        if (!r.ok || !resData.ok) throw new Error(resData.error || 'Could not restore workspace data.');
+      }
+
+      if (hasLs) {
+        for (const [k, v] of Object.entries(data.localStorage)) {
+          if (!k || k === 'latex_snip_collapsed') continue;
+          if (v === null || v === undefined) continue;
+          try { localStorage.setItem(k, String(v)); } catch {}
+        }
+      }
+
+      settings = loadSettings();
+      syncSettingsUi();
+      applySettings();
+      if (hasLs && data.localStorage.latex_theme && typeof window.setStudioTheme === 'function') {
+        const curLight = document.documentElement.getAttribute('data-theme') === 'light';
+        const wantLight = data.localStorage.latex_theme === 'light';
+        if (wantLight !== curLight) window.setStudioTheme(wantLight ? 'light' : 'dark');
+      }
+      window.dispatchEvent(new CustomEvent('ls-backup-restored'));
+      if (typeof loadProjects === 'function') await loadProjects(typeof currentProject !== 'undefined' ? currentProject : undefined);
+      if (typeof window.renderHomeDashboard === 'function') await window.renderHomeDashboard();
+      if (window.LSBus && typeof window.LSBus.emit === 'function') window.LSBus.emit('workspace-imported');
+
+      setMsg(`Restored ${summary}!`, 'var(--success)');
+      if (typeof setStatus === 'function') setStatus('Full backup restored', 'ok');
+      return true;
+    } catch (err) {
+      setMsg(err.message || 'Import failed.', 'var(--danger)');
+      return false;
+    }
+  };
+
+  const gsetExportJsonBtn = document.getElementById('gsetExportJsonBackupBtn');
+  const gsetImportJsonBtn = document.getElementById('gsetImportJsonBackupBtn');
+  const gsetImportJsonFile = document.getElementById('gsetImportJsonBackupFile');
+  if (gsetExportJsonBtn) {
+    gsetExportJsonBtn.onclick = () => window.exportFullJsonBackup(document.getElementById('gsetJsonBackupStatus'));
+  }
+  if (gsetImportJsonBtn && gsetImportJsonFile) {
+    gsetImportJsonBtn.onclick = () => {
+      gsetImportJsonFile.value = '';
+      gsetImportJsonFile.click();
+    };
+    gsetImportJsonFile.onchange = async (e) => {
+      const f = e.target.files && e.target.files[0];
+      gsetImportJsonFile.value = '';
+      if (f) await window.importFullJsonBackup(f, document.getElementById('gsetJsonBackupStatus'));
+    };
+  }
 
   document.getElementById('gsetTestAiBtn').onclick = async () => {
     const stEl = document.getElementById('gsetAiTestStatus');
