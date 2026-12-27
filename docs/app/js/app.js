@@ -999,6 +999,89 @@
 
   /* ==================== SETTINGS MODAL ==================== */
 
+  const FULLSCREEN_KEY = 'ls_fullscreen_mode_v1';
+
+  function getFullscreenElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+
+  function canUseBrowserFullscreen() {
+    const el = document.documentElement;
+    if (!el) return false;
+    if (typeof el.requestFullscreen === 'function' && document.fullscreenEnabled !== false) return true;
+    if (typeof el.webkitRequestFullscreen === 'function' && document.webkitFullscreenEnabled !== false) return true;
+    return false;
+  }
+
+  function isStandaloneDisplayMode() {
+    return Boolean(
+      window.navigator.standalone === true ||
+      (window.matchMedia && (
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.matchMedia('(display-mode: fullscreen)').matches
+      ))
+    );
+  }
+
+  function syncFullscreenUi() {
+    const chk = $('setFullscreenCheck');
+    const desc = $('setFullscreenDesc');
+    const canFs = canUseBrowserFullscreen();
+    const standalone = isStandaloneDisplayMode();
+    if (chk) {
+      chk.checked = canFs ? Boolean(getFullscreenElement()) : standalone;
+    }
+    if (desc) {
+      if (canFs) desc.textContent = 'Expand studio to fill the entire screen (Esc to exit)';
+      else if (standalone) desc.textContent = 'Edge-to-edge full-screen active via Home Screen app';
+      else desc.textContent = 'On iOS, tap Share \u2192 Add to Home Screen for full-screen mode';
+    }
+  }
+
+  async function toggleFullscreenFromUser(enabled) {
+    const chk = $('setFullscreenCheck');
+    if (canUseBrowserFullscreen()) {
+      const el = document.documentElement;
+      try {
+        if (enabled) {
+          if (!getFullscreenElement()) {
+            if (typeof el.requestFullscreen === 'function') {
+              try {
+                await el.requestFullscreen({ navigationUI: 'hide' });
+              } catch {
+                await el.requestFullscreen();
+              }
+            } else if (typeof el.webkitRequestFullscreen === 'function') {
+              el.webkitRequestFullscreen();
+            }
+          }
+        } else if (getFullscreenElement()) {
+          if (typeof document.exitFullscreen === 'function') await document.exitFullscreen();
+          else if (typeof document.webkitExitFullscreen === 'function') document.webkitExitFullscreen();
+        }
+        try { localStorage.setItem(FULLSCREEN_KEY, enabled ? '1' : '0'); } catch {}
+        syncFullscreenUi();
+        setTimeout(() => {
+          if (cm) cm.refresh();
+          if (pdfViewer) pdfViewer.refreshLayout();
+        }, 80);
+        toast(enabled ? 'Full-Screen Mode ON' : 'Full-Screen Mode OFF', 'ok');
+      } catch {
+        syncFullscreenUi();
+        toast('Full-screen request blocked by browser', 'err');
+      }
+      return;
+    }
+
+    if (isStandaloneDisplayMode()) {
+      if (chk) chk.checked = true;
+      toast('Edge-to-edge full-screen is active in Home Screen mode', 'ok');
+    } else {
+      if (chk) chk.checked = false;
+      toast('On iOS, tap Share \u2192 Add to Home Screen for full-screen mode');
+    }
+  }
+
   async function openSettingsModal() {
     const s = state.settings;
     $('setThemeSelect').value = s.theme || 'dark';
@@ -1007,6 +1090,7 @@
     $('setAutoRerunCheck').checked = s.autoRerun !== false;
     $('setOfflineOnlyCheck').checked = !!s.offlineOnly;
     $('setEndpointInput').value = s.texliveEndpoint || window.LotusDB.DEFAULT_SETTINGS.texliveEndpoint;
+    syncFullscreenUi();
     $('prewarmStatusText').classList.add('hidden');
     await refreshSettingsCacheStats();
     $('settingsModal').classList.remove('hidden');
@@ -1266,6 +1350,22 @@
       $('settingsModal').classList.add('hidden');
       toast('Settings saved on device.', 'ok');
     });
+
+    const fsCheck = $('setFullscreenCheck');
+    if (fsCheck) {
+      fsCheck.addEventListener('change', (ev) => {
+        toggleFullscreenFromUser(Boolean(ev.target.checked));
+      });
+    }
+    const onFsChange = () => {
+      syncFullscreenUi();
+      setTimeout(() => {
+        if (cm) cm.refresh();
+        if (pdfViewer) pdfViewer.refreshLayout();
+      }, 80);
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
 
     $('prewarmStarterBtn').addEventListener('click', async () => {
       const btn = $('prewarmStarterBtn');

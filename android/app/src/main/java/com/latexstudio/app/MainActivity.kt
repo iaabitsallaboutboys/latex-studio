@@ -20,6 +20,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
@@ -39,14 +40,26 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.math.ceil
 
 class MainActivity : AppCompatActivity() {
 
+    companion object {
+        private const val PREFS_WINDOW = "ls_window_prefs"
+        private const val KEY_FULLSCREEN = "fullscreen_enabled"
+    }
+
     private lateinit var serverManager: ServerManager
+    private lateinit var rootView: FrameLayout
     private lateinit var webView: WebView
     private lateinit var splashOverlay: FrameLayout
     private lateinit var splashStatus: TextView
@@ -58,6 +71,10 @@ class MainActivity : AppCompatActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var loadedOnce = false
     private var lastHomeBackPressMs = 0L
+    private var isFullscreen = true
+    private var wasImeVisible = false
+    private var pageLoaded = false
+    private var lastSafeAreaDp = intArrayOf(0, 0, 0, 0)
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -84,10 +101,19 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        isFullscreen = getSharedPreferences(PREFS_WINDOW, MODE_PRIVATE)
+            .getBoolean(KEY_FULLSCREEN, true)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         serverManager = ServerManager(applicationContext)
 
-        val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#08090E"))
+        rootView = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#0D0F15"))
         }
 
         webView = WebView(this).apply {
@@ -130,7 +156,9 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                pageLoaded = true
                 injectBlobDownloadHook()
+                injectSafeAreaInsetsToWeb()
                 splashOverlay.animate().alpha(0f).setDuration(300).withEndAction {
                     splashOverlay.visibility = View.GONE
                 }.start()
@@ -184,9 +212,63 @@ class MainActivity : AppCompatActivity() {
         }
 
         splashOverlay = buildSplashOverlay()
-        root.addView(webView, FrameLayout.LayoutParams(-1, -1))
-        root.addView(splashOverlay, FrameLayout.LayoutParams(-1, -1))
-        setContentView(root)
+        rootView.addView(webView, FrameLayout.LayoutParams(-1, -1))
+        rootView.addView(splashOverlay, FrameLayout.LayoutParams(-1, -1))
+        setContentView(rootView)
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootView) { view, windowInsets ->
+            val sysBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
+            val cutout = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            val imeVisible = windowInsets.isVisible(WindowInsetsCompat.Type.ime()) || ime.bottom > 0
+
+            val padLeft: Int
+            val padTop: Int
+            val padRight: Int
+            val padBottom: Int
+            if (isFullscreen) {
+                padLeft = ime.left
+                padTop = 0
+                padRight = ime.right
+                padBottom = ime.bottom
+            } else {
+                padLeft = maxOf(sysBars.left, cutout.left, ime.left)
+                padTop = maxOf(sysBars.top, cutout.top)
+                padRight = maxOf(sysBars.right, cutout.right, ime.right)
+                padBottom = maxOf(sysBars.bottom, cutout.bottom, ime.bottom)
+            }
+
+            if (view.paddingLeft != padLeft || view.paddingTop != padTop ||
+                view.paddingRight != padRight || view.paddingBottom != padBottom
+            ) {
+                view.setPadding(padLeft, padTop, padRight, padBottom)
+            }
+
+            val density = resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
+            val safeTop = if (isFullscreen) ceil(cutout.top / density).toInt() else 0
+            val safeRight = if (isFullscreen) ceil(cutout.right / density).toInt() else 0
+            val safeBottom = if (isFullscreen && !imeVisible) ceil(cutout.bottom / density).toInt() else 0
+            val safeLeft = if (isFullscreen) ceil(cutout.left / density).toInt() else 0
+            updateSafeAreaInsets(safeTop, safeRight, safeBottom, safeLeft)
+
+            if (wasImeVisible && !imeVisible && isFullscreen) {
+                window.decorView.post { applySystemBars(true) }
+            }
+            wasImeVisible = imeVisible
+
+            when {
+                !isFullscreen -> WindowInsetsCompat.CONSUMED
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                    WindowInsetsCompat.Builder(windowInsets)
+                        .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                        .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.NONE)
+                        .build()
+                }
+                else -> WindowInsetsCompat.CONSUMED
+            }
+        }
+        applySystemBars(isFullscreen)
+        ViewCompat.requestApplyInsets(rootView)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -230,6 +312,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        applySystemBars(isFullscreen)
+        if (::rootView.isInitialized) {
+            ViewCompat.requestApplyInsets(rootView)
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            applySystemBars(isFullscreen)
+        }
+    }
+
     override fun onStop() {
         super.onStop()
         // Keep the local Node engine alive while the user is browsing the Android file picker
@@ -249,6 +346,50 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {}
         serverManager.stopNow()
         super.onDestroy()
+    }
+
+    private fun applySystemBars(fullscreen: Boolean) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.isAppearanceLightStatusBars = false
+        controller.isAppearanceLightNavigationBars = false
+        if (fullscreen) {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    private fun updateSafeAreaInsets(top: Int, right: Int, bottom: Int, left: Int) {
+        if (lastSafeAreaDp[0] == top && lastSafeAreaDp[1] == right &&
+            lastSafeAreaDp[2] == bottom && lastSafeAreaDp[3] == left
+        ) {
+            return
+        }
+        lastSafeAreaDp = intArrayOf(top, right, bottom, left)
+        if (pageLoaded) {
+            injectSafeAreaInsetsToWeb()
+        }
+    }
+
+    private fun injectSafeAreaInsetsToWeb() {
+        if (!::webView.isInitialized) return
+        val top = lastSafeAreaDp[0]
+        val right = lastSafeAreaDp[1]
+        val bottom = lastSafeAreaDp[2]
+        val left = lastSafeAreaDp[3]
+        val js = """
+            (function(){
+              var s = document.documentElement && document.documentElement.style;
+              if (!s) return;
+              s.setProperty('--ls-native-safe-top', '${top}px');
+              s.setProperty('--ls-native-safe-right', '${right}px');
+              s.setProperty('--ls-native-safe-bottom', '${bottom}px');
+              s.setProperty('--ls-native-safe-left', '${left}px');
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(js, null)
     }
 
     private fun buildSplashOverlay(): FrameLayout {
@@ -570,6 +711,30 @@ class MainActivity : AppCompatActivity() {
     }
 
     inner class AndroidDownloadBridge {
+        @JavascriptInterface
+        fun setFullscreen(enabled: Boolean) {
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                isFullscreen = enabled
+                getSharedPreferences(PREFS_WINDOW, MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(KEY_FULLSCREEN, enabled)
+                    .apply()
+                applySystemBars(enabled)
+                if (::rootView.isInitialized) {
+                    ViewCompat.requestApplyInsets(rootView)
+                    rootView.post {
+                        if (!isFinishing && !isDestroyed) {
+                            ViewCompat.requestApplyInsets(rootView)
+                        }
+                    }
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun isFullscreen(): Boolean = this@MainActivity.isFullscreen
+
         @JavascriptInterface
         fun restartEngine() {
             runOnUiThread {
