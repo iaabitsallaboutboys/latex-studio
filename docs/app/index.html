@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>LoTusX Studio by Lanzilotus — Offline Web &amp; iOS LaTeX Studio</title>
+  <meta name="description" content="Private, offline-first LaTeX & Beamer WebAssembly studio for iPhone, iPad, MacBook, and Windows browsers. Zero server required." />
+
+  <!-- iOS & iPadOS Safari PWA Meta Tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="LoTusX Studio" />
+  <meta name="theme-color" content="#0c0e14" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f5f7fb" media="(prefers-color-scheme: light)" />
+  <meta name="format-detection" content="telephone=no" />
+
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="512x512" href="../icon-512.png" />
+  <link rel="apple-touch-icon" sizes="512x512" href="../icon-512.png" />
+
+  <!-- Self-contained Offline Vendor CSS -->
+  <link rel="stylesheet" href="./vendor/codemirror.min.css" />
+  <link rel="stylesheet" href="./vendor/foldgutter.min.css" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- ==================== HOME MENU VIEW (Always opens here) ==================== -->
+  <div id="homeView" class="view-root" aria-label="Home Menu">
+    <header class="home-topbar">
+      <div class="brand-lockup">
+        <img class="brand-icon" src="../icon-512.png" alt="LoTusX Studio" width="34" height="34" />
+        <div class="brand-text">
+          <span class="brand-title">LoTusX Studio</span>
+          <span class="brand-sub">by Lanzilotus</span>
+        </div>
+      </div>
+
+      <div class="home-top-actions">
+        <div id="homeNetPill" class="status-pill" title="Connection and offline cache status">
+          <span class="status-dot"></span>
+          <span id="homeNetText">Ready</span>
+        </div>
+        <button id="homeThemeBtn" class="icon-btn" type="button" title="Toggle Dark / Light theme" aria-label="Toggle theme">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+        </button>
+        <button id="homeSettingsBtn" class="icon-btn" type="button" title="Engine & Storage Settings" aria-label="Open Settings">
+          <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="home-scroll">
+      <div class="home-inner">
+        <!-- iOS Safari Add-to-Home-Screen Helper -->
+        <div id="iosInstallHint" class="ios-hint-banner hidden" role="status">
+          <div>
+            <strong>Install on your iPhone or iPad:</strong> Tap Safari’s <strong>Share</strong> button and choose <strong>Add to Home Screen</strong> for full-screen offline access.
+          </div>
+          <button id="dismissIosHintBtn" class="icon-btn ios-hint-close" type="button" aria-label="Dismiss install hint">
+            <svg class="ic-sm ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <!-- Home Header & Primary Actions -->
+        <section class="home-hero-row" aria-labelledby="homeProjectsHeading">
+          <div class="home-heading-group">
+            <h1 id="homeProjectsHeading">Your Projects</h1>
+            <p>Stored privately on this device with IndexedDB &amp; compiled locally via WebAssembly.</p>
+          </div>
+
+          <div class="home-cta-row">
+            <button id="homeImportZipBtn" type="button">
+              <svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span>Import .zip</span>
+            </button>
+            <button id="homeNewProjectBtn" class="btn-primary" type="button">
+              <svg class="ic" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>New Project</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Quick Starter Templates (Article, Beamer, Math Notes) -->
+        <section aria-label="Starter Templates">
+          <div class="starter-shelf" id="starterShelf"></div>
+        </section>
+
+        <!-- Filters, Search & Sort -->
+        <section class="home-controls-bar" aria-label="Filter projects">
+          <div class="filter-chips" id="homeFilterChips"></div>
+          <div class="search-sort-group">
+            <div class="search-wrap">
+              <svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input id="homeSearchInput" class="field-input" type="search" placeholder="Search projects…" autocomplete="off" />
+            </div>
+            <select id="homeSortSelect" class="field-select" aria-label="Sort projects">
+              <option value="opened">Recent</option>
+              <option value="updated">Modified</option>
+              <option value="name">Name</option>
+            </select>
+          </div>
+        </section>
+
+        <!-- Projects Grid -->
+        <section aria-label="Project list">
+          <div id="projectsGrid" class="projects-grid"></div>
+        </section>
+
+        <!-- Privacy & Back Link Footer -->
+        <footer class="home-footer-note">
+          <span id="homeStorageSummary">Private on-device storage · Zero server required</span>
+          <a href="../">&larr; Back to LoTusX Studio Download Hub</a>
+        </footer>
+      </div>
+    </main>
+  </div>
+
+  <!-- ==================== WORKSPACE VIEW ==================== -->
+  <div id="workspaceView" class="view-root hidden" aria-label="LaTeX Workspace">
+    <header class="ws-header">
+      <button id="wsHomeBtn" class="ws-home-btn" type="button" title="Back to Home Menu">
+        <img src="../icon-512.png" alt="" width="24" height="24" />
+        <span>Home</span>
+      </button>
+
+      <button id="wsFilesBtn" class="icon-btn" type="button" title="Toggle project files" aria-label="Toggle files">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+      </button>
+
+      <div class="ws-proj-pill" title="Current project">
+        <span id="wsDirtyDot" class="ws-dirty-dot"></span>
+        <span id="wsProjectTitle" class="ws-proj-name">Project</span>
+      </div>
+
+      <select id="wsRootSelect" class="field-select ws-root-select" title="Root .tex file to compile" aria-label="Root LaTeX file"></select>
+
+      <div class="ws-spacer"></div>
+
+      <div id="wsStatusPill" class="status-pill" aria-live="polite">
+        <span class="status-dot"></span>
+        <span id="wsStatusText">Idle</span>
+      </div>
+
+      <button id="wsCompileBtnDesktop" class="btn-primary" type="button" title="Compile LaTeX to PDF (Ctrl/Cmd+Enter)">
+        <svg class="ic" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg>
+        <span>Compile</span>
+      </button>
+
+      <button id="wsLogsBtn" type="button" title="View compiler logs and diagnostics">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h6"/></svg>
+        <span class="btn-label-sm-hide">Logs</span>
+        <span id="wsLogBadge" class="log-badge hidden">0</span>
+      </button>
+
+      <button id="wsExportZipBtn" class="icon-btn" type="button" title="Export project as .zip" aria-label="Export project ZIP">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      </button>
+
+      <button id="wsSettingsBtn" class="icon-btn" type="button" title="Settings & Offline Cache" aria-label="Open Settings">
+        <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+      </button>
+    </header>
+
+    <div id="wsStage" class="ws-stage" data-mobile-tab="code">
+      <div id="filesBackdrop" class="files-drawer-backdrop"></div>
+
+      <!-- Files Sidebar -->
+      <aside id="filesSidebar" class="files-sidebar collapsed" aria-label="Project files">
+        <div class="sidebar-head">
+          <span>Project Files</span>
+          <button id="closeFilesBtn" class="icon-btn" style="width:26px;height:26px;" type="button" aria-label="Close files">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="sidebar-actions">
+          <button id="newFileBtn" type="button">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            <span>New File</span>
+          </button>
+          <button id="uploadAssetBtn" type="button">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Add Asset</span>
+          </button>
+        </div>
+        <div id="sidebarRootWrap" class="sidebar-root-wrap">
+          <label for="sidebarRootSelect">Root .tex</label>
+          <select id="sidebarRootSelect" class="field-select" aria-label="Root LaTeX file (drawer)"></select>
+        </div>
+        <div id="fileList" class="file-list"></div>
+      </aside>
+
+      <!-- Editor Pane -->
+      <section id="editorPane" class="editor-pane" aria-label="Code editor">
+        <div class="editor-subbar">
+          <div class="ed-file-chip">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>
+            <span id="edActiveFileName">main.tex</span>
+          </div>
+          <div class="sub-sep"></div>
+          <button id="edSaveBtn" class="sub-btn" type="button" title="Save file (Ctrl/Cmd+S)">Save</button>
+          <button id="edUndoBtn" class="sub-btn" type="button" title="Undo">Undo</button>
+          <button id="edRedoBtn" class="sub-btn" type="button" title="Redo">Redo</button>
+          <div class="sub-sep"></div>
+          <button id="edFindBtn" class="sub-btn" type="button" title="Find in file (Ctrl/Cmd+F)">Find</button>
+          <button id="edOutlineBtn" class="sub-btn" type="button" title="Document outline">Outline</button>
+          <div style="flex:1;min-width:6px;"></div>
+          <span id="edCursorStat" style="font-size:11.5px;color:var(--faint);font-variant-numeric:tabular-nums;padding-right:4px;">Ln 1, Col 1</span>
+        </div>
+
+        <!-- Find Bar -->
+        <div id="findBar" class="find-bar hidden">
+          <input id="findInput" class="field-input" type="search" placeholder="Find in current file…" autocomplete="off" />
+          <button id="findPrevBtn" type="button" title="Previous match">&uarr;</button>
+          <button id="findNextBtn" type="button" title="Next match">&darr;</button>
+          <span id="findCount" style="font-size:11.5px;color:var(--muted);min-width:46px;text-align:center;"></span>
+          <button id="findCloseBtn" class="icon-btn" style="width:28px;height:28px;" type="button" aria-label="Close find">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <!-- Document Outline Popover -->
+        <div id="outlinePopover" class="outline-popover hidden" role="menu"></div>
+
+        <!-- CodeMirror Container -->
+        <div id="cmHost" class="cm-host"></div>
+
+        <!-- Image / Binary File Preview -->
+        <div id="assetPreviewPane" class="asset-preview-pane hidden"></div>
+
+        <!-- Thumb-Friendly Quick LaTeX Symbol Bar -->
+        <div id="texSymbolBar" class="tex-symbol-bar" aria-label="Quick LaTeX symbols">
+          <button class="sym-btn" type="button" data-insert="\">\</button>
+          <button class="sym-btn" type="button" data-insert="{}" data-back="1">{ }</button>
+          <button class="sym-btn" type="button" data-insert="[]" data-back="1">[ ]</button>
+          <button class="sym-btn" type="button" data-insert="$$" data-back="1">$</button>
+          <button class="sym-btn" type="button" data-insert="^">^</button>
+          <button class="sym-btn" type="button" data-insert="_">_</button>
+          <button class="sym-btn" type="button" data-insert="\frac{}{}" data-back="3">\frac</button>
+          <button class="sym-btn" type="button" data-insert="\sum_{}^{}" data-back="4">\sum</button>
+          <button class="sym-btn" type="button" data-insert="\int_{}^{}" data-back="4">\int</button>
+          <button class="sym-btn" type="button" data-insert="\begin{}&#10;  &#10;\end{}" data-back="8">\begin</button>
+          <button class="sym-btn" type="button" data-insert="  ">Tab</button>
+        </div>
+      </section>
+
+      <!-- Desktop/iPad Resizer -->
+      <div id="splitResizer" class="split-resizer" role="separator" aria-orientation="vertical" aria-label="Resize code and PDF panes"></div>
+
+      <!-- PDF Preview Pane -->
+      <section id="pdfPane" class="pdf-pane" aria-label="PDF preview">
+        <div id="compileProgressBar" class="compile-progress-bar hidden" aria-live="polite">
+          <div class="cp-head">
+            <span id="cpLabel">Compiling…</span>
+            <span id="cpPercent" style="font-variant-numeric:tabular-nums;color:var(--accent-hover);">0%</span>
+          </div>
+          <div class="cp-track"><div id="cpFill" class="cp-fill"></div></div>
+          <div id="cpDetail" class="cp-detail"></div>
+        </div>
+
+        <div id="pdfScrollArea" class="pdf-scroll-area">
+          <div id="pdfEmptyState" class="pdf-empty-state">
+            <div class="pdf-empty-icon">
+              <svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M9 15h6"/></svg>
+            </div>
+            <h3>Ready to Typeset</h3>
+            <p>Tap <strong>Compile</strong> to build your PDF directly in this browser with WebAssembly. First compile fetches needed TeX Live packages and caches them offline.</p>
+            <button id="pdfEmptyCompileBtn" class="btn-primary" type="button">Compile Now</button>
+          </div>
+        </div>
+
+        <!-- Floating Glass PDF Controls -->
+        <div id="pdfFloatingBar" class="pdf-floating-bar hidden" aria-label="PDF navigation and zoom">
+          <button id="pdfPrevBtn" type="button" title="Previous page" aria-label="Previous page">&lsaquo;</button>
+          <span id="pdfPageStat" class="pdf-page-stat">1 / 1</span>
+          <button id="pdfNextBtn" type="button" title="Next page" aria-label="Next page">&rsaquo;</button>
+          <span class="pdf-bar-sep"></span>
+          <button id="pdfZoomOutBtn" type="button" title="Zoom out" aria-label="Zoom out">&minus;</button>
+          <span id="pdfZoomLabel" class="pdf-zoom-label">100%</span>
+          <button id="pdfZoomInBtn" type="button" title="Zoom in" aria-label="Zoom in">+</button>
+          <button id="pdfFitBtn" type="button" title="Fit page width">Fit</button>
+          <span class="pdf-bar-sep"></span>
+          <button id="pdfModeBtn" type="button" title="Switch Single-Page (iPhone-safe) / Scroll view">Single</button>
+          <button id="pdfDownloadBtn" type="button" title="Save or Share PDF">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>PDF</span>
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Thumb-Friendly Mobile Bottom Code | PDF Switcher + Compile -->
+    <nav id="mobileBottomSwitcher" class="mobile-bottom-switcher" aria-label="Switch Code and PDF view">
+      <div class="mobile-seg-track" role="tablist">
+        <button id="mobTabCode" class="mobile-seg-btn active" type="button" role="tab" aria-selected="true">
+          <svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          <span>Code</span>
+        </button>
+        <button id="mobTabPdf" class="mobile-seg-btn" type="button" role="tab" aria-selected="false">
+          <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>
+          <span>PDF</span>
+          <span id="mobPdfReadyDot" class="pdf-ready-dot"></span>
+        </button>
+      </div>
+      <button id="wsCompileBtnMobile" class="btn-primary mobile-compile-fab" type="button">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg>
+        <span>Compile</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Hidden File Inputs -->
+  <input id="zipImportInput" type="file" accept=".zip,application/zip" class="hidden" />
+  <input id="assetUploadInput" type="file" multiple class="hidden" />
+
+  <!-- Floating Project Context Menu -->
+  <div id="projContextMenu" class="context-menu hidden" role="menu"></div>
+
+  <!-- ==================== NEW PROJECT MODAL ==================== -->
+  <div id="newProjectModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="newProjTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="newProjTitle">New Project</h2>
+        <button class="icon-btn" data-close-modal="newProjectModal" type="button" aria-label="Close">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="newProjectNameInput">Project Name</label>
+          <input id="newProjectNameInput" class="field-input" type="text" placeholder="e.g. Calculus Homework" maxlength="80" />
+        </div>
+        <div class="form-group">
+          <label>Choose Starter Template</label>
+          <div id="tplPickerGrid" class="tpl-picker-grid"></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button data-close-modal="newProjectModal" type="button">Cancel</button>
+        <button id="confirmNewProjectBtn" class="btn-primary" type="button">Create Project</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== COMPILER LOGS MODAL ==================== -->
+  <div id="logsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="logsModalTitle">
+    <div class="modal-card" style="max-width:640px;">
+      <div class="modal-head">
+        <h2 id="logsModalTitle">Compiler Output &amp; Diagnostics</h2>
+        <button class="icon-btn" data-close-modal="logsModal" type="button" aria-label="Close">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div id="logsOfflineAlert" class="ios-hint-banner hidden" style="background:var(--warn-soft);border-color:rgba(251,191,36,0.4);"></div>
+        <div id="logsDiagList" class="diag-list"></div>
+        <div class="form-group">
+          <label>Raw pdfTeX Log</label>
+          <pre id="rawLogPre" class="raw-log-pre">No compilation run yet.</pre>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="copyLogBtn" type="button">Copy Log</button>
+        <button data-close-modal="logsModal" class="btn-primary" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SETTINGS & OFFLINE CACHE MODAL ==================== -->
+  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="settingsModalTitle">Settings &amp; Offline Engine</h2>
+        <button class="icon-btn" data-close-modal="settingsModal" type="button" aria-label="Close">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="setting-section-title">Appearance &amp; Editor</div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <strong>Theme</strong>
+            <span>Switch between dark obsidian and crisp daylight mode</span>
+          </div>
+          <select id="setThemeSelect" class="field-select">
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <strong>Editor Font Size</strong>
+            <span>14px+ prevents automatic zoom on iPhone Safari</span>
+          </div>
+          <select id="setFontSizeSelect" class="field-select">
+            <option value="12">12 px</option>
+            <option value="13">13 px</option>
+            <option value="14">14 px (iOS recommended)</option>
+            <option value="15">15 px</option>
+            <option value="16">16 px</option>
+            <option value="18">18 px</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <strong>PDF Rendering Mode</strong>
+            <span>Single-Page uses minimal RAM on iPhone Safari</span>
+          </div>
+          <select id="setPdfModeSelect" class="field-select">
+            <option value="auto">Auto (iPhone Single / Desktop Scroll)</option>
+            <option value="single">Single-Page Focus (Lowest RAM)</option>
+            <option value="scroll">Lazy Virtualized Scroll</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <strong>Auto Multi-Pass Rerun</strong>
+            <span>Automatically re-run pdfTeX to resolve TOC, references &amp; Beamer outlines</span>
+          </div>
+          <input id="setAutoRerunCheck" type="checkbox" style="width:18px;height:18px;accent-color:var(--accent);" />
+        </div>
+
+        <div class="setting-section-title">WebAssembly TeX Engine &amp; Offline Cache</div>
+
+        <div class="cache-card">
+          <div class="setting-info">
+            <strong>On-Device TeX Live Cache (IndexedDB)</strong>
+            <span id="setCacheStatsText">Checking cached packages…</span>
+          </div>
+          <div id="prewarmStatusText" class="hidden" style="font-size:12px;color:var(--accent-hover);"></div>
+          <div class="cache-actions">
+            <button id="prewarmStarterBtn" class="btn-primary" type="button">Cache Starter Pack Offline</button>
+            <button id="resetEngineMemBtn" type="button">Reset Engine RAM</button>
+            <button id="clearTexCacheBtn" class="btn-danger" type="button">Clear TeX Cache</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <strong>Strict Offline Mode</strong>
+            <span>Skip remote package lookups and compile using only cached files</span>
+          </div>
+          <input id="setOfflineOnlyCheck" type="checkbox" style="width:18px;height:18px;accent-color:var(--accent);" />
+        </div>
+
+        <div class="form-group">
+          <label for="setEndpointInput">TeX Live Package Endpoint (on-demand first fetch)</label>
+          <input id="setEndpointInput" class="field-input" type="url" placeholder="https://texlive.texlyre.org/" />
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="saveSettingsBtn" class="btn-primary" type="button">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+  <!-- Self-contained Offline Vendor Scripts -->
+  <script src="./vendor/codemirror.min.js"></script>
+  <script src="./vendor/stex.min.js"></script>
+  <script src="./vendor/matchbrackets.min.js"></script>
+  <script src="./vendor/foldcode.min.js"></script>
+  <script src="./vendor/foldgutter.min.js"></script>
+  <script src="./vendor/pdf.min.js"></script>
+
+  <!-- LoTusX Studio PWA Application Modules -->
+  <script src="./js/templates.js"></script>
+  <script src="./js/db.js"></script>
+  <script src="./js/zip.js"></script>
+  <script src="./js/compiler.js"></script>
+  <script src="./js/pdf-viewer.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
