@@ -1,17 +1,27 @@
 {
   "name": "LoTusX Studio by Lanzilotus",
   "short_name": "LoTusX Studio",
-  "description": "Private, offline-first LaTeX & Beamer WebAssembly studio for iPhone, iPad, MacBook, and Windows browsers.",
+  "description": "Full LoTusX Studio LaTeX & Beamer IDE powered by client-side WebAssembly pdfTeX.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#0c0e14",
   "theme_color": "#0c0e14",
-  "categories": ["productivity", "education", "utilities"],
+  "categories": [
+    "productivity",
+    "education",
+    "utilities"
+  ],
   "icons": [
     {
-      "src": "../icon-512.png",
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

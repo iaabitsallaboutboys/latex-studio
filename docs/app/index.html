@@ -1,488 +1,2890 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>LoTusX Studio by Lanzilotus — Offline Web &amp; iOS LaTeX Studio</title>
-  <meta name="description" content="Private, offline-first LaTeX & Beamer WebAssembly studio for iPhone, iPad, MacBook, and Windows browsers. Zero server required." />
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>LoTusX Studio</title>
+<link rel="manifest" href="./manifest.webmanifest" />
+<meta name="theme-color" content="#0d0f15" />
+<link rel="stylesheet" href="./vendor/codemirror.min.css" />
+<link rel="stylesheet" href="./vendor/foldgutter.min.css" />
+<link rel="stylesheet" href="./vendor/katex/katex.min.css" />
+<style>
+  :root {
+    --bg: #0c0e14;
+    --panel: #10131c;
+    --panel-2: #171b27;
+    --panel-3: #202638;
+    --border: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text: #edf2fa;
+    --muted: #9aa5be;
+    --faint: #67728b;
+    --accent: #6366f1;
+    --accent-hover: #7579ff;
+    --accent-soft: rgba(99, 102, 241, 0.18);
+    --ai: #8b5cf6;
+    --success: #34d399;
+    --danger: #f87171;
+    --warn: #fbbf24;
+    --radius: 8px;
+  }
 
-  <!-- iOS & iPadOS Safari PWA Meta Tags -->
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="LoTusX Studio" />
-  <meta name="theme-color" content="#0c0e14" media="(prefers-color-scheme: dark)" />
-  <meta name="theme-color" content="#f5f7fb" media="(prefers-color-scheme: light)" />
-  <meta name="format-detection" content="telephone=no" />
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.25); }
 
-  <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="icon" type="image/png" sizes="512x512" href="../icon-512.png" />
-  <link rel="apple-touch-icon" sizes="512x512" href="../icon-512.png" />
+  html {
+    height: 100%;
+    background: var(--bg);
+  }
+  body {
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100%;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
 
-  <!-- Self-contained Offline Vendor CSS -->
-  <link rel="stylesheet" href="./vendor/codemirror.min.css" />
-  <link rel="stylesheet" href="./vendor/foldgutter.min.css" />
-  <link rel="stylesheet" href="./styles.css" />
+  svg.ic {
+    width: 15px;
+    height: 15px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex-shrink: 0;
+  }
+  svg.ic-sm { width: 13px; height: 13px; }
+
+  /* Top Bar */
+  header {
+    height: 50px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    flex-shrink: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  header::-webkit-scrollbar { display: none; }
+
+  .brand-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding-right: 4px;
+    user-select: none;
+  }
+  .brand-mark {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.18) inset, 0 4px 12px rgba(99,102,241,0.35);
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 800;
+    color: #fff;
+    letter-spacing: -0.5px;
+  }
+  .brand-stack { display: inline-flex; flex-direction: column; line-height: 1.08; gap: 1px; }
+  .brand { font-weight: 700; font-size: 13px; color: #fff; white-space: nowrap; letter-spacing: -0.015em; }
+  .brand-by { font-size: 9.8px; font-weight: 500; color: var(--muted); white-space: nowrap; letter-spacing: 0.01em; }
+
+  .seg-group {
+    display: inline-flex;
+    align-items: center;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 2px;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+  .seg-group select {
+    background: transparent;
+    border: none;
+    padding: 4px 8px;
+    height: 28px;
+    font-size: 12.5px;
+    color: var(--text);
+    border-radius: 6px;
+    max-width: 155px;
+  }
+  .seg-group select:hover { background: rgba(255,255,255,0.05); }
+  .seg-group select option { background: #171b27; color: var(--text); }
+  .seg-sep { width: 1px; height: 16px; background: var(--border); margin: 0 1px; }
+
+  .toolbar-right { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+  select, button, input, textarea {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 6px 10px;
+    font-size: 12.5px;
+    outline: none;
+    font-family: inherit;
+    transition: background 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s;
+  }
+  input:focus, textarea:focus, select:focus {
+    border-color: rgba(117, 121, 255, 0.75);
+    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.22);
+  }
+
+  button {
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-weight: 500;
+    white-space: nowrap;
+    height: 30px;
+    padding: 0 10px;
+  }
+  button:hover { background: var(--panel-3); border-color: var(--border-strong); }
+  button.icon-btn {
+    width: 30px;
+    padding: 0;
+    background: transparent;
+    border-color: transparent;
+    color: var(--muted);
+  }
+  button.icon-btn:hover { background: var(--panel-2); color: var(--text); border-color: var(--border); }
+  button.seg-btn {
+    height: 28px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 0 8px;
+    border-radius: 6px;
+  }
+  button.seg-btn:hover { background: var(--panel-3); color: var(--text); }
+  button.ghost-btn { background: transparent; border-color: var(--border); color: var(--muted); }
+  button.ghost-btn:hover { background: var(--panel-2); color: var(--text); border-color: var(--border-strong); }
+
+  button.primary {
+    background: linear-gradient(180deg, #6d77f3 0%, #5861d8 100%);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #fff;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.4), 0 0 14px rgba(99,102,241,0.28);
+  }
+  button.primary:hover {
+    background: linear-gradient(180deg, #7b84f7 0%, #636ce2 100%);
+    border-color: rgba(255,255,255,0.24);
+  }
+  button.primary:disabled { opacity: 0.55; cursor: wait; }
+  .seg-group button.primary { height: 28px; border-radius: 6px; padding: 0 11px; }
+
+  button.ai-btn {
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.24), rgba(99, 102, 241, 0.24));
+    border: 1px solid rgba(167, 139, 250, 0.45);
+    color: #ede9fe;
+  }
+  button.ai-btn:hover {
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.38), rgba(99, 102, 241, 0.38));
+    border-color: rgba(196, 181, 253, 0.65);
+    color: #fff;
+  }
+
+  .spacer { flex: 1; min-width: 6px; }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 9px;
+    height: 26px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border);
+    font-size: 11.5px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); flex-shrink: 0; }
+  .status-pill.ok { color: #a7f3d0; border-color: rgba(52, 211, 153, 0.3); background: rgba(52, 211, 153, 0.08); }
+  .status-pill.ok .status-dot { background: var(--success); box-shadow: 0 0 8px var(--success); }
+  .status-pill.err { color: #fecaca; border-color: rgba(248, 113, 113, 0.34); background: rgba(248, 113, 113, 0.1); }
+  .status-pill.err .status-dot { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+  .status-pill.busy { color: #c7d2fe; border-color: rgba(99, 102, 241, 0.4); }
+  .status-pill.busy .status-dot { background: #818cf8; animation: pulse 1s infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  /* Workspace */
+  .workspace { flex: 1; display: flex; min-height: 0; position: relative; }
+
+  /* Left Hover Hotzone (active when sidebar is collapsed) */
+  .sidebar-hotzone {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 14px;
+    z-index: 34;
+    display: none;
+  }
+  .sidebar-hotzone.active { display: block; }
+  .sidebar-hotzone::after {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 3px;
+    height: 44px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.14);
+    transition: background 0.15s;
+  }
+  .sidebar-hotzone:hover::after { background: var(--accent-hover); }
+
+  /* File Sidebar (Pinned OR Collapsed + Edge-Hover Peek) */
+  aside.files-side {
+    width: 232px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    z-index: 38;
+  }
+  aside.files-side.collapsed {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    transform: translateX(-104%);
+    pointer-events: none;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+    box-shadow: none;
+  }
+  aside.files-side.collapsed.peek {
+    transform: translateX(0);
+    pointer-events: auto;
+    box-shadow: 14px 0 40px rgba(0, 0, 0, 0.72);
+    border-right-color: var(--border-strong);
+  }
+
+  .side-title {
+    height: 36px;
+    padding: 0 10px 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+  }
+  .file-count-badge {
+    font-size: 10.5px;
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: var(--panel-2);
+    color: var(--muted);
+    letter-spacing: 0;
+  }
+  .side-actions {
+    padding: 8px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+    border-bottom: 1px solid var(--border);
+  }
+  .side-actions button {
+    height: 29px;
+    font-size: 11.5px;
+    padding: 0 7px;
+    background: var(--panel-2);
+    color: var(--muted);
+    border-color: var(--border);
+    justify-content: flex-start;
+  }
+  .side-actions button:hover { color: var(--text); background: var(--panel-3); }
+
+  .file-list { flex: 1; overflow-y: auto; padding: 6px; }
+  .file-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-bottom: 2px;
+    transition: background 0.12s, color 0.12s;
+  }
+  .file-item:hover { background: rgba(255,255,255,0.05); color: var(--text); }
+  .file-item.active { background: var(--accent-soft); color: #fff; font-weight: 500; }
+  .file-item.active::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 6px;
+    bottom: 6px;
+    width: 2.5px;
+    border-radius: 99px;
+    background: var(--accent-hover);
+  }
+  .file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fi-tex { color: #7aa2f7; }
+  .fi-pdf { color: #f7768e; }
+  .fi-bib { color: #e0af68; }
+  .fi-img { color: #9ece6a; }
+  .fi-sty { color: #bb9af7; }
+  .fi-misc { color: #7b86a1; }
+
+  .file-del {
+    opacity: 0;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    border-radius: 5px;
+    flex-shrink: 0;
+  }
+  .file-del:hover { background: rgba(248, 113, 113, 0.18); color: var(--danger); }
+  .file-item:hover .file-del, .file-item.active .file-del { opacity: 0.9; }
+
+  /* Editor Pane + High-Legibility LaTeX Syntax Palette */
+  .editor-pane {
+    position: relative;
+    flex: 1;
+    min-width: 180px;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    overflow: hidden;
+  }
+  .CodeMirror {
+    height: 100% !important;
+    background: #0c0e14;
+    color: #e6edf7;
+    font-family: "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
+    font-size: 14px;
+    line-height: 1.65;
+    padding-top: 6px;
+  }
+  .CodeMirror-gutters {
+    background: #0c0e14;
+    border-right: 1px solid rgba(255, 255, 255, 0.06);
+    padding-right: 4px;
+  }
+  .CodeMirror-linenumber { color: #525d78; font-size: 12px; }
+  .CodeMirror-cursor { border-left: 2px solid #7aa2f7; }
+  .CodeMirror-selected { background: rgba(122, 162, 247, 0.28) !important; }
+  .CodeMirror-focused .CodeMirror-selected { background: rgba(122, 162, 247, 0.34) !important; }
+
+  /* Override ALL CodeMirror default light-theme tokens */
+  .cm-s-default .cm-keyword,
+  .cm-s-default .cm-tag { color: #7aa2f7; font-weight: 500; }
+  .cm-s-default .cm-atom { color: #bb9af7; }
+  .cm-s-default .cm-bracket { color: #e0af68; }
+  .cm-s-default .cm-variable { color: #e6edf7; }
+  .cm-s-default .cm-variable-2 { color: #7dcfff; }
+  .cm-s-default .cm-variable-3,
+  .cm-s-default .cm-type { color: #2ac3de; }
+  .cm-s-default .cm-number { color: #ff9e64; }
+  .cm-s-default .cm-string,
+  .cm-s-default .cm-string-2 { color: #9ece6a; }
+  .cm-s-default .cm-comment { color: #67738f; font-style: italic; }
+  .cm-s-default .cm-def,
+  .cm-s-default .cm-builtin { color: #c099ff; }
+  .cm-s-default .cm-operator,
+  .cm-s-default .cm-meta { color: #89ddff; }
+  .cm-s-default .cm-qualifier,
+  .cm-s-default .cm-property,
+  .cm-s-default .cm-attribute { color: #73daca; }
+  .cm-s-default .cm-error { color: #f7768e; text-decoration: underline wavy #f7768e; }
+
+  .image-preview {
+    flex: 1;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    overflow: auto;
+    background: radial-gradient(rgba(255,255,255,0.06) 1px, transparent 1px), #0b0d13;
+    background-size: 20px 20px;
+  }
+  .image-preview img {
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: 10px;
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+  }
+  .binary-preview-card {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 26px 30px;
+    max-width: 360px;
+    text-align: center;
+    border-radius: 16px;
+    background: var(--panel);
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 16px 40px rgba(0,0,0,0.35);
+    color: var(--text);
+  }
+  .binary-preview-card .bp-ext {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-hover);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .binary-preview-card .bp-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    word-break: break-all;
+  }
+  .binary-preview-card .bp-sub {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+
+  /* Resizer */
+  .resizer {
+    width: 6px;
+    background: var(--bg);
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    cursor: col-resize;
+    flex-shrink: 0;
+    touch-action: none;
+    position: relative;
+  }
+  .resizer::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 2px;
+    height: 28px;
+    border-radius: 99px;
+    background: rgba(255,255,255,0.16);
+  }
+  .resizer:hover, .resizer.dragging { background: rgba(99, 102, 241, 0.25); }
+  .resizer:hover::after, .resizer.dragging::after { background: var(--accent-hover); }
+
+  /* PDF Pane */
+  .pdf-pane {
+    width: 45%;
+    min-width: 220px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background-color: #0d1017;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.065) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+  .pdf-container {
+    flex: 1;
+    overflow: auto;
+    padding: 20px 18px 80px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+  .pdf-container canvas {
+    background: #fff;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    border-radius: 4px;
+  }
+  .empty-state {
+    margin-top: 80px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: center;
+    padding: 0 24px;
+  }
+  .empty-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    display: grid;
+    place-items: center;
+    color: var(--faint);
+  }
+
+  .pdf-floating-bar {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 8px;
+    border-radius: 999px;
+    background: rgba(16, 19, 28, 0.82);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+    z-index: 15;
+    font-size: 12px;
+  }
+  .pdf-floating-bar button {
+    height: 26px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: transparent;
+    border: none;
+    color: var(--text);
+    font-size: 12px;
+  }
+  .pdf-floating-bar button:hover { background: rgba(255, 255, 255, 0.12); }
+  #zoomLabel { min-width: 42px; text-align: center; font-variant-numeric: tabular-nums; font-size: 11.5px; font-weight: 500; }
+  .pill-sep { width: 1px; height: 14px; background: rgba(255, 255, 255, 0.15); margin: 0 3px; }
+  #pageCount { padding: 0 6px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+
+  /* Modernized Chic Floating AI Helper Drawer */
+  aside.ai-side {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    bottom: 10px;
+    width: 356px;
+    max-width: calc(100% - 20px);
+    background: rgba(15, 18, 28, 0.94);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border: 1px solid rgba(167, 139, 250, 0.22);
+    border-radius: 16px;
+    box-shadow: 0 24px 58px rgba(0, 0, 0, 0.66), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    display: flex;
+    flex-direction: column;
+    z-index: 45;
+    overflow: hidden;
+  }
+  aside.hidden,
+  aside.ai-side.hidden { display: none !important; }
+
+  .ai-head {
+    height: 46px;
+    padding: 0 9px 0 13px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(115deg, rgba(139, 92, 246, 0.16), rgba(99, 102, 241, 0.08) 55%, rgba(236, 72, 153, 0.06));
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 650;
+    font-size: 13.5px;
+    letter-spacing: -0.01em;
+    flex-shrink: 0;
+  }
+  .ai-head-icon {
+    width: 26px;
+    height: 26px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #8b5cf6, #6366f1 65%, #ec4899);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 4px 14px rgba(139, 92, 246, 0.42);
+    flex-shrink: 0;
+  }
+  .ai-head-icon svg { width: 14px; height: 14px; }
+
+  /* Model Picker Bar */
+  .ai-model-bar {
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.02);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  #aiModelPickerBtn {
+    flex: 1;
+    min-width: 0;
+    height: 30px;
+    padding: 0 9px;
+    border-radius: 10px;
+    border: 1px solid var(--border-strong);
+    background: var(--panel-2);
+    color: var(--text);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11.8px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+  }
+  #aiModelPickerBtn:hover,
+  #aiModelPickerBtn.open {
+    border-color: rgba(167, 139, 250, 0.55);
+    box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.14);
+  }
+  .ai-model-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--success);
+    box-shadow: 0 0 8px rgba(52, 211, 153, 0.65);
+    flex-shrink: 0;
+  }
+  .ai-model-dot.no-key { background: var(--warn); box-shadow: 0 0 8px rgba(251, 191, 36, 0.5); }
+  #aiModelLabel {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+  }
+  .ai-tier-pill {
+    font-size: 9.8px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: rgba(139, 92, 246, 0.18);
+    color: #c4b5fd;
+    border: 1px solid rgba(167, 139, 250, 0.3);
+    letter-spacing: 0.01em;
+    flex-shrink: 0;
+  }
+  .ai-tier-pill.free {
+    background: rgba(16, 185, 129, 0.16);
+    color: #6ee7b7;
+    border-color: rgba(52, 211, 153, 0.32);
+  }
+  .ai-tier-pill.paid {
+    background: rgba(245, 158, 11, 0.16);
+    color: #fcd34d;
+    border-color: rgba(251, 191, 36, 0.36);
+  }
+  #aiModelRefreshBtn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  #aiModelRefreshBtn.spinning svg { animation: aiSpin 0.8s linear infinite; }
+  @keyframes aiSpin { to { transform: rotate(360deg); } }
+
+  /* Floating Model Picker Popover */
+  #aiModelPop {
+    position: fixed;
+    z-index: 185;
+    width: 320px;
+    max-width: calc(100vw - 20px);
+    max-height: min(440px, 68vh);
+    display: none;
+    flex-direction: column;
+    border-radius: 15px;
+    background: rgba(15, 19, 30, 0.97);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border: 1px solid rgba(167, 139, 250, 0.25);
+    box-shadow: 0 22px 58px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    overflow: hidden;
+    color: var(--text);
+  }
+  #aiModelPop.open {
+    display: flex;
+    animation: lsMenuUnfurl 0.17s cubic-bezier(0.34,1.56,0.64,1) both;
+  }
+  .amp-head {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 650;
+  }
+  .amp-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .amp-group {
+    padding: 6px 8px 3px;
+    font-size: 9.8px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--faint);
+  }
+  .amp-item {
+    width: 100%;
+    height: auto;
+    padding: 7px 9px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text);
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s cubic-bezier(0.34,1.56,0.64,1);
+  }
+  .amp-item:hover { background: rgba(139, 92, 246, 0.12); transform: translateX(2px); }
+  .amp-item.active {
+    background: rgba(139, 92, 246, 0.16);
+    border-color: rgba(167, 139, 250, 0.42);
+  }
+  .amp-item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .amp-item-top { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .amp-item-top b { font-size: 12px; font-weight: 650; color: var(--text); }
+  .amp-item-desc { font-size: 10.6px; color: var(--muted); line-height: 1.3; }
+  .amp-live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success); flex-shrink: 0; margin-top: 5px; }
+  .amp-chk { width: 14px; height: 14px; color: #a78bfa; flex-shrink: 0; margin-top: 3px; }
+  .amp-foot {
+    padding: 7px 10px;
+    border-top: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.02);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* Quick Prompt Chips & Welcome Card */
+  .ai-chips {
+    padding: 7px 10px;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 5px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .ai-chips::-webkit-scrollbar { display: none; }
+  .ai-chips button,
+  .ai-welcome-chips button {
+    height: 26px;
+    font-size: 11.2px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: transform 0.14s cubic-bezier(0.34,1.56,0.64,1), border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+  }
+  .ai-chips button.chip-primary,
+  .ai-welcome-chips button.chip-primary {
+    background: rgba(244, 63, 94, 0.14);
+    border-color: rgba(251, 113, 133, 0.42);
+    color: #fecdd3;
+  }
+  .ai-chips button:hover,
+  .ai-welcome-chips button:hover {
+    color: #fff;
+    border-color: rgba(167, 139, 250, 0.58);
+    background: rgba(139, 92, 246, 0.2);
+    transform: translateY(-1px);
+  }
+
+  .ai-welcome {
+    padding: 16px 13px 13px;
+    border-radius: 14px;
+    background: linear-gradient(155deg, rgba(139, 92, 246, 0.14), rgba(99, 102, 241, 0.06) 60%, rgba(236, 72, 153, 0.07));
+    border: 1px solid rgba(167, 139, 250, 0.24);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 8px;
+  }
+  .ai-welcome-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #8b5cf6, #6366f1 62%, #ec4899);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-size: 18px;
+    box-shadow: 0 8px 22px rgba(139, 92, 246, 0.36);
+  }
+  .ai-welcome b { font-size: 13.5px; color: var(--text); }
+  .ai-welcome p { font-size: 11.6px; color: var(--muted); line-height: 1.45; }
+  .ai-welcome-chips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 5px;
+    margin-top: 2px;
+  }
+
+  .ai-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 12.4px;
+    line-height: 1.56;
+  }
+  .msg { padding: 9px 12px; border-radius: 14px; max-width: 100%; word-wrap: break-word; }
+  .msg.user {
+    background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 15px 15px 5px 15px;
+    align-self: flex-end;
+    max-width: 90%;
+    color: #fff;
+    box-shadow: 0 6px 18px rgba(99, 102, 241, 0.28);
+  }
+  .msg.model {
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid var(--border);
+    border-radius: 15px 15px 15px 5px;
+    color: var(--text);
+  }
+  .msg.error {
+    background: rgba(244, 63, 94, 0.12);
+    border: 1px solid rgba(251, 113, 133, 0.38);
+    border-radius: 12px;
+    color: #fecdd3;
+  }
+  .msg-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 5px;
+    font-size: 10px;
+    color: var(--faint);
+  }
+  .msg-meta-badge {
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: rgba(139, 92, 246, 0.16);
+    color: #c4b5fd;
+    font-weight: 600;
+  }
+  .msg h4.ai-h { font-size: 12.6px; font-weight: 700; margin: 6px 0 3px; color: var(--text); }
+  .msg ul.ai-ul, .msg ol.ai-ol { margin: 4px 0 4px 16px; padding: 0; }
+  .msg ul.ai-ul li, .msg ol.ai-ol li { margin: 2px 0; }
+  .msg blockquote.ai-bq {
+    margin: 5px 0;
+    padding: 4px 9px;
+    border-left: 2.5px solid #a78bfa;
+    background: rgba(139, 92, 246, 0.08);
+    border-radius: 0 7px 7px 0;
+    color: var(--muted);
+  }
+  .msg code.ai-inline {
+    font-family: "JetBrains Mono", Menlo, Consolas, monospace;
+    font-size: 11.2px;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: rgba(139, 92, 246, 0.14);
+    color: #c4b5fd;
+  }
+
+  .ai-thinking {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 11.8px;
+  }
+  .ai-dots { display: inline-flex; gap: 3px; align-items: center; }
+  .ai-dots i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #a78bfa;
+    display: block;
+    animation: aiBounce 1.15s infinite ease-in-out;
+  }
+  .ai-dots i:nth-child(2) { animation-delay: 0.15s; background: #818cf8; }
+  .ai-dots i:nth-child(3) { animation-delay: 0.3s; background: #f472b6; }
+  @keyframes aiBounce {
+    0%, 80%, 100% { transform: scale(0.7); opacity: 0.45; }
+    40% { transform: scale(1.1); opacity: 1; }
+  }
+
+  .code-card { margin: 8px 0 3px; background: #090b10; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .code-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 8px;
+    background: #131722;
+    border-bottom: 1px solid var(--border);
+    font-size: 10.6px;
+    color: var(--muted);
+    gap: 4px;
+  }
+  .code-card-lang {
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-size: 9.8px;
+    color: #a78bfa;
+  }
+  .code-card-actions { display: flex; gap: 4px; }
+  .code-card-actions button { height: 22px; padding: 0 7px; font-size: 10.8px; border-radius: 6px; }
+  .code-card pre {
+    padding: 9px 10px;
+    overflow-x: auto;
+    font-family: "JetBrains Mono", Menlo, Consolas, monospace;
+    font-size: 11.5px;
+    color: #e6edf7;
+    white-space: pre;
+  }
+
+  .ai-input-wrap {
+    padding: 9px 10px 10px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    background: rgba(255, 255, 255, 0.025);
+    flex-shrink: 0;
+  }
+  .ai-opts {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+    font-size: 10.8px;
+    color: var(--muted);
+  }
+  .ai-ctx-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 99px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    user-select: none;
+    max-width: 145px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ai-ctx-pill input[type="checkbox"] { accent-color: var(--ai); width: 12px; height: 12px; margin: 0; }
+  .ai-ctx-pill.sel {
+    display: none;
+    background: rgba(236, 72, 153, 0.14);
+    border-color: rgba(244, 114, 182, 0.38);
+    color: #fbcfe8;
+  }
+  .ai-ctx-pill.sel.show { display: inline-flex; }
+  #aiKeyBadge {
+    margin-left: auto;
+    font-size: 10.2px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ai-composer {
+    display: flex;
+    gap: 6px;
+    align-items: flex-end;
+    padding: 5px 5px 5px 9px;
+    border-radius: 13px;
+    background: var(--bg);
+    border: 1px solid var(--border-strong);
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  }
+  .ai-composer:focus-within {
+    border-color: rgba(167, 139, 250, 0.7);
+    box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.16);
+  }
+  .ai-composer textarea {
+    flex: 1;
+    resize: none;
+    min-height: 36px;
+    max-height: 120px;
+    height: 38px;
+    font-size: 12.3px;
+    line-height: 1.45;
+    padding: 6px 2px;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  #sendAiBtn {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #8b5cf6, #6366f1);
+    border: none;
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(139, 92, 246, 0.35);
+    flex-shrink: 0;
+  }
+  #sendAiBtn:hover:not(:disabled) { transform: translateY(-1px) scale(1.04); }
+  #sendAiBtn:disabled { opacity: 0.5; cursor: wait; }
+
+  /* Log Drawer */
+  .log-drawer {
+    height: 175px;
+    background: #090b10;
+    border-top: 1px solid var(--border);
+    display: none;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+  .log-drawer.open { display: flex; }
+  .log-head {
+    height: 36px;
+    padding: 0 12px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .log-body {
+    flex: 1;
+    overflow: auto;
+    padding: 10px 14px;
+    font-family: "JetBrains Mono", Menlo, Consolas, monospace;
+    font-size: 11.8px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    color: #dbe4f5;
+  }
+
+  /* Modals */
+  .modal-bg {
+    position: fixed;
+    inset: 0;
+    background: rgba(4, 5, 9, 0.72);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 60;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    background: #141824;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    padding: 20px;
+    width: 360px;
+    max-width: 92vw;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .modal h3 { font-size: 15px; font-weight: 600; color: #fff; }
+  .modal small { color: var(--muted); font-size: 12px; line-height: 1.45; }
+  .modal code { background: var(--panel-3); padding: 1px 5px; border-radius: 4px; font-size: 11.5px; color: #c7d2fe; }
+  .modal input, .modal select { height: 36px; background: var(--bg); }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+  /* Seamless Theme Overrides for snippets.js & autocomplete.js */
+  body #toggleSnippetsBtn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    height: 30px;
+    padding: 0 10px;
+    border-radius: var(--radius);
+    font-size: 12.5px;
+  }
+  body #toggleSnippetsBtn:hover { background: var(--panel-2); color: var(--text); border-color: var(--border-strong); }
+  body #toggleSnippetsBtn.snip-active { background: var(--accent-soft); border-color: rgba(129, 140, 248, 0.48); color: #e0e7ff; }
+  body .snippet-bar { background: var(--panel); border-bottom: 1px solid var(--border); }
+  body .snippet-tabs { border-bottom: 1px solid var(--border); padding: 5px 10px; gap: 4px; }
+  body .snippet-tab { color: var(--muted); font-size: 11.5px; height: 24px; padding: 0 9px; border-radius: 6px; }
+  body .snippet-tab:hover { color: var(--text); background: var(--panel-2); }
+  body .snippet-tab.active { background: var(--accent-soft); color: #eef2ff; border-color: rgba(129, 140, 248, 0.4); }
+  body .snippet-items { padding: 6px 10px; gap: 6px; background: rgba(12, 14, 20, 0.65); }
+  body .snippet-chip {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: #dbe4f5;
+    font-size: 11.5px;
+    height: 26px;
+    padding: 0 9px;
+    border-radius: 6px;
+  }
+  body .snippet-chip:hover { border-color: rgba(129, 140, 248, 0.6); background: var(--panel-3); color: #fff; }
+
+  body .ac-popup {
+    background: rgba(18, 22, 33, 0.96);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.68);
+    padding: 5px;
+    width: 300px;
+  }
+  body .ac-item { padding: 6px 9px; border-radius: 6px; font-size: 12.5px; color: #e6edf7; }
+  body .ac-item.active, body .ac-item:hover { background: var(--accent); color: #fff; }
+  body .ac-hint { font-size: 10.5px; padding: 1px 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); color: var(--muted); }
+  body .ac-item.active .ac-hint, body .ac-item:hover .ac-hint { background: rgba(255, 255, 255, 0.2); color: #eef2ff; }
+</style>
+
+<meta name="apple-mobile-web-app-title" content="LoTusX Studio" />
+<link rel="apple-touch-icon" href="./icon-192.png" />
+<link rel="icon" type="image/png" href="./favicon.png" />
+<style id="lsWebSafeAreaStyles">
+  html, body {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+  header {
+    padding-top: env(safe-area-inset-top, 0px) !important;
+    height: calc(50px + env(safe-area-inset-top, 0px)) !important;
+  }
+  .home-topbar {
+    padding-top: env(safe-area-inset-top, 0px) !important;
+    height: calc(56px + env(safe-area-inset-top, 0px)) !important;
+  }
+  .ed-status {
+    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+    min-height: calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  #mobileViewSwitchBar {
+    padding-left: max(8px, env(safe-area-inset-left, 0px)) !important;
+    padding-right: max(8px, env(safe-area-inset-right, 0px)) !important;
+  }
+  @supports (padding: max(0px)) {
+    @media (display-mode: standalone) {
+      body {
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+    }
+  }
+</style>
+<script src="./js/db.js"></script>
+<script src="./js/zip.js"></script>
+<script src="./js/templates.js"></script>
+<script src="./js/compiler.js"></script>
+<script src="./js/web-templates.js"></script>
+<script src="./js/web-math-analyzer.js"></script>
+<script src="./web-api-shim.js"></script>
 </head>
 <body>
-  <!-- ==================== HOME MENU VIEW (Always opens here) ==================== -->
-  <div id="homeView" class="view-root" aria-label="Home Menu">
-    <header class="home-topbar">
-      <div class="brand-lockup">
-        <img class="brand-icon" src="../icon-512.png" alt="LoTusX Studio" width="34" height="34" />
-        <div class="brand-text">
-          <span class="brand-title">LoTusX Studio</span>
-          <span class="brand-sub">by Lanzilotus</span>
+
+<header>
+  <button id="toggleSideBtn" class="icon-btn" title="Pin / Hide file sidebar">
+    <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+  </button>
+
+  <div class="brand-wrap">
+    <span class="brand-mark">TeX</span>
+    <span class="brand-stack"><span class="brand">LoTusX Studio</span><span class="brand-by">by Lanzilotus</span></span>
+  </div>
+
+  <div class="seg-group">
+    <select id="projectSelect" title="Select project"></select>
+    <span class="seg-sep"></span>
+    <button id="newProjectBtn" class="seg-btn" title="New Project">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      <span>New</span>
+    </button>
+  </div>
+
+  <div class="seg-group">
+    <select id="mainFileSelect" title="Main file to compile"></select>
+    <button id="compileBtn" class="primary" title="Compile (Ctrl+S)">
+      <svg class="ic ic-sm" viewBox="0 0 24 24" style="fill:currentColor;stroke:none;"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+      <span>Compile</span>
+    </button>
+  </div>
+
+  <div id="statusPill" class="status-pill">
+    <span class="status-dot"></span>
+    <span id="statusText">Ready</span>
+  </div>
+
+  <div class="spacer"></div>
+
+  <div class="toolbar-right">
+    <button id="logsBtn" class="ghost-btn" title="Compiler logs">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+      <span>Logs</span>
+    </button>
+    <button id="downloadPdfBtn" class="ghost-btn" title="Download PDF">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      <span>PDF</span>
+    </button>
+    <button id="toggleAiBtn" class="ai-btn" title="AI Error Fixer">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
+      <span>Fix AI</span>
+    </button>
+  </div>
+</header>
+
+<div class="workspace">
+  <div id="sidebarHotzone" class="sidebar-hotzone" title="Hover to reveal files"></div>
+
+  <aside id="sidebar" class="files-side">
+    <div class="side-title">
+      <span>Explorer</span>
+      <span id="fileCountBadge" class="file-count-badge">0</span>
+      <div class="spacer"></div>
+      <button id="pinSideBtn" class="icon-btn" style="width:24px;height:24px;" title="Pin / Collapse sidebar">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+    </div>
+    <div class="side-actions">
+      <button id="newFileBtn" title="Create file">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+        <span>New File</span>
+      </button>
+      <button id="uploadBtn" title="Upload files">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span>Upload</span>
+      </button>
+      <button id="importZipBtn" title="Import Overleaf or Prism .zip">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
+        <span>Import .zip</span>
+      </button>
+      <button id="exportZipBtn" title="Export project as .zip">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>Export .zip</span>
+      </button>
+      <input type="file" id="uploadInput" multiple hidden />
+      <input type="file" id="zipInput" accept=".zip" hidden />
+    </div>
+    <div id="fileList" class="file-list"></div>
+  </aside>
+
+  <div class="editor-pane" id="editorPane">
+    <textarea id="codeEditor"></textarea>
+    <div id="imagePreview" class="image-preview">
+      <img id="previewImg" />
+      <div id="binaryPreviewCard" class="binary-preview-card">
+        <span id="bpExt" class="bp-ext">FILE</span>
+        <div id="bpName" class="bp-name"></div>
+        <div class="bp-sub">Binary file cannot be edited as plain text. Download it to open in an external app.</div>
+        <a id="bpDownloadLink" class="primary" style="display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:8px;text-decoration:none;font-size:12px;font-weight:600;" download>Download File</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="resizer" id="resizer"></div>
+
+  <div class="pdf-pane" id="pdfPane">
+    <div id="pdfContainer" class="pdf-container">
+      <div class="empty-state">
+        <div class="empty-icon">
+          <svg class="ic" style="width:20px;height:20px" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        </div>
+        <div>Press <b>Compile</b> (or <b>Ctrl+S</b>) to preview your PDF</div>
+      </div>
+    </div>
+
+    <div class="pdf-floating-bar">
+      <button id="zoomOutBtn" title="Zoom out">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <span id="zoomLabel">125%</span>
+      <button id="zoomInBtn" title="Zoom in">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <button id="fitWidthBtn" title="Fit width">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        <span>Fit</span>
+      </button>
+      <span class="pill-sep"></span>
+      <span id="pageCount">No PDF</span>
+    </div>
+  </div>
+
+  <aside id="aiSidebar" class="ai-side hidden">
+    <div class="ai-head">
+      <span class="ai-head-icon">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
+      </span>
+      <span>AI Helper</span>
+      <div class="spacer"></div>
+      <button id="clearAiBtn" class="icon-btn" title="New chat">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+      </button>
+      <button id="aiSettingsBtn" class="icon-btn" title="API Key &amp; Models">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+      <button id="closeAiBtn" class="icon-btn" title="Close (Esc)">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="ai-model-bar">
+      <button id="aiModelPickerBtn" type="button" title="Switch Gemini model">
+        <span id="aiModelDot" class="ai-model-dot"></span>
+        <span id="aiModelLabel">Gemini Helium</span>
+        <span id="aiModelTag" class="ai-tier-pill">Default</span>
+        <svg class="ic" style="width:12px;height:12px;opacity:.7;" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <button id="aiModelRefreshBtn" type="button" class="icon-btn" title="Refresh available models from Gemini API">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+      </button>
+    </div>
+    <div class="ai-chips">
+      <button class="chip chip-primary" data-prompt="Fix the compile error in my current file based on the Tectonic log and return the corrected LaTeX code." data-log="1">Fix Error</button>
+      <button class="chip" data-prompt="Explain what caused the latest Tectonic compile error in 2-3 short bullet points." data-log="1">Explain Error</button>
+      <button class="chip" data-prompt="Check my current file for mismatched braces, unclosed environments, or missing packages and return the fixed version." data-log="1">Check Syntax</button>
+      <button class="chip" data-prompt="Polish the LaTeX formatting, math spacing, and prose of my current section while keeping all equations accurate." data-log="0">Polish LaTeX</button>
+      <button class="chip" data-prompt="Generate a clean, Tectonic-compatible TikZ diagram or booktabs table for my document. Ask briefly if details are missing." data-log="0">TikZ / Table</button>
+    </div>
+    <div id="aiMessages" class="ai-messages"></div>
+    <div class="ai-input-wrap">
+      <div class="ai-opts">
+        <label class="ai-ctx-pill" title="Attach active file &amp; recent compiler log">
+          <input type="checkbox" id="includeFileChk" checked /> File &amp; Log
+        </label>
+        <span id="aiActiveFilePill" class="ai-ctx-pill" style="cursor:default;opacity:.85;">No file</span>
+        <span id="aiSelPill" class="ai-ctx-pill sel" title="Selected editor text will be included">Selection</span>
+        <span id="aiKeyBadge">Checking...</span>
+      </div>
+      <div class="ai-composer">
+        <textarea id="aiPrompt" rows="1" placeholder="Ask about LaTeX, math, TikZ, or paste an error..."></textarea>
+        <button id="sendAiBtn" type="button" title="Send (Enter)">
+          <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        </button>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<div id="logDrawer" class="log-drawer">
+  <div class="log-head">
+    <svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+    <span>Compiler Output (Tectonic)</span>
+    <div class="spacer"></div>
+    <button id="fixErrorBtn" class="ai-btn" style="height:24px;padding:0 9px;font-size:11.5px;">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
+      <span>Ask AI to Fix</span>
+    </button>
+    <button id="closeLogsBtn" class="icon-btn" style="height:24px;width:24px;" title="Close logs">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <pre id="logBody" class="log-body">No logs yet.</pre>
+</div>
+
+<!-- New Project Modal -->
+<div id="newProjModal" class="modal-bg">
+  <div class="modal">
+    <h3>New Project</h3>
+    <input id="projNameInput" placeholder="Project name (e.g. Thesis_Slides)" />
+    <select id="projTemplateSelect">
+      <option value="beamer">Beamer Presentation</option>
+      <option value="article">Article / Paper</option>
+      <option value="blank">Blank Document</option>
+    </select>
+    <div class="modal-actions">
+      <button id="cancelProjBtn" class="ghost-btn">Cancel</button>
+      <button id="createProjBtn" class="primary">Create Project</button>
+    </div>
+  </div>
+</div>
+
+<!-- AI Settings Modal -->
+<datalist id="geminiModelPresets">
+  <option value="gemini-helium"></option>
+  <option value="gemini-3.5-flash-lite"></option>
+  <option value="gemini-3.8-flash"></option>
+  <option value="gemini-4-hydrogen"></option>
+  <option value="gemini-4-neon"></option>
+  <option value="gemini-4-carbon"></option>
+</datalist>
+<div id="aiSettingsModal" class="modal-bg">
+  <div class="modal">
+    <h3>Gemini AI Settings</h3>
+    <small>Recommended: <code>gemini-helium</code> (fast &amp; smart) or <code>gemini-3.5-flash-lite</code> (fastest). Pick a model below or enter any custom ID. Key stays locally in <code>config.json</code>.</small>
+    <input id="apiKeyInput" type="password" placeholder="Paste Gemini API key (leave blank to keep current)" />
+    <select id="aiModelSelect" title="Choose Gemini model"></select>
+    <input id="modelInput" list="geminiModelPresets" placeholder="Custom model ID (e.g. gemini-helium)" />
+    <span id="aiTestStatus" style="font-size:11.5px;min-height:16px;color:var(--muted);"></span>
+    <div class="modal-actions">
+      <button id="testAiSetBtn" type="button" class="ghost-btn" style="margin-right:auto;">Test Key</button>
+      <button id="cancelAiSetBtn" class="ghost-btn">Cancel</button>
+      <button id="saveAiSetBtn" class="primary">Save Settings</button>
+    </div>
+  </div>
+</div>
+
+<script src="./vendor/codemirror.min.js"></script>
+<script src="./vendor/stex.min.js"></script>
+<script src="./vendor/pdf.min.js"></script>
+<script>
+  pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.js';
+  if (window.__lsPatchPdfJs) window.__lsPatchPdfJs(pdfjsLib);
+
+  // Safe JSON fetch helper: never throws raw `Unexpected token '<', "<!DOCTYPE "...`
+  window.lsFetchJson = async function lsFetchJson(url, opts) {
+    let res;
+    try {
+      res = await fetch(url, opts);
+    } catch (err) {
+      return {
+        res: null,
+        ok: false,
+        data: { ok: false, error: (err && err.message) ? `Network error: ${err.message}` : 'Network request failed.' }
+      };
+    }
+    const raw = await res.text().catch(() => '');
+    if (!raw) {
+      return {
+        res,
+        ok: res.ok,
+        data: res.ok ? { ok: true } : { ok: false, error: `Server returned HTTP ${res.status} (${res.statusText || 'Error'})` }
+      };
+    }
+    try {
+      const data = JSON.parse(raw);
+      return { res, ok: res.ok && !(data && data.error), data };
+    } catch {
+      const isHtml = /^\s*</.test(raw);
+      const stripped = raw.replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180);
+      const msg = isHtml
+        ? `Server returned an unexpected error page (HTTP ${res.status}).${stripped ? ' ' + stripped : ' Please retry or check server logs.'}`
+        : (stripped || `Server returned non-JSON response (HTTP ${res.status}).`);
+      return { res, ok: false, data: { ok: false, error: msg } };
+    }
+  };
+
+  let currentProject = null;
+  let currentFile = null;
+  let currentPdfUrl = null;
+  let currentPdfDoc = null;
+  let currentScale = 1.25;
+  let isDirty = false;
+  let lastCompilerLog = '';
+  let aiHistory = [];
+  let aiCodeSnippets = [];
+
+  const LS_DRAFT_KEY = 'ls_draft_recovery_v1';
+  const LS_DRAFT_MAX_ENTRIES = 8;
+  const LS_DRAFT_MAX_CHARS = 400000;
+  let draftSaveTimer = null;
+
+  function readLocalDrafts() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(LS_DRAFT_KEY) || '{}');
+      return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch { return {}; }
+  }
+  function writeLocalDrafts(map) {
+    try { localStorage.setItem(LS_DRAFT_KEY, JSON.stringify(map)); } catch {}
+  }
+  function saveLocalDraft(project, file, content) {
+    if (!project || !file || isBinary(file)) return;
+    if (typeof content !== 'string' || content.length > LS_DRAFT_MAX_CHARS) return;
+    const map = readLocalDrafts();
+    const key = `${project}::${file}`;
+    map[key] = { content, ts: Date.now() };
+    const entries = Object.entries(map).sort((a, b) => (b[1]?.ts || 0) - (a[1]?.ts || 0));
+    const pruned = {};
+    for (const [k, v] of entries.slice(0, LS_DRAFT_MAX_ENTRIES)) pruned[k] = v;
+    writeLocalDrafts(pruned);
+  }
+  function getLocalDraft(project, file) {
+    if (!project || !file) return null;
+    const map = readLocalDrafts();
+    return map[`${project}::${file}`] || null;
+  }
+  function clearLocalDraft(project, file) {
+    if (!project) return;
+    const map = readLocalDrafts();
+    let changed = false;
+    const prefix = project + '::';
+    for (const k of Object.keys(map)) {
+      if (file ? k === (prefix + file) : k.startsWith(prefix)) {
+        delete map[k];
+        changed = true;
+      }
+    }
+    if (changed) writeLocalDrafts(map);
+  }
+  window.__lsClearLocalDraft = clearLocalDraft;
+
+  const cm = CodeMirror.fromTextArea(document.getElementById('codeEditor'), {
+    mode: 'stex',
+    lineNumbers: true,
+    lineWrapping: true,
+    indentUnit: 2,
+    tabSize: 2,
+    spellcheck: false,
+    autocorrect: false,
+    autocapitalize: false,
+    extraKeys: {
+      'Ctrl-S': () => (window.lsHandleSaveShortcut ? window.lsHandleSaveShortcut() : saveCurrentFile()),
+      'Cmd-S': () => (window.lsHandleSaveShortcut ? window.lsHandleSaveShortcut() : saveCurrentFile())
+    }
+  });
+  const LS_DOC_CACHE_MAX = 25;
+  window.__lsDocCache = new Map();
+  function touchDocCache(key, doc) {
+    window.__lsDocCache.delete(key);
+    window.__lsDocCache.set(key, doc);
+    while (window.__lsDocCache.size > LS_DOC_CACHE_MAX) {
+      const oldestKey = window.__lsDocCache.keys().next().value;
+      if (oldestKey === key) break;
+      window.__lsDocCache.delete(oldestKey);
+    }
+  }
+  window.__lsClearDocCache = (project, file) => {
+    if (!project) { window.__lsDocCache.clear(); return; }
+    const prefix = project + '::';
+    for (const k of [...window.__lsDocCache.keys()]) {
+      if (file ? k === (prefix + file) : k.startsWith(prefix)) window.__lsDocCache.delete(k);
+    }
+  };
+  cm.on('change', (_inst, chg) => {
+    if (chg && chg.origin === 'setValue') return;
+    isDirty = true;
+    clearTimeout(draftSaveTimer);
+    const snapProj = currentProject;
+    const snapFile = currentFile;
+    draftSaveTimer = setTimeout(() => {
+      if (isDirty && snapProj && snapFile && snapProj === currentProject && snapFile === currentFile && !isBinary(snapFile)) {
+        saveLocalDraft(snapProj, snapFile, cm.getValue());
+      }
+    }, 600);
+  });
+  window.addEventListener('beforeunload', (e) => {
+    if (isDirty && currentFile && !isBinary(currentFile)) {
+      if (currentProject) saveLocalDraft(currentProject, currentFile, cm.getValue());
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+
+  const $ = (id) => document.getElementById(id);
+  const setStatus = (text, cls = '') => {
+    $('statusText').textContent = text;
+    $('statusPill').className = 'status-pill' + (cls ? ' ' + cls : '');
+  };
+  const encodePath = (p) => p.split('/').map(encodeURIComponent).join('/');
+  const isImage = (name) => /\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i.test(String(name || ''));
+  const isBinary = (name) => /\.(pdf|png|jpe?g|gif|webp|svg|bmp|ico|zip|ttf|otf|woff2?|docx?|xlsx?|pptx?|eps|ps|mp3|mp4|wav|gz|tar|7z|rar|bin|exe|so|dll)$/i.test(String(name || ''));
+
+  function fileIconSvg(name) {
+    if (/\.tex$/i.test(name)) {
+      return '<svg class="ic ic-sm fi-tex" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h8M8 17h5"/></svg>';
+    }
+    if (/\.pdf$/i.test(name)) {
+      return '<svg class="ic ic-sm fi-pdf" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><rect x="8" y="12" width="8" height="5" rx="1"/></svg>';
+    }
+    if (/\.bib$/i.test(name)) {
+      return '<svg class="ic ic-sm fi-bib" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>';
+    }
+    if (isImage(name)) {
+      return '<svg class="ic ic-sm fi-img" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>';
+    }
+    if (/\.(sty|cls)$/i.test(name)) {
+      return '<svg class="ic ic-sm fi-sty" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>';
+    }
+    return '<svg class="ic ic-sm fi-misc" viewBox="0 0 24 24"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>';
+  }
+
+  /* Collapsible Sidebar with Left-Edge Hover Reveal */
+  const sidebarEl = $('sidebar');
+  const hotzoneEl = $('sidebarHotzone');
+  let peekHideTimer = null;
+
+  function setSidebarCollapsed(collapsed) {
+    sidebarEl.classList.toggle('collapsed', collapsed);
+    sidebarEl.classList.remove('peek');
+    hotzoneEl.classList.toggle('active', collapsed);
+    $('pinSideBtn').title = collapsed ? 'Pin sidebar open' : 'Collapse sidebar';
+    $('pinSideBtn').innerHTML = collapsed
+      ? '<svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>'
+      : '<svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>';
+    localStorage.setItem('latex_side_collapsed', collapsed ? '1' : '0');
+    cm.refresh();
+  }
+
+  function showPeek() {
+    if (!sidebarEl.classList.contains('collapsed')) return;
+    clearTimeout(peekHideTimer);
+    sidebarEl.classList.add('peek');
+  }
+  function scheduleHidePeek() {
+    if (!sidebarEl.classList.contains('collapsed')) return;
+    if (document.getElementById('p13FileMenu')?.classList.contains('open')) return;
+    clearTimeout(peekHideTimer);
+    peekHideTimer = setTimeout(() => sidebarEl.classList.remove('peek'), 260);
+  }
+
+  hotzoneEl.addEventListener('mouseenter', showPeek);
+  hotzoneEl.addEventListener('pointerdown', showPeek);
+  sidebarEl.addEventListener('mouseenter', () => clearTimeout(peekHideTimer));
+  sidebarEl.addEventListener('mouseleave', scheduleHidePeek);
+
+  $('toggleSideBtn').onclick = () => setSidebarCollapsed(!sidebarEl.classList.contains('collapsed'));
+  $('pinSideBtn').onclick = () => setSidebarCollapsed(!sidebarEl.classList.contains('collapsed'));
+  setSidebarCollapsed(localStorage.getItem('latex_side_collapsed') === '1');
+
+  const DEFAULT_AI_MODEL = 'gemini-helium';
+  let currentAiModel = DEFAULT_AI_MODEL;
+  let aiHasKey = false;
+  let aiModelsCatalog = [
+    { id: 'gemini-helium', label: 'Gemini Helium', group: 'Free Tier (Recommended)', tag: 'Free · Default', tier: 'free', desc: 'Latest Gemini 4 — best everyday LaTeX & coding' },
+    { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', group: 'Free Tier (Recommended)', tag: 'Free · Fastest', tier: 'free', desc: 'Ultra-fast, high-limit quick error fixes' },
+    { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', group: 'Free Tier (Recommended)', tag: 'Free · Strong', tier: 'free', desc: 'Great for complex TikZ, proofs & long files' },
+    { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', group: 'Free Tier (Recommended)', tag: 'Free · Gen 4', tier: 'free', desc: 'General-purpose Gemini 4 with 1M context' },
+    { id: 'gemini-4-neon', label: 'Gemini 4 Neon', group: 'Paid API Tier (Billing)', tag: 'Paid', tier: 'paid', desc: 'Frontier math & code engineering (paid billing)' },
+    { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon', group: 'Paid API Tier (Billing)', tag: 'Paid · Flagship', tier: 'paid', desc: 'Deepest reasoning for hardest proofs (paid billing)' }
+  ];
+  let aiLiveStatus = { liveFetched: false, liveCount: 0, liveError: null };
+
+  const getModelMeta = (id) => aiModelsCatalog.find(m => m.id === id) || { id: id || DEFAULT_AI_MODEL, label: id || DEFAULT_AI_MODEL, group: 'Custom', tag: 'Custom', tier: '', desc: 'Custom Gemini model ID' };
+
+  function syncAiModelUi() {
+    const meta = getModelMeta(currentAiModel);
+    if ($('aiModelLabel')) $('aiModelLabel').textContent = meta.label || meta.id;
+    if ($('aiModelTag')) {
+      $('aiModelTag').textContent = meta.tag || 'AI';
+      $('aiModelTag').className = 'ai-tier-pill' + (meta.tier === 'paid' ? ' paid' : (meta.tier === 'free' ? ' free' : ''));
+    }
+    if ($('aiModelDot')) $('aiModelDot').classList.toggle('no-key', !aiHasKey);
+    if ($('aiKeyBadge')) {
+      $('aiKeyBadge').textContent = aiHasKey ? 'Ready' : 'No API key';
+      $('aiKeyBadge').style.color = aiHasKey ? 'var(--success)' : 'var(--warn)';
+    }
+    if ($('modelInput') && document.activeElement !== $('modelInput')) $('modelInput').value = currentAiModel;
+    const sel = $('aiModelSelect');
+    if (sel) {
+      populateAiSelectElement(sel, currentAiModel);
+    }
+  }
+
+  function populateAiSelectElement(sel, selectedId) {
+    if (!sel) return;
+    const groups = new Map();
+    for (const m of aiModelsCatalog) {
+      const g = m.group || 'Models';
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(m);
+    }
+    sel.innerHTML = '';
+    for (const [grp, items] of groups.entries()) {
+      const og = document.createElement('optgroup');
+      og.label = grp;
+      for (const m of items) {
+        const opt = document.createElement('option');
+        opt.value = m.id;
+        opt.textContent = `${m.label || m.id}${m.tag ? ' · ' + m.tag : ''}${m.available === true ? ' ●' : ''}`;
+        og.appendChild(opt);
+      }
+      sel.appendChild(og);
+    }
+    const customOpt = document.createElement('option');
+    customOpt.value = '__custom__';
+    customOpt.textContent = 'Custom model ID…';
+    sel.appendChild(customOpt);
+    const has = aiModelsCatalog.some(m => m.id === selectedId);
+    sel.value = has ? selectedId : '__custom__';
+    if (sel._lsSyncBtn) sel._lsSyncBtn();
+  }
+  window.populateAiSelectElement = populateAiSelectElement;
+  window.getAiModelsCatalog = () => ({ models: aiModelsCatalog, currentModel: currentAiModel, defaultModel: DEFAULT_AI_MODEL, ...aiLiveStatus });
+
+  const aiModelPop = document.createElement('div');
+  aiModelPop.id = 'aiModelPop';
+  document.body.appendChild(aiModelPop);
+
+  function closeAiModelPop() {
+    aiModelPop.classList.remove('open');
+    if ($('aiModelPickerBtn')) $('aiModelPickerBtn').classList.remove('open');
+  }
+
+  function renderAiModelPop() {
+    const groups = new Map();
+    let freeCnt = 0;
+    let paidCnt = 0;
+    for (const m of aiModelsCatalog) {
+      const g = m.group || 'Models';
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(m);
+      if (m.tier === 'paid') paidCnt++;
+      else if (m.tier === 'free') freeCnt++;
+    }
+    const summaryTxt = (freeCnt || paidCnt) ? `${freeCnt} free · ${paidCnt} paid` : `${aiModelsCatalog.length} models`;
+    const liveNote = aiLiveStatus.liveFetched
+      ? `<span style="color:var(--success);font-size:10.5px;">● ${summaryTxt}</span>`
+      : `<span style="color:var(--faint);font-size:10.5px;">${summaryTxt}</span>`;
+    let html = `<div class="amp-head"><span>Select Gemini Model</span>${liveNote}</div><div class="amp-list">`;
+    for (const [grp, items] of groups.entries()) {
+      html += `<div class="amp-group">${escHtml(grp)}</div>`;
+      for (const m of items) {
+        const active = m.id === currentAiModel;
+        const tierCls = m.tier === 'paid' ? ' paid' : (m.tier === 'free' ? ' free' : '');
+        html += `<button type="button" class="amp-item ${active ? 'active' : ''}" data-mid="${escHtml(m.id)}">
+          ${m.available === true ? '<span class="amp-live-dot" title="Verified on your API key"></span>' : '<span style="width:6px;flex-shrink:0;"></span>'}
+          <div class="amp-item-body">
+            <div class="amp-item-top"><b>${escHtml(m.label || m.id)}</b><span class="ai-tier-pill${tierCls}">${escHtml(m.tag || 'AI')}</span></div>
+            <div class="amp-item-desc">${escHtml(m.desc || m.id)}</div>
+          </div>
+          ${active ? '<svg class="ic amp-chk" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
+        </button>`;
+      }
+    }
+    html += `</div><div class="amp-foot">
+      <button type="button" id="ampConfigBtn" class="ghost-btn" style="height:26px;font-size:11px;padding:0 9px;">API Key &amp; Custom ID…</button>
+      <button type="button" id="ampSyncBtn" class="ghost-btn" style="height:26px;font-size:11px;padding:0 9px;">Sync Live</button>
+    </div>`;
+    aiModelPop.innerHTML = html;
+    aiModelPop.querySelectorAll('.amp-item').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        closeAiModelPop();
+        window.setActiveAiModel(btn.dataset.mid, true);
+      };
+    });
+    const cfgBtn = document.getElementById('ampConfigBtn');
+    if (cfgBtn) cfgBtn.onclick = () => { closeAiModelPop(); $('aiSettingsBtn').click(); };
+    const syncBtn = document.getElementById('ampSyncBtn');
+    if (syncBtn) syncBtn.onclick = async () => { await window.refreshAiModels(true); renderAiModelPop(); };
+  }
+
+  window.setActiveAiModel = async function(modelId, persist = true) {
+    const clean = String(modelId || '').trim() || DEFAULT_AI_MODEL;
+    currentAiModel = clean;
+    syncAiModelUi();
+    if ($('gsetAiModel')) $('gsetAiModel').value = clean;
+    const gSel = document.getElementById('gsetAiModelSelect');
+    if (gSel) populateAiSelectElement(gSel, clean);
+    if (persist) {
+      try {
+        await fetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: clean })
+        });
+        const meta = getModelMeta(clean);
+        setStatus(`AI: ${meta.label || clean}`, 'ok');
+      } catch {}
+    }
+  };
+
+  window.refreshAiModels = async function(forceLive = false) {
+    const rBtn = $('aiModelRefreshBtn');
+    if (rBtn) rBtn.classList.add('spinning');
+    try {
+      const res = await fetch('/api/ai/models' + (forceLive ? '?live=1' : ''));
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.models) && data.models.length) aiModelsCatalog = data.models;
+        aiLiveStatus = {
+          liveFetched: Boolean(data.liveFetched),
+          liveCount: Number(data.liveCount) || 0,
+          liveError: data.liveError || null
+        };
+        if (data.currentModel) currentAiModel = data.currentModel;
+        syncAiModelUi();
+        const gSel = document.getElementById('gsetAiModelSelect');
+        if (gSel) populateAiSelectElement(gSel, currentAiModel);
+        if (forceLive) {
+          if (data.liveFetched) setStatus(`Synced ${data.liveCount} live models`, 'ok');
+          else if (data.liveError) setStatus(`Model sync: ${data.liveError}`, 'err');
+        }
+      }
+    } catch {} finally {
+      if (rBtn) rBtn.classList.remove('spinning');
+    }
+  };
+
+  async function loadConfig() {
+    try {
+      const res = await fetch('/api/config');
+      const cfg = await res.json();
+      aiHasKey = Boolean(cfg.hasKey);
+      currentAiModel = cfg.model || DEFAULT_AI_MODEL;
+      syncAiModelUi();
+      await window.refreshAiModels(false);
+    } catch {}
+  }
+
+  function renderAiWelcome() {
+    const box = $('aiMessages');
+    if (!box) return;
+    box.innerHTML = `
+      <div class="ai-welcome">
+        <div class="ai-welcome-icon">✦</div>
+        <b>Hey! Ready to help with LaTeX</b>
+        <p>Switch Gemini models above anytime, highlight code in the editor to ask about it, or tap a quick action below.</p>
+        <div class="ai-welcome-chips">
+          <button type="button" class="chip-primary" data-wprompt="Fix the compile error in my current file based on the Tectonic log and return the corrected LaTeX code." data-log="1">Fix Error</button>
+          <button type="button" data-wprompt="Explain what caused the latest Tectonic compile error in 2-3 short bullet points." data-log="1">Explain Error</button>
+          <button type="button" data-wprompt="Polish the LaTeX formatting, math spacing, and prose of my current section." data-log="0">Polish Math</button>
+          <button type="button" data-wprompt="Create a clean booktabs table or TikZ diagram template compatible with Tectonic." data-log="0">TikZ / Table</button>
         </div>
       </div>
+    `;
+    box.querySelectorAll('[data-wprompt]').forEach(btn => {
+      btn.onclick = () => sendAiMessage(btn.dataset.wprompt, btn.dataset.log === '1');
+    });
+  }
 
-      <div class="home-top-actions">
-        <div id="homeNetPill" class="status-pill" title="Connection and offline cache status">
-          <span class="status-dot"></span>
-          <span id="homeNetText">Ready</span>
-        </div>
-        <button id="homeThemeBtn" class="icon-btn" type="button" title="Toggle Dark / Light theme" aria-label="Toggle theme">
-          <svg class="ic" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
-        </button>
-        <button id="homeSettingsBtn" class="icon-btn" type="button" title="Engine & Storage Settings" aria-label="Open Settings">
-          <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
-        </button>
-      </div>
-    </header>
+  function updateAiContextPills() {
+    const filePill = $('aiActiveFilePill');
+    if (filePill) filePill.textContent = currentFile ? currentFile.split('/').pop() : 'No file';
+    const selPill = $('aiSelPill');
+    if (selPill && typeof cm !== 'undefined') {
+      const sel = cm.getSelection() || '';
+      const chars = sel.trim().length;
+      selPill.classList.toggle('show', chars > 0);
+      if (chars > 0) selPill.textContent = `Selection (${chars})`;
+    }
+  }
+  cm.on('cursorActivity', updateAiContextPills);
 
-    <main class="home-scroll">
-      <div class="home-inner">
-        <!-- iOS Safari Add-to-Home-Screen Helper -->
-        <div id="iosInstallHint" class="ios-hint-banner hidden" role="status">
-          <div>
-            <strong>Install on your iPhone or iPad:</strong> Tap Safari’s <strong>Share</strong> button and choose <strong>Add to Home Screen</strong> for full-screen offline access.
-          </div>
-          <button id="dismissIosHintBtn" class="icon-btn ios-hint-close" type="button" aria-label="Dismiss install hint">
-            <svg class="ic-sm ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
-          </button>
-        </div>
+  let loadFilesSeq = 0;
+  let openFileSeq = 0;
+  let saveQueuePromise = Promise.resolve(true);
 
-        <!-- Home Header & Primary Actions -->
-        <section class="home-hero-row" aria-labelledby="homeProjectsHeading">
-          <div class="home-heading-group">
-            <h1 id="homeProjectsHeading">Your Projects</h1>
-            <p>Stored privately on this device with IndexedDB &amp; compiled locally via WebAssembly.</p>
-          </div>
+  async function loadProjects(selectName = null) {
+    const { ok, data } = await window.lsFetchJson('/api/projects');
+    const projects = (ok && Array.isArray(data)) ? data : [];
+    const sel = $('projectSelect');
+    sel.innerHTML = projects.map(p => `<option value="${escHtml(p)}">${escHtml(p)}</option>`).join('');
+    if (projects.length) {
+      const prevProj = currentProject;
+      currentProject = selectName && projects.includes(selectName) ? selectName : projects[0];
+      if (prevProj && prevProj !== currentProject) {
+        currentFile = null;
+        isDirty = false;
+        window.setDirtyIndicator?.(false);
+      }
+      sel.value = currentProject;
+      if (sel._lsSyncBtn) sel._lsSyncBtn();
+      await loadFiles();
+    } else {
+      currentProject = null;
+      currentFile = null;
+      isDirty = false;
+      window.setDirtyIndicator?.(false);
+      $('fileList').innerHTML = '';
+      $('fileCountBadge').textContent = '0';
+      $('mainFileSelect').innerHTML = '';
+      cm.setValue('');
+      updateAiContextPills();
+    }
+  }
 
-          <div class="home-cta-row">
-            <button id="homeImportZipBtn" type="button">
-              <svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-              <span>Import .zip</span>
-            </button>
-            <button id="homeNewProjectBtn" class="btn-primary" type="button">
-              <svg class="ic" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-              <span>New Project</span>
-            </button>
-          </div>
-        </section>
+  async function loadFiles() {
+    const targetProj = currentProject;
+    if (!targetProj) return;
+    const mySeq = ++loadFilesSeq;
+    const { ok, data } = await window.lsFetchJson(`/api/projects/${encodeURIComponent(targetProj)}/files`);
+    if (mySeq !== loadFilesSeq || currentProject !== targetProj) return;
+    const files = (ok && Array.isArray(data)) ? data : [];
+    const list = $('fileList');
+    list.innerHTML = '';
+    $('fileCountBadge').textContent = files.length;
 
-        <!-- Quick Starter Templates (Article, Beamer, Math Notes) -->
-        <section aria-label="Starter Templates">
-          <div class="starter-shelf" id="starterShelf"></div>
-        </section>
+    const texFiles = files.filter(f => f.endsWith('.tex'));
+    const mainSel = $('mainFileSelect');
+    const prevMain = mainSel.value;
+    mainSel.innerHTML = texFiles.map(f => `<option value="${escHtml(f)}">${escHtml(f)}</option>`).join('');
+    if (texFiles.includes(prevMain)) mainSel.value = prevMain;
+    else if (texFiles.includes('main.tex')) mainSel.value = 'main.tex';
+    if (mainSel._lsSyncBtn) mainSel._lsSyncBtn();
 
-        <!-- Filters, Search & Sort -->
-        <section class="home-controls-bar" aria-label="Filter projects">
-          <div class="filter-chips" id="homeFilterChips"></div>
-          <div class="search-sort-group">
-            <div class="search-wrap">
-              <svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-              <input id="homeSearchInput" class="field-input" type="search" placeholder="Search projects…" autocomplete="off" />
+    files.forEach(name => {
+      const item = document.createElement('div');
+      item.className = 'file-item' + (name === currentFile ? ' active' : '');
+      item.dataset.name = name;
+      item.innerHTML = fileIconSvg(name);
+
+      const span = document.createElement('span');
+      span.className = 'file-name';
+      span.title = name;
+      span.textContent = name;
+
+      const del = document.createElement('button');
+      del.className = 'file-del';
+      del.title = 'Delete ' + name;
+      del.innerHTML = '<svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+
+      item.appendChild(span);
+      item.appendChild(del);
+
+      item.onclick = (e) => {
+        if (e.target.closest('.file-del, .ft-more-btn, .ft-item-acts')) return;
+        openFile(name);
+        if (sidebarEl.classList.contains('collapsed')) sidebarEl.classList.remove('peek');
+      };
+      del.onclick = async (e) => {
+        e.stopPropagation();
+        const delProj = currentProject;
+        if (!delProj) return;
+        if (!(await (window.lsConfirm ? window.lsConfirm(`Delete file "${name}"?`) : confirm(`Delete ${name}?`)))) return;
+        const { ok: delOk, data: delData } = await window.lsFetchJson(
+          `/api/projects/${encodeURIComponent(delProj)}/file?name=${encodeURIComponent(name)}`,
+          { method: 'DELETE' }
+        );
+        if (!delOk) {
+          const msg = delData?.error || 'Could not delete file';
+          setStatus(msg, 'err');
+          if (window.lsAlert) await window.lsAlert(msg, { title: 'Delete Failed' });
+          return;
+        }
+        window.__lsClearDocCache(delProj, name);
+        clearLocalDraft(delProj, name);
+        if (currentProject === delProj && currentFile === name) {
+          currentFile = null;
+          isDirty = false;
+          window.setDirtyIndicator?.(false);
+        }
+        await loadFiles();
+      };
+      list.appendChild(item);
+    });
+
+    if (!files.length) {
+      currentFile = null;
+      isDirty = false;
+      window.setDirtyIndicator?.(false);
+      $('imagePreview').style.display = 'none';
+      cm.getWrapperElement().style.display = 'block';
+      cm.setValue('');
+      updateAiContextPills();
+      return;
+    }
+
+    if (!currentFile || !files.includes(currentFile)) {
+      const first = texFiles[0] || files[0];
+      if (first) await openFile(first);
+    }
+  }
+
+  async function performSaveOnce() {
+    const targetProj = currentProject;
+    const targetFile = currentFile;
+    if (!targetProj || !targetFile || isBinary(targetFile)) return true;
+
+    for (let pass = 0; pass < 3; pass++) {
+      if (currentProject !== targetProj || currentFile !== targetFile) return true;
+      const doc = cm.getDoc();
+      const genBefore = doc.changeGeneration();
+      const content = doc.getValue();
+
+      const { ok, data } = await window.lsFetchJson(
+        `/api/projects/${encodeURIComponent(targetProj)}/file`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: targetFile, content })
+        }
+      );
+
+      if (!ok) {
+        saveLocalDraft(targetProj, targetFile, content);
+        isDirty = true;
+        window.setDirtyIndicator?.(true);
+        setStatus(`Save failed: ${data?.error || 'Check connection'}`, 'err');
+        return false;
+      }
+
+      const stillSame = currentProject === targetProj && currentFile === targetFile && cm.getDoc() === doc;
+      if (!stillSame || doc.isClean(genBefore)) {
+        clearLocalDraft(targetProj, targetFile);
+        if (stillSame) {
+          isDirty = false;
+          window.setDirtyIndicator?.(false);
+        }
+        return true;
+      }
+      // User typed while save was in-flight: loop once more to flush the latest keystrokes
+    }
+    return true;
+  }
+
+  async function saveCurrentFile() {
+    const next = saveQueuePromise.then(() => performSaveOnce(), () => performSaveOnce());
+    saveQueuePromise = next.catch(() => false);
+    return next;
+  }
+
+  async function confirmUnsavedChanges(actionLabel = 'continuing') {
+    if (!isDirty || !currentFile || isBinary(currentFile)) return true;
+    const msg = `"${currentFile}" has unsaved changes. Save before ${actionLabel}?`;
+    let choice = 'ok';
+    if (typeof window.lsChoice === 'function') {
+      choice = await window.lsChoice(msg, {
+        title: 'Unsaved Changes',
+        tone: 'warn',
+        okText: 'Save & Continue',
+        altText: 'Continue Without Saving',
+        cancelText: 'Cancel'
+      });
+    } else {
+      choice = confirm(`${msg}\n\nOK = Save & Continue, Cancel = Stay here`) ? 'ok' : 'cancel';
+    }
+    if (choice === 'cancel') return false;
+    if (choice === 'ok') {
+      const saved = await saveCurrentFile();
+      if (saved === false) {
+        if (window.lsAlert) await window.lsAlert('Could not save your changes to disk. Staying on the current file so your edits stay safe.', { title: 'Save Failed' });
+        return false;
+      }
+      window.setDirtyIndicator?.(false);
+      setStatus('Saved', 'ok');
+      return true;
+    }
+    clearLocalDraft(currentProject, currentFile);
+    isDirty = false;
+    window.setDirtyIndicator?.(false);
+    return true;
+  }
+  window.confirmUnsavedChanges = confirmUnsavedChanges;
+
+  function restoreTextEditorReadOnly() {
+    if (cm._lsBinaryReadOnly) {
+      cm._lsBinaryReadOnly = false;
+      const isGuestViewer = Boolean(document.getElementById('guestScopePill')) && !window.__lsGuestCanEdit;
+      if (!isGuestViewer) cm.setOption('readOnly', false);
+    }
+  }
+
+  async function openFile(name) {
+    const targetProj = currentProject;
+    if (!name || !targetProj) return false;
+
+    // Clicking a .pdf previews it in the PDF pane without discarding the active .tex editor buffer
+    if (/\.pdf$/i.test(name)) {
+      currentPdfUrl = `/files/${encodeURIComponent(targetProj)}/${encodePath(name)}?t=${Date.now()}`;
+      setStatus(`Previewing ${name.split('/').pop()}`, 'ok');
+      renderPdf(currentPdfUrl);
+      return true;
+    }
+
+    if (targetProj && currentFile && !isBinary(currentFile)) {
+      const curDoc = window.__lsDocCache.get(`${targetProj}::${currentFile}`);
+      if (curDoc) {
+        const sc = cm.getScrollInfo();
+        curDoc._lsScroll = { left: sc.left, top: sc.top };
+      }
+    }
+    if (isDirty && currentFile && currentFile !== name && !isBinary(currentFile)) {
+      const ok = await confirmUnsavedChanges(`opening "${name.split('/').pop()}"`);
+      if (!ok) return false;
+    }
+
+    const mySeq = ++openFileSeq;
+
+    if (isImage(name)) {
+      if (currentProject !== targetProj) return false;
+      currentFile = name;
+      isDirty = false;
+      window.setDirtyIndicator?.(false);
+      document.querySelectorAll('.file-item').forEach(el => {
+        el.classList.toggle('active', el.dataset.name === name);
+      });
+      if (!cm.getOption('readOnly')) {
+        cm.setOption('readOnly', true);
+        cm._lsBinaryReadOnly = true;
+      }
+      cm.getWrapperElement().style.display = 'none';
+      $('imagePreview').style.display = 'flex';
+      $('previewImg').style.display = 'block';
+      $('binaryPreviewCard').style.display = 'none';
+      $('previewImg').src = `/files/${encodeURIComponent(targetProj)}/${encodePath(name)}?t=${Date.now()}`;
+      updateAiContextPills();
+      return true;
+    }
+
+    if (isBinary(name)) {
+      if (currentProject !== targetProj) return false;
+      currentFile = name;
+      isDirty = false;
+      window.setDirtyIndicator?.(false);
+      document.querySelectorAll('.file-item').forEach(el => {
+        el.classList.toggle('active', el.dataset.name === name);
+      });
+      if (!cm.getOption('readOnly')) {
+        cm.setOption('readOnly', true);
+        cm._lsBinaryReadOnly = true;
+      }
+      cm.getWrapperElement().style.display = 'none';
+      $('imagePreview').style.display = 'flex';
+      $('previewImg').style.display = 'none';
+      $('binaryPreviewCard').style.display = 'flex';
+      const base = name.split('/').pop();
+      const ext = (base.includes('.') ? base.split('.').pop() : 'FILE').toUpperCase();
+      $('bpExt').textContent = ext;
+      $('bpName').textContent = name;
+      const dl = $('bpDownloadLink');
+      dl.href = `/files/${encodeURIComponent(targetProj)}/${encodePath(name)}`;
+      dl.download = base;
+      updateAiContextPills();
+      return true;
+    }
+
+    const { ok, data } = await window.lsFetchJson(
+      `/api/projects/${encodeURIComponent(targetProj)}/file?name=${encodeURIComponent(name)}`
+    );
+    if (mySeq !== openFileSeq || currentProject !== targetProj) return false;
+    if (!ok) {
+      setStatus(data?.error || `File not found: ${name.split('/').pop()}`, 'err');
+      return false;
+    }
+
+    currentFile = name;
+    document.querySelectorAll('.file-item').forEach(el => {
+      el.classList.toggle('active', el.dataset.name === name);
+    });
+    $('imagePreview').style.display = 'none';
+    $('binaryPreviewCard').style.display = 'none';
+    cm.getWrapperElement().style.display = 'block';
+    restoreTextEditorReadOnly();
+
+    const docKey = `${targetProj}::${name}`;
+    const diskText = typeof data.content === 'string' ? data.content : '';
+    let doc = window.__lsDocCache.get(docKey);
+    if (!doc || doc.getValue() !== diskText) {
+      doc = CodeMirror.Doc(diskText, 'stex');
+    }
+    touchDocCache(docKey, doc);
+
+    const prevScroll = doc._lsScroll || { left: 0, top: 0 };
+    cm.swapDoc(doc);
+    if (doc.historySize().undo === 0) cm.clearHistory();
+    cm.scrollTo(prevScroll.left, prevScroll.top);
+    isDirty = false;
+    window.setDirtyIndicator?.(false);
+    updateAiContextPills();
+    window.LSBus?.emit('doc-swapped', { project: targetProj, file: name, doc });
+    cm.refresh();
+
+    // Offer local unsaved draft recovery if a newer local backup differs from disk
+    const draft = getLocalDraft(targetProj, name);
+    if (draft && typeof draft.content === 'string' && draft.content !== diskText) {
+      const when = draft.ts ? new Date(draft.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'earlier';
+      let restore = false;
+      if (typeof window.lsConfirm === 'function') {
+        restore = await window.lsConfirm(
+          `Found an unsaved local draft of "${name}" from ${when} that differs from the saved file. Restore the unsaved draft?`,
+          { title: 'Recover Unsaved Draft', okText: 'Restore Draft', cancelText: 'Discard Draft' }
+        );
+      } else {
+        restore = confirm(`Found an unsaved local draft of "${name}" from ${when}. Restore it?`);
+      }
+      if (mySeq !== openFileSeq || currentProject !== targetProj || currentFile !== name) return true;
+      if (restore) {
+        const lastLn = cm.lastLine();
+        const lastCh = (cm.getLine(lastLn) || '').length;
+        cm.operation(() => {
+          cm.replaceRange(draft.content, { line: 0, ch: 0 }, { line: lastLn, ch: lastCh }, '+draft-recover');
+        });
+        isDirty = true;
+        window.setDirtyIndicator?.(true);
+        setStatus('Recovered unsaved draft — press Ctrl+S to save', 'ok');
+      } else {
+        clearLocalDraft(targetProj, name);
+      }
+    }
+
+    return true;
+  }
+
+  async function saveAndCompile() {
+    if (!currentProject) return;
+    const compileProj = currentProject;
+    const btn = $('compileBtn');
+    btn.disabled = true;
+    setStatus('Compiling...', 'busy');
+    try {
+      const saved = await saveCurrentFile();
+      if (saved === false) {
+        setStatus('Save failed — compile aborted', 'err');
+        return;
+      }
+      const mainFile = $('mainFileSelect').value || 'main.tex';
+      const { data } = await window.lsFetchJson(`/api/projects/${encodeURIComponent(compileProj)}/compile`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mainFile })
+      });
+      if (currentProject !== compileProj) return;
+      lastCompilerLog = data.log || data.error || '';
+      $('logBody').textContent = lastCompilerLog;
+      if (data.ok && data.pdfUrl) {
+        currentPdfUrl = data.pdfUrl;
+        setStatus('Compiled', 'ok');
+        await renderPdf(data.pdfUrl);
+        await loadFiles();
+      } else if (data.needsOnline) {
+        setStatus('Internet needed for packs', 'err');
+      } else {
+        setStatus('Compile Error', 'err');
+        $('logDrawer').classList.add('open');
+      }
+    } catch (err) {
+      setStatus('Error', 'err');
+      lastCompilerLog = err.message;
+      $('logBody').textContent = err.message;
+      $('logDrawer').classList.add('open');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  let pdfLoadSeq = 0;
+  let pdfDrawSeq = 0;
+
+  async function renderPdf(url) {
+    const myLoadSeq = ++pdfLoadSeq;
+    const container = $('pdfContainer');
+    try {
+      const nextDoc = await pdfjsLib.getDocument(url).promise;
+      if (myLoadSeq !== pdfLoadSeq) {
+        try { nextDoc.destroy(); } catch {}
+        return;
+      }
+      const prevDoc = currentPdfDoc;
+      currentPdfDoc = nextDoc;
+      if (prevDoc && prevDoc !== nextDoc) {
+        try { prevDoc.destroy(); } catch {}
+      }
+      await drawPdfPages();
+    } catch (err) {
+      if (myLoadSeq !== pdfLoadSeq) return;
+      container.innerHTML = `<div class="empty-state">Failed to display PDF: ${escHtml(err?.message || 'Unknown error')}</div>`;
+    }
+  }
+
+  async function drawPdfPages() {
+    const doc = currentPdfDoc;
+    if (!doc) return;
+    const myDrawSeq = ++pdfDrawSeq;
+    const container = $('pdfContainer');
+    container.innerHTML = '';
+    $('pageCount').textContent = `${doc.numPages} pg${doc.numPages > 1 ? 's' : ''}`;
+    $('zoomLabel').textContent = `${Math.round(currentScale * 100)}%`;
+
+    const dpr = window.__lsSafePdfDpr ? window.__lsSafePdfDpr() : (window.devicePixelRatio || 1);
+    for (let i = 1; i <= doc.numPages; i++) {
+      if (myDrawSeq !== pdfDrawSeq || currentPdfDoc !== doc) return;
+      const page = await doc.getPage(i);
+      if (myDrawSeq !== pdfDrawSeq || currentPdfDoc !== doc) return;
+      const viewport = page.getViewport({ scale: currentScale });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.floor(viewport.width * dpr);
+      canvas.height = Math.floor(viewport.height * dpr);
+      canvas.style.width = Math.floor(viewport.width) + 'px';
+      canvas.style.height = Math.floor(viewport.height) + 'px';
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      container.appendChild(canvas);
+      await page.render({ canvasContext: ctx, viewport }).promise;
+    }
+  }
+
+  const escHtml = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function renderMarkdownProse(prose) {
+    if (!prose || !prose.trim()) return '';
+    // Protect inline code spans first
+    const inlineCodes = [];
+    let safe = escHtml(prose).replace(/`([^`\n]+)`/g, (_m, c) => {
+      const token = `\x00IC${inlineCodes.length}\x00`;
+      inlineCodes.push(`<code class="ai-inline">${c}</code>`);
+      return token;
+    });
+
+    const fmtInline = (line) => line
+      .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+      .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>');
+
+    const lines = safe.split(/\r?\n/);
+    let out = '';
+    let inUl = false;
+    let inOl = false;
+    const closeLists = () => {
+      if (inUl) { out += '</ul>'; inUl = false; }
+      if (inOl) { out += '</ol>'; inOl = false; }
+    };
+
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) {
+        closeLists();
+        continue;
+      }
+      let m;
+      if ((m = trimmed.match(/^#{1,4}\s+(.+)$/))) {
+        closeLists();
+        out += `<h4 class="ai-h">${fmtInline(m[1])}</h4>`;
+      } else if ((m = trimmed.match(/^&gt;\s?(.*)$/))) {
+        closeLists();
+        out += `<blockquote class="ai-bq">${fmtInline(m[1])}</blockquote>`;
+      } else if ((m = trimmed.match(/^[-*]\s+(.+)$/))) {
+        if (inOl) { out += '</ol>'; inOl = false; }
+        if (!inUl) { out += '<ul class="ai-ul">'; inUl = true; }
+        out += `<li>${fmtInline(m[1])}</li>`;
+      } else if ((m = trimmed.match(/^\d+\.\s+(.+)$/))) {
+        if (inUl) { out += '</ul>'; inUl = false; }
+        if (!inOl) { out += '<ol class="ai-ol">'; inOl = true; }
+        out += `<li>${fmtInline(m[1])}</li>`;
+      } else {
+        closeLists();
+        out += `<div>${fmtInline(trimmed)}</div>`;
+      }
+    }
+    closeLists();
+
+    return out.replace(/\x00IC(\d+)\x00/g, (_m, idx) => inlineCodes[Number(idx)] || '');
+  }
+
+  function formatAiReply(text) {
+    const parts = String(text || '').split(/```([a-zA-Z0-9_-]*)[ \t]*\r?\n([\s\S]*?)```/g);
+    let html = '';
+    for (let i = 0; i < parts.length; i += 3) {
+      const prose = parts[i] || '';
+      if (prose.trim()) html += renderMarkdownProse(prose);
+      if (i + 2 < parts.length) {
+        const lang = parts[i + 1] || 'latex';
+        const code = parts[i + 2].replace(/\r?\n$/, '');
+        const idx = aiCodeSnippets.push(code) - 1;
+        html += `
+          <div class="code-card">
+            <div class="code-card-head">
+              <span class="code-card-lang">${escHtml(lang)}</span>
+              <div class="code-card-actions">
+                <button onclick="copySnippet(${idx}, this)">Copy</button>
+                <button onclick="insertSnippet(${idx})">Insert</button>
+                <button class="primary" onclick="replaceWithSnippet(${idx})">Replace</button>
+              </div>
             </div>
-            <select id="homeSortSelect" class="field-select" aria-label="Sort projects">
-              <option value="opened">Recent</option>
-              <option value="updated">Modified</option>
-              <option value="name">Name</option>
-            </select>
-          </div>
-        </section>
+            <pre>${escHtml(code)}</pre>
+          </div>`;
+      }
+    }
+    return html;
+  }
 
-        <!-- Projects Grid -->
-        <section aria-label="Project list">
-          <div id="projectsGrid" class="projects-grid"></div>
-        </section>
+  window.copySnippet = (idx, btnEl) => {
+    navigator.clipboard?.writeText(aiCodeSnippets[idx]);
+    if (btnEl) {
+      const prev = btnEl.textContent;
+      btnEl.textContent = '✓ Copied';
+      setTimeout(() => { btnEl.textContent = prev; }, 1200);
+    }
+    setStatus('Copied snippet', 'ok');
+  };
+  window.insertSnippet = (idx) => {
+    if (!currentFile || isBinary(currentFile)) return (window.lsAlert ? window.lsAlert('Open a .tex file first.') : alert('Open a .tex file first.'));
+    cm.replaceSelection(aiCodeSnippets[idx]);
+    cm.focus();
+    setStatus('Inserted at cursor', 'ok');
+  };
+  window.replaceWithSnippet = async (idx) => {
+    if (!currentFile || isBinary(currentFile)) return (window.lsAlert ? window.lsAlert('Open a .tex file first.') : alert('Open a .tex file first.'));
+    if (cm.isReadOnly?.()) return (window.lsAlert ? window.lsAlert('This file is read-only.') : alert('This file is read-only.'));
+    if (!(await (window.lsConfirm ? window.lsConfirm(`Replace all of "${currentFile}" with this snippet?`, { title: 'Replace File Content?', okText: 'Replace' }) : confirm(`Replace all of ${currentFile} with this snippet?`)))) return;
+    if (typeof window.createLaTeXSnapshot === 'function') {
+      try { await window.createLaTeXSnapshot(`Before AI Replace (${currentFile})`, 'ai', true); } catch {}
+    }
+    const nextCode = String(aiCodeSnippets[idx] ?? '');
+    const lastLn = cm.lastLine();
+    const lastCh = (cm.getLine(lastLn) || '').length;
+    cm.operation(() => {
+      cm.replaceRange(nextCode, { line: 0, ch: 0 }, { line: lastLn, ch: lastCh }, '+ai-replace');
+    });
+    await saveAndCompile();
+  };
 
-        <!-- Privacy & Back Link Footer -->
-        <footer class="home-footer-note">
-          <span id="homeStorageSummary">Private on-device storage · Zero server required</span>
-          <a href="../">&larr; Back to LoTusX Studio Download Hub</a>
-        </footer>
-      </div>
-    </main>
-  </div>
+  async function sendAiMessage(customPrompt = null, includeLog = true) {
+    const promptInput = $('aiPrompt');
+    const rawPrompt = (customPrompt ?? promptInput.value).trim();
+    if (!rawPrompt) return;
+    if (!customPrompt) {
+      promptInput.value = '';
+      promptInput.style.height = '38px';
+    }
 
-  <!-- ==================== WORKSPACE VIEW ==================== -->
-  <div id="workspaceView" class="view-root hidden" aria-label="LaTeX Workspace">
-    <header class="ws-header">
-      <button id="wsHomeBtn" class="ws-home-btn" type="button" title="Back to Home Menu">
-        <img src="../icon-512.png" alt="" width="24" height="24" />
-        <span>Home</span>
-      </button>
+    const box = $('aiMessages');
+    const welcome = box.querySelector('.ai-welcome');
+    if (welcome) welcome.remove();
 
-      <button id="wsFilesBtn" class="icon-btn" type="button" title="Toggle project files" aria-label="Toggle files">
-        <svg class="ic" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
-      </button>
+    const selText = (!customPrompt && typeof cm !== 'undefined' && currentFile && !isBinary(currentFile)) ? (cm.getSelection() || '').trim() : '';
+    const sentPrompt = selText
+      ? `${rawPrompt}\n\nSelected LaTeX (${currentFile}):\n\`\`\`latex\n${selText}\n\`\`\``
+      : rawPrompt;
 
-      <div class="ws-proj-pill" title="Current project">
-        <span id="wsDirtyDot" class="ws-dirty-dot"></span>
-        <span id="wsProjectTitle" class="ws-proj-name">Project</span>
-      </div>
+    const userDiv = document.createElement('div');
+    userDiv.className = 'msg user';
+    userDiv.textContent = rawPrompt + (selText ? ` (with ${selText.length} chars selected)` : '');
+    box.appendChild(userDiv);
 
-      <select id="wsRootSelect" class="field-select ws-root-select" title="Root .tex file to compile" aria-label="Root LaTeX file"></select>
+    const activeMeta = getModelMeta(currentAiModel);
+    const loadingDiv = document.createElement('div');
+    loadingDiv.className = 'msg model';
+    loadingDiv.innerHTML = `<div class="ai-thinking"><span class="ai-dots"><i></i><i></i><i></i></span><span>Thinking with ${escHtml(activeMeta.label || currentAiModel)}…</span></div>`;
+    box.appendChild(loadingDiv);
+    box.scrollTop = box.scrollHeight;
 
-      <div class="ws-spacer"></div>
+    $('sendAiBtn').disabled = true;
+    try {
+      const shareCtx = $('includeFileChk').checked;
+      const res = await fetch('/api/ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: sentPrompt,
+          model: currentAiModel,
+          currentFile,
+          fileContent: !isBinary(currentFile || '') ? cm.getValue() : '',
+          compilerLog: (includeLog || shareCtx) ? lastCompilerLog : '',
+          includeFile: shareCtx,
+          history: aiHistory
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) {
+        loadingDiv.className = 'msg error';
+        loadingDiv.textContent = data.error || `AI request failed (HTTP ${res.status}).`;
+      } else {
+        const usedModel = data.model || currentAiModel;
+        const usedMeta = getModelMeta(usedModel);
+        const durTxt = typeof data.durationMs === 'number' ? ` · ${(data.durationMs / 1000).toFixed(1)}s` : '';
+        loadingDiv.innerHTML = `<div class="msg-meta"><span class="msg-meta-badge">${escHtml(usedMeta.label || usedModel)}</span><span>${escHtml(durTxt)}</span></div>` + formatAiReply(data.reply);
+        aiHistory.push({ role: 'user', text: sentPrompt }, { role: 'model', text: data.reply });
+      }
+    } catch (err) {
+      loadingDiv.className = 'msg error';
+      loadingDiv.textContent = err.message;
+    } finally {
+      $('sendAiBtn').disabled = false;
+      box.scrollTop = box.scrollHeight;
+    }
+  }
 
-      <div id="wsStatusPill" class="status-pill" aria-live="polite">
-        <span class="status-dot"></span>
-        <span id="wsStatusText">Idle</span>
-      </div>
+  // Controls
+  $('toggleAiBtn').onclick = () => {
+    $('aiSidebar').classList.toggle('hidden');
+    updateAiContextPills();
+    if ($('aiSidebar').classList.contains('hidden')) closeAiModelPop();
+  };
+  $('closeAiBtn').onclick = () => { $('aiSidebar').classList.add('hidden'); closeAiModelPop(); };
+  $('clearAiBtn').onclick = () => {
+    aiHistory = [];
+    aiCodeSnippets = [];
+    renderAiWelcome();
+  };
+  $('aiModelPickerBtn').onclick = (e) => {
+    e.stopPropagation();
+    if (aiModelPop.classList.contains('open')) { closeAiModelPop(); return; }
+    renderAiModelPop();
+    aiModelPop.classList.add('open');
+    $('aiModelPickerBtn').classList.add('open');
+    const r = $('aiModelPickerBtn').getBoundingClientRect();
+    const pw = aiModelPop.offsetWidth || 320;
+    const ph = aiModelPop.offsetHeight || 340;
+    aiModelPop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pw - 10)) + 'px';
+    aiModelPop.style.top = (r.bottom + 6 + ph > window.innerHeight - 10 ? Math.max(8, r.top - ph - 6) : r.bottom + 6) + 'px';
+  };
+  $('aiModelRefreshBtn').onclick = () => window.refreshAiModels(true);
+  document.addEventListener('click', (e) => {
+    if (aiModelPop.classList.contains('open') && !aiModelPop.contains(e.target) && !e.target.closest('#aiModelPickerBtn')) {
+      closeAiModelPop();
+    }
+  });
+  window.addEventListener('resize', closeAiModelPop);
 
-      <button id="wsCompileBtnDesktop" class="btn-primary" type="button" title="Compile LaTeX to PDF (Ctrl/Cmd+Enter)">
-        <svg class="ic" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg>
-        <span>Compile</span>
-      </button>
+  $('compileBtn').onclick = saveAndCompile;
+  $('logsBtn').onclick = () => $('logDrawer').classList.toggle('open');
+  $('closeLogsBtn').onclick = () => $('logDrawer').classList.remove('open');
 
-      <button id="wsLogsBtn" type="button" title="View compiler logs and diagnostics">
-        <svg class="ic" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h6"/></svg>
-        <span class="btn-label-sm-hide">Logs</span>
-        <span id="wsLogBadge" class="log-badge hidden">0</span>
-      </button>
+  window.askAiWithPrompt = (prompt, includeLog = true) => {
+    $('aiSidebar').classList.remove('hidden');
+    updateAiContextPills();
+    sendAiMessage(prompt, includeLog);
+  };
 
-      <button id="wsExportZipBtn" class="icon-btn" type="button" title="Export project as .zip" aria-label="Export project ZIP">
-        <svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-      </button>
+  $('fixErrorBtn').onclick = () => {
+    window.askAiWithPrompt('Fix the compile error in my current file based on the Tectonic log and return the complete corrected .tex file.', true);
+  };
 
-      <button id="wsSettingsBtn" class="icon-btn" type="button" title="Settings & Offline Cache" aria-label="Open Settings">
-        <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
-      </button>
-    </header>
+  $('sendAiBtn').onclick = () => sendAiMessage(null, true);
+  $('aiPrompt').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendAiMessage(null, true); }
+  });
+  $('aiPrompt').addEventListener('input', () => {
+    const ta = $('aiPrompt');
+    ta.style.height = '38px';
+    ta.style.height = Math.min(120, Math.max(38, ta.scrollHeight)) + 'px';
+  });
 
-    <div id="wsStage" class="ws-stage" data-mobile-tab="code">
-      <div id="filesBackdrop" class="files-drawer-backdrop"></div>
+  document.querySelectorAll('.chip').forEach(btn => {
+    btn.onclick = () => sendAiMessage(btn.dataset.prompt, btn.dataset.log === '1');
+  });
 
-      <!-- Files Sidebar -->
-      <aside id="filesSidebar" class="files-sidebar collapsed" aria-label="Project files">
-        <div class="sidebar-head">
-          <span>Project Files</span>
-          <button id="closeFilesBtn" class="icon-btn" style="width:26px;height:26px;" type="button" aria-label="Close files">
-            <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
-          </button>
-        </div>
-        <div class="sidebar-actions">
-          <button id="newFileBtn" type="button">
-            <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-            <span>New File</span>
-          </button>
-          <button id="uploadAssetBtn" type="button">
-            <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            <span>Add Asset</span>
-          </button>
-        </div>
-        <div id="sidebarRootWrap" class="sidebar-root-wrap">
-          <label for="sidebarRootSelect">Root .tex</label>
-          <select id="sidebarRootSelect" class="field-select" aria-label="Root LaTeX file (drawer)"></select>
-        </div>
-        <div id="fileList" class="file-list"></div>
-      </aside>
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (aiModelPop.classList.contains('open')) { closeAiModelPop(); return; }
+      if (!$('aiSidebar').classList.contains('hidden')) {
+        const fr = document.getElementById('frBar');
+        if (fr && fr.classList.contains('open')) return;
+        $('aiSidebar').classList.add('hidden');
+      }
+    }
+  });
 
-      <!-- Editor Pane -->
-      <section id="editorPane" class="editor-pane" aria-label="Code editor">
-        <div class="editor-subbar">
-          <div class="ed-file-chip">
-            <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>
-            <span id="edActiveFileName">main.tex</span>
-          </div>
-          <div class="sub-sep"></div>
-          <button id="edSaveBtn" class="sub-btn" type="button" title="Save file (Ctrl/Cmd+S)">Save</button>
-          <button id="edUndoBtn" class="sub-btn" type="button" title="Undo">Undo</button>
-          <button id="edRedoBtn" class="sub-btn" type="button" title="Redo">Redo</button>
-          <div class="sub-sep"></div>
-          <button id="edFindBtn" class="sub-btn" type="button" title="Find in file (Ctrl/Cmd+F)">Find</button>
-          <button id="edOutlineBtn" class="sub-btn" type="button" title="Document outline">Outline</button>
-          <div style="flex:1;min-width:6px;"></div>
-          <span id="edCursorStat" style="font-size:11.5px;color:var(--faint);font-variant-numeric:tabular-nums;padding-right:4px;">Ln 1, Col 1</span>
-        </div>
+  // AI Settings Modal
+  $('aiModelSelect').addEventListener('change', (e) => {
+    const val = e.target.value;
+    if (val && val !== '__custom__') {
+      $('modelInput').value = val;
+    } else if (val === '__custom__') {
+      $('modelInput').focus();
+    }
+  });
+  $('modelInput').addEventListener('input', () => {
+    const v = $('modelInput').value.trim();
+    const sel = $('aiModelSelect');
+    if (sel) {
+      sel.value = aiModelsCatalog.some(m => m.id === v) ? v : '__custom__';
+      if (sel._lsSyncBtn) sel._lsSyncBtn();
+    }
+  });
+  $('aiSettingsBtn').onclick = () => {
+    $('apiKeyInput').value = '';
+    if ($('aiTestStatus')) $('aiTestStatus').textContent = '';
+    syncAiModelUi();
+    $('aiSettingsModal').classList.add('open');
+  };
+  $('cancelAiSetBtn').onclick = () => $('aiSettingsModal').classList.remove('open');
+  $('testAiSetBtn').onclick = async () => {
+    const st = $('aiTestStatus');
+    const btn = $('testAiSetBtn');
+    btn.disabled = true;
+    st.style.color = 'var(--muted)';
+    st.textContent = 'Testing...';
+    try {
+      const res = await fetch('/api/config/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey: $('apiKeyInput').value, model: $('modelInput').value })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        st.style.color = 'var(--success)';
+        st.textContent = `OK: ${data.displayName || data.model}`;
+      } else {
+        st.style.color = 'var(--danger)';
+        st.textContent = data.error || 'Test failed';
+      }
+    } catch (err) {
+      st.style.color = 'var(--danger)';
+      st.textContent = err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  $('saveAiSetBtn').onclick = async () => {
+    const newModel = $('modelInput').value.trim() || DEFAULT_AI_MODEL;
+    await fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ apiKey: $('apiKeyInput').value, model: newModel })
+    });
+    currentAiModel = newModel;
+    $('aiSettingsModal').classList.remove('open');
+    await loadConfig();
+    setStatus('AI settings saved', 'ok');
+  };
 
-        <!-- Find Bar -->
-        <div id="findBar" class="find-bar hidden">
-          <input id="findInput" class="field-input" type="search" placeholder="Find in current file…" autocomplete="off" />
-          <button id="findPrevBtn" type="button" title="Previous match">&uarr;</button>
-          <button id="findNextBtn" type="button" title="Next match">&darr;</button>
-          <span id="findCount" style="font-size:11.5px;color:var(--muted);min-width:46px;text-align:center;"></span>
-          <button id="findCloseBtn" class="icon-btn" style="width:28px;height:28px;" type="button" aria-label="Close find">
-            <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
-          </button>
-        </div>
+  renderAiWelcome();
+  updateAiContextPills();
 
-        <!-- Document Outline Popover -->
-        <div id="outlinePopover" class="outline-popover hidden" role="menu"></div>
+  // PDF Download
+  $('downloadPdfBtn').onclick = () => {
+    if (!currentPdfUrl) return (window.lsAlert ? window.lsAlert('Compile your document first.') : alert('Compile your document first.'));
+    const a = document.createElement('a');
+    a.href = currentPdfUrl;
+    a.download = ($('mainFileSelect').value || 'document').split('/').pop().replace(/\.tex$/i, '.pdf');
+    a.click();
+  };
 
-        <!-- CodeMirror Container -->
-        <div id="cmHost" class="cm-host"></div>
+  // Projects
+  $('projectSelect').onchange = async (e) => {
+    const nextProj = e.target.value;
+    if (nextProj === currentProject) return;
+    if (isDirty && currentFile && !isBinary(currentFile)) {
+      const ok = await confirmUnsavedChanges(`switching to "${nextProj}"`);
+      if (!ok) {
+        e.target.value = currentProject;
+        if (e.target._lsSyncBtn) e.target._lsSyncBtn();
+        return;
+      }
+    }
+    const prevProj = currentProject;
+    currentProject = nextProj;
+    currentFile = null;
+    currentPdfUrl = null;
+    pdfLoadSeq++;
+    pdfDrawSeq++;
+    if (currentPdfDoc) {
+      try { currentPdfDoc.destroy(); } catch {}
+    }
+    currentPdfDoc = null;
+    $('pdfContainer').innerHTML = '<div class="empty-state">Press <b>Compile</b> to preview your PDF.</div>';
+    $('pageCount').textContent = 'No PDF';
+    await window.LSBus?.emit('project-switched', { project: nextProj, prevProject: prevProj });
+    await loadFiles();
+  };
 
-        <!-- Image / Binary File Preview -->
-        <div id="assetPreviewPane" class="asset-preview-pane hidden"></div>
+  $('newProjectBtn').onclick = () => { $('projNameInput').value = ''; $('newProjModal').classList.add('open'); };
+  $('cancelProjBtn').onclick = () => $('newProjModal').classList.remove('open');
+  $('createProjBtn').onclick = async () => {
+    const name = $('projNameInput').value.trim();
+    if (!name) return;
+    const { ok, data } = await window.lsFetchJson('/api/projects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, template: $('projTemplateSelect').value })
+    });
+    if (!ok) {
+      const msg = data?.error || 'Could not create project';
+      return (window.lsAlert ? window.lsAlert(msg, { title: 'Create Project Failed' }) : alert(msg));
+    }
+    $('newProjModal').classList.remove('open');
+    currentFile = null;
+    await loadProjects(data.name);
+  };
 
-        <!-- Thumb-Friendly Quick LaTeX Symbol Bar -->
-        <div id="texSymbolBar" class="tex-symbol-bar" aria-label="Quick LaTeX symbols">
-          <button class="sym-btn" type="button" data-insert="\">\</button>
-          <button class="sym-btn" type="button" data-insert="{}" data-back="1">{ }</button>
-          <button class="sym-btn" type="button" data-insert="[]" data-back="1">[ ]</button>
-          <button class="sym-btn" type="button" data-insert="$$" data-back="1">$</button>
-          <button class="sym-btn" type="button" data-insert="^">^</button>
-          <button class="sym-btn" type="button" data-insert="_">_</button>
-          <button class="sym-btn" type="button" data-insert="\frac{}{}" data-back="3">\frac</button>
-          <button class="sym-btn" type="button" data-insert="\sum_{}^{}" data-back="4">\sum</button>
-          <button class="sym-btn" type="button" data-insert="\int_{}^{}" data-back="4">\int</button>
-          <button class="sym-btn" type="button" data-insert="\begin{}&#10;  &#10;\end{}" data-back="8">\begin</button>
-          <button class="sym-btn" type="button" data-insert="  ">Tab</button>
-        </div>
-      </section>
+  // Files & Zip Import/Export
+  $('newFileBtn').onclick = async () => {
+    if (!currentProject) return;
+    const raw = await (window.lsPrompt ? window.lsPrompt('New file name (supports folders, e.g. sections/intro.tex or refs.bib):') : prompt('New file name (supports folders, e.g. sections/intro.tex or refs.bib):'));
+    const name = String(raw || '').trim();
+    if (!name) return;
+    const { res, ok, data } = await window.lsFetchJson(
+      `/api/projects/${encodeURIComponent(currentProject)}/file?exclusive=1`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, content: '' })
+      }
+    );
+    if (res && res.status === 409) {
+      const openExisting = window.lsConfirm
+        ? await window.lsConfirm(`"${name}" already exists in this project. Open the existing file instead?`, { title: 'File Already Exists', okText: 'Open Existing' })
+        : confirm(`"${name}" already exists. Open the existing file instead?`);
+      if (openExisting) await openFile(name);
+      return;
+    }
+    if (!ok) {
+      const msg = data?.error || 'Could not create file';
+      setStatus(msg, 'err');
+      return (window.lsAlert ? window.lsAlert(msg, { title: 'Create File Failed' }) : alert(msg));
+    }
+    await loadFiles();
+    await openFile(name);
+  };
 
-      <!-- Desktop/iPad Resizer -->
-      <div id="splitResizer" class="split-resizer" role="separator" aria-orientation="vertical" aria-label="Resize code and PDF panes"></div>
+  $('uploadBtn').onclick = () => $('uploadInput').click();
+  $('uploadInput').onchange = async (e) => {
+    if (!e.target.files.length || !currentProject) return;
+    const files = [...e.target.files];
+    e.target.value = '';
+    // If a single .zip is dropped into Upload, offer the friendly Smart ZIP Scanner
+    if (files.length === 1 && /\.zip$/i.test(files[0].name) && typeof window.lsOpenSmartZipImport === 'function') {
+      const useScanner = window.lsConfirm
+        ? await window.lsConfirm(
+            `"${files[0].name}" is a .zip archive. Open the Smart ZIP Importer to inspect and import its project(s), or cancel to upload the raw .zip file as-is?`,
+            { title: 'ZIP Archive Detected', okText: 'Open Smart Importer', cancelText: 'Upload Raw .zip' }
+          )
+        : false;
+      if (useScanner) {
+        window.lsOpenSmartZipImport(files[0], { intoProject: currentProject });
+        return;
+      }
+    }
+    const fd = new FormData();
+    for (const f of files) fd.append('files', f);
+    setStatus('Uploading...', 'busy');
+    const { ok, data } = await window.lsFetchJson(
+      `/api/projects/${encodeURIComponent(currentProject)}/upload`,
+      { method: 'POST', body: fd }
+    );
+    if (!ok) {
+      const msg = data?.error || 'Upload failed';
+      setStatus('Upload failed', 'err');
+      return (window.lsAlert ? window.lsAlert(msg, { title: 'Upload Failed' }) : alert(msg));
+    }
+    setStatus(`Uploaded ${files.length} file${files.length === 1 ? '' : 's'}`, 'ok');
+    await loadFiles();
+  };
 
-      <!-- PDF Preview Pane -->
-      <section id="pdfPane" class="pdf-pane" aria-label="PDF preview">
-        <div id="compileProgressBar" class="compile-progress-bar hidden" aria-live="polite">
-          <div class="cp-head">
-            <span id="cpLabel">Compiling…</span>
-            <span id="cpPercent" style="font-variant-numeric:tabular-nums;color:var(--accent-hover);">0%</span>
-          </div>
-          <div class="cp-track"><div id="cpFill" class="cp-fill"></div></div>
-          <div id="cpDetail" class="cp-detail"></div>
-        </div>
+  $('importZipBtn').onclick = () => $('zipInput').click();
+  $('zipInput').onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (typeof window.lsOpenSmartZipImport === 'function') {
+      window.lsOpenSmartZipImport(file, { intoProject: currentProject });
+      return;
+    }
+    if (!currentProject) return;
+    const fd = new FormData();
+    fd.append('zip', file);
+    setStatus('Extracting...', 'busy');
+    const { ok, data } = await window.lsFetchJson(
+      `/api/projects/${encodeURIComponent(currentProject)}/import-zip`,
+      { method: 'POST', body: fd }
+    );
+    if (!ok) {
+      const msg = data?.error || 'Could not import .zip archive';
+      setStatus('ZIP import failed', 'err');
+      return (window.lsAlert ? window.lsAlert(msg, { title: 'ZIP Import Failed' }) : alert(msg));
+    }
+    setStatus(`Imported ${data.count} files`, 'ok');
+    await loadFiles();
+  };
 
-        <div id="pdfScrollArea" class="pdf-scroll-area">
-          <div id="pdfEmptyState" class="pdf-empty-state">
-            <div class="pdf-empty-icon">
-              <svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M9 15h6"/></svg>
-            </div>
-            <h3>Ready to Typeset</h3>
-            <p>Tap <strong>Compile</strong> to build your PDF directly in this browser with WebAssembly. First compile fetches needed TeX Live packages and caches them offline.</p>
-            <button id="pdfEmptyCompileBtn" class="btn-primary" type="button">Compile Now</button>
-          </div>
-        </div>
+  $('exportZipBtn').onclick = () => {
+    if (!currentProject) return;
+    setStatus('Packing .zip...', 'busy');
+    window.__lsWebDownload(`/api/projects/${encodeURIComponent(currentProject)}/export-zip`, `${currentProject}.zip`);
+    setTimeout(() => setStatus('Ready', 'ok'), 2200);
+  };
 
-        <!-- Floating Glass PDF Controls -->
-        <div id="pdfFloatingBar" class="pdf-floating-bar hidden" aria-label="PDF navigation and zoom">
-          <button id="pdfPrevBtn" type="button" title="Previous page" aria-label="Previous page">&lsaquo;</button>
-          <span id="pdfPageStat" class="pdf-page-stat">1 / 1</span>
-          <button id="pdfNextBtn" type="button" title="Next page" aria-label="Next page">&rsaquo;</button>
-          <span class="pdf-bar-sep"></span>
-          <button id="pdfZoomOutBtn" type="button" title="Zoom out" aria-label="Zoom out">&minus;</button>
-          <span id="pdfZoomLabel" class="pdf-zoom-label">100%</span>
-          <button id="pdfZoomInBtn" type="button" title="Zoom in" aria-label="Zoom in">+</button>
-          <button id="pdfFitBtn" type="button" title="Fit page width">Fit</button>
-          <span class="pdf-bar-sep"></span>
-          <button id="pdfModeBtn" type="button" title="Switch Single-Page (iPhone-safe) / Scroll view">Single</button>
-          <button id="pdfDownloadBtn" type="button" title="Save or Share PDF">
-            <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            <span>PDF</span>
-          </button>
-        </div>
-      </section>
-    </div>
+  // Zoom controls
+  $('zoomInBtn').onclick = () => { currentScale = Math.min(3, currentScale + 0.2); drawPdfPages(); };
+  $('zoomOutBtn').onclick = () => { currentScale = Math.max(0.5, currentScale - 0.2); drawPdfPages(); };
+  $('fitWidthBtn').onclick = async () => {
+    if (!currentPdfDoc) return;
+    const page = await currentPdfDoc.getPage(1);
+    const vp = page.getViewport({ scale: 1 });
+    const avail = $('pdfContainer').clientWidth - 40;
+    currentScale = Math.max(0.5, avail / vp.width);
+    drawPdfPages();
+  };
 
-    <!-- Thumb-Friendly Mobile Bottom Code | PDF Switcher + Compile -->
-    <nav id="mobileBottomSwitcher" class="mobile-bottom-switcher" aria-label="Switch Code and PDF view">
-      <div class="mobile-seg-track" role="tablist">
-        <button id="mobTabCode" class="mobile-seg-btn active" type="button" role="tab" aria-selected="true">
-          <svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-          <span>Code</span>
-        </button>
-        <button id="mobTabPdf" class="mobile-seg-btn" type="button" role="tab" aria-selected="false">
-          <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>
-          <span>PDF</span>
-          <span id="mobPdfReadyDot" class="pdf-ready-dot"></span>
-        </button>
-      </div>
-      <button id="wsCompileBtnMobile" class="btn-primary mobile-compile-fab" type="button">
-        <svg class="ic ic-sm" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg>
-        <span>Compile</span>
-      </button>
-    </nav>
-  </div>
+  // Draggable divider
+  const resizer = $('resizer');
+  let dragging = false;
+  const endResizerDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    resizer.classList.remove('dragging');
+    cm.refresh();
+  };
+  resizer.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    resizer.classList.add('dragging');
+    try { resizer.setPointerCapture(e.pointerId); } catch {}
+  });
+  resizer.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const paneRight = $('pdfPane').getBoundingClientRect().right;
+    const pdfWidth = Math.max(200, Math.min(window.innerWidth - 260, paneRight - e.clientX));
+    $('pdfPane').style.width = pdfWidth + 'px';
+  });
+  resizer.addEventListener('pointerup', endResizerDrag);
+  resizer.addEventListener('pointercancel', endResizerDrag);
+  resizer.addEventListener('lostpointercapture', endResizerDrag);
 
-  <!-- Hidden File Inputs -->
-  <input id="zipImportInput" type="file" accept=".zip,application/zip" class="hidden" />
-  <input id="assetUploadInput" type="file" multiple class="hidden" />
-
-  <!-- Floating Project Context Menu -->
-  <div id="projContextMenu" class="context-menu hidden" role="menu"></div>
-
-  <!-- ==================== NEW PROJECT MODAL ==================== -->
-  <div id="newProjectModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="newProjTitle">
-    <div class="modal-card">
-      <div class="modal-head">
-        <h2 id="newProjTitle">New Project</h2>
-        <button class="icon-btn" data-close-modal="newProjectModal" type="button" aria-label="Close">
-          <svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
-      </div>
-      <div class="modal-body">
-        <div class="form-group">
-          <label for="newProjectNameInput">Project Name</label>
-          <input id="newProjectNameInput" class="field-input" type="text" placeholder="e.g. Calculus Homework" maxlength="80" />
-        </div>
-        <div class="form-group">
-          <label>Choose Starter Template</label>
-          <div id="tplPickerGrid" class="tpl-picker-grid"></div>
-        </div>
-      </div>
-      <div class="modal-foot">
-        <button data-close-modal="newProjectModal" type="button">Cancel</button>
-        <button id="confirmNewProjectBtn" class="btn-primary" type="button">Create Project</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ==================== COMPILER LOGS MODAL ==================== -->
-  <div id="logsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="logsModalTitle">
-    <div class="modal-card" style="max-width:640px;">
-      <div class="modal-head">
-        <h2 id="logsModalTitle">Compiler Output &amp; Diagnostics</h2>
-        <button class="icon-btn" data-close-modal="logsModal" type="button" aria-label="Close">
-          <svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
-      </div>
-      <div class="modal-body">
-        <div id="logsOfflineAlert" class="ios-hint-banner hidden" style="background:var(--warn-soft);border-color:rgba(251,191,36,0.4);"></div>
-        <div id="logsDiagList" class="diag-list"></div>
-        <div class="form-group">
-          <label>Raw pdfTeX Log</label>
-          <pre id="rawLogPre" class="raw-log-pre">No compilation run yet.</pre>
-        </div>
-      </div>
-      <div class="modal-foot">
-        <button id="copyLogBtn" type="button">Copy Log</button>
-        <button data-close-modal="logsModal" class="btn-primary" type="button">Close</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ==================== SETTINGS & OFFLINE CACHE MODAL ==================== -->
-  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
-    <div class="modal-card">
-      <div class="modal-head">
-        <h2 id="settingsModalTitle">Settings &amp; Offline Engine</h2>
-        <button class="icon-btn" data-close-modal="settingsModal" type="button" aria-label="Close">
-          <svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
-      </div>
-      <div class="modal-body">
-        <div class="setting-section-title">Appearance &amp; Editor</div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>Theme</strong>
-            <span>Switch between dark obsidian and crisp daylight mode</span>
-          </div>
-          <select id="setThemeSelect" class="field-select">
-            <option value="dark">Dark</option>
-            <option value="light">Light</option>
-          </select>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>Full-Screen Mode</strong>
-            <span id="setFullscreenDesc">Expand studio to fill the entire screen</span>
-          </div>
-          <input id="setFullscreenCheck" type="checkbox" style="width:18px;height:18px;accent-color:var(--accent);" />
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>Editor Font Size</strong>
-            <span>14px+ prevents automatic zoom on iPhone Safari</span>
-          </div>
-          <select id="setFontSizeSelect" class="field-select">
-            <option value="12">12 px</option>
-            <option value="13">13 px</option>
-            <option value="14">14 px (iOS recommended)</option>
-            <option value="15">15 px</option>
-            <option value="16">16 px</option>
-            <option value="18">18 px</option>
-          </select>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>PDF Rendering Mode</strong>
-            <span>Single-Page uses minimal RAM on iPhone Safari</span>
-          </div>
-          <select id="setPdfModeSelect" class="field-select">
-            <option value="auto">Auto (iPhone Single / Desktop Scroll)</option>
-            <option value="single">Single-Page Focus (Lowest RAM)</option>
-            <option value="scroll">Lazy Virtualized Scroll</option>
-          </select>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>Auto Multi-Pass Rerun</strong>
-            <span>Automatically re-run pdfTeX to resolve TOC, references &amp; Beamer outlines</span>
-          </div>
-          <input id="setAutoRerunCheck" type="checkbox" style="width:18px;height:18px;accent-color:var(--accent);" />
-        </div>
-
-        <div class="setting-section-title">WebAssembly TeX Engine &amp; Offline Cache</div>
-
-        <div class="cache-card">
-          <div class="setting-info">
-            <strong>On-Device TeX Live Cache (IndexedDB)</strong>
-            <span id="setCacheStatsText">Checking cached packages…</span>
-          </div>
-          <div id="prewarmStatusText" class="hidden" style="font-size:12px;color:var(--accent-hover);"></div>
-          <div class="cache-actions">
-            <button id="prewarmStarterBtn" class="btn-primary" type="button">Cache Starter Pack Offline</button>
-            <button id="resetEngineMemBtn" type="button">Reset Engine RAM</button>
-            <button id="clearTexCacheBtn" class="btn-danger" type="button">Clear TeX Cache</button>
-          </div>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <strong>Strict Offline Mode</strong>
-            <span>Skip remote package lookups and compile using only cached files</span>
-          </div>
-          <input id="setOfflineOnlyCheck" type="checkbox" style="width:18px;height:18px;accent-color:var(--accent);" />
-        </div>
-
-        <div class="form-group">
-          <label for="setEndpointInput">TeX Live Package Endpoint (on-demand first fetch)</label>
-          <input id="setEndpointInput" class="field-input" type="url" placeholder="https://texlive.texlyre.org/" />
-        </div>
-      </div>
-      <div class="modal-foot">
-        <button id="saveSettingsBtn" class="btn-primary" type="button">Save Settings</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Toast Stack -->
-  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
-
-  <!-- Self-contained Offline Vendor Scripts -->
-  <script src="./vendor/codemirror.min.js"></script>
-  <script src="./vendor/stex.min.js"></script>
-  <script src="./vendor/matchbrackets.min.js"></script>
-  <script src="./vendor/foldcode.min.js"></script>
-  <script src="./vendor/foldgutter.min.js"></script>
-  <script src="./vendor/pdf.min.js"></script>
-
-  <!-- LoTusX Studio PWA Application Modules -->
-  <script src="./js/templates.js"></script>
-  <script src="./js/db.js"></script>
-  <script src="./js/zip.js"></script>
-  <script src="./js/compiler.js"></script>
-  <script src="./js/pdf-viewer.js"></script>
-  <script src="./js/app.js"></script>
+  loadConfig();
+  loadProjects();
+</script>
+<script src="./ls-bus.js"></script>
+<script src="./snippets.js"></script>
+<script src="./autocomplete.js"></script>
+<script src="./autopairs.js"></script>
+<script src="./findreplace.js"></script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');</script>
+<script src="./theme-polish.js"></script>
+<script src="./studio-pro.js"></script>
+<script src="./pack1-sync.js"></script>
+<script src="./pack2-present-layout.js"></script>
+<script src="./vendor/foldcode.min.js"></script>
+<script src="./vendor/foldgutter.min.js"></script>
+<script src="./vendor/matchbrackets.min.js"></script>
+<script src="./vendor/katex/katex.min.js"></script>
+<script src="./pack3-ide.js"></script>
+<script src="./pack4-history.js"></script>
+<script src="./pack5-start-import.js"></script>
+<script src="./pack6-crisp-ui.js"></script>
+<script src="./pack7-speed-splash.js"></script>
+<script src="./pack8-math-research.js"></script>
+<script src="./pack9-smart-root.js"></script>
+<script src="./pack10-micro-polish.js"></script>
+<script src="./pack11-portrait.js"></script>
+<script src="./pack12-tikz-studio.js"></script>
+<script src="./pack13-workspace.js"></script>
+<script src="./pack14-share-docx.js"></script>
+<script src="./pack15-ergonomics.js"></script>
+<script src="./pack16-polish-motion.js"></script>
+<script src="./pack17-glass-ui.js"></script>
+<script src="./pack18-home-polish.js"></script>
+<script src="./pack19-transitions-root.js"></script>
+<script src="./pack20-dialogs.js"></script>
+<script src="./pack21-turbo-compile.js"></script>
+<script src="./pack22-bulk-import.js"></script>
+<script src="./pack24-smart-lint.js"></script>
+<script src="./pack26-book-studio.js"></script>
+<script src="./pack27-chic-ui.js"></script>
+<script src="./pack28-power-suite.js"></script>
+  <script src="./pack29-updater.js"></script>
+  <script src="./pack30-help-guides.js"></script>
+  <script src="./pack31-net-offline.js"></script>
+  <script src="./pack32-android-bridge.js"></script>
+  <script>if (window.LSBus && typeof window.LSBus.signalReady === 'function') window.LSBus.signalReady();</script>
 </body>
 </html>
