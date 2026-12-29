@@ -288,7 +288,7 @@
       {
         mode: 'split',
         label: 'Split',
-        title: 'Side-by-Side Split (Ctrl+Shift+L)',
+        title: 'Side-by-Side Split (click again to swap Code ↔ PDF)',
         svg: '<svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>'
       },
       {
@@ -309,7 +309,11 @@
       qb.innerHTML = `${def.svg}<span>${def.label}</span>`;
       qb.addEventListener('click', () => {
         pop.classList.remove('open');
-        if (typeof window.__lsApplyLayoutMode === 'function') {
+        const stage = document.getElementById('splitStage');
+        const alreadySplit = stage && (stage.classList.contains('layout-split') || stage.classList.contains('layout-vertical'));
+        if (def.mode === 'split' && alreadySplit && typeof window.__lsToggleSplitSwap === 'function') {
+          window.__lsToggleSplitSwap();
+        } else if (typeof window.__lsApplyLayoutMode === 'function') {
           window.__lsApplyLayoutMode(def.mode, true);
         }
       });

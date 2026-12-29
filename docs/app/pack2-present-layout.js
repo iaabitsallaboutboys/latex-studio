@@ -1,7 +1,9 @@
 (() => {
   const LAYOUT_KEY = 'latex_layout_mode_v1';
+  const SPLIT_SWAP_KEY = 'latex_split_swapped_v1';
   const SPEN_KEY = 'latex_spen_bindings_v1';
   let layoutMode = localStorage.getItem(LAYOUT_KEY) || 'split';
+  let splitSwapped = localStorage.getItem(SPLIT_SWAP_KEY) === '1';
   let spenBindings = { next: null, prev: null };
   try { spenBindings = { ...spenBindings, ...JSON.parse(localStorage.getItem(SPEN_KEY) || '{}') }; } catch {}
   const saveSpen = () => localStorage.setItem(SPEN_KEY, JSON.stringify(spenBindings));
@@ -19,7 +21,10 @@
     }
 
     /* Layout Modes */
+    .split-stage.layout-split.split-swapped { flex-direction: row-reverse; }
     .split-stage.layout-vertical { flex-direction: column; }
+    .split-stage.layout-vertical.split-swapped { flex-direction: column-reverse; }
+    #resizer { touch-action: none; }
     .split-stage.layout-vertical #editorPane {
       flex: 1 1 0%;
       min-height: 140px;
@@ -57,6 +62,63 @@
       flex: 1 1 100%;
       width: 100% !important;
       height: 100% !important;
+    }
+
+    /* Smooth Sliding Transitions (respects Smooth Micro-Animations & prefers-reduced-motion) */
+    @media (prefers-reduced-motion: no-preference) {
+      body.smooth-motion .split-stage.ls-pane-slide #editorPane,
+      body.smooth-motion .split-stage.ls-pane-slide #pdfPane {
+        transition:
+          flex-basis 270ms cubic-bezier(0.22, 1, 0.36, 1),
+          width 270ms cubic-bezier(0.22, 1, 0.36, 1),
+          height 270ms cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 240ms cubic-bezier(0.22, 1, 0.36, 1),
+          transform 270ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+        will-change: transform, opacity;
+      }
+      body.smooth-motion .split-stage.ls-pane-collapse-pdf #pdfPane,
+      body.smooth-motion .split-stage.ls-pane-collapse-editor #editorPane {
+        flex: 0 0 0px !important;
+        width: 0 !important;
+        min-width: 0 !important;
+        min-height: 0 !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+        overflow: hidden !important;
+        border: 0 !important;
+      }
+      body.smooth-motion .split-stage.ls-pane-collapse-pdf #resizer,
+      body.smooth-motion .split-stage.ls-pane-collapse-editor #resizer {
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 180ms ease;
+      }
+      body.smooth-motion .split-stage.ls-push-stage #resizer {
+        display: none !important;
+      }
+      body.smooth-motion .split-stage.ls-push-stage #editorPane,
+      body.smooth-motion .split-stage.ls-push-stage #pdfPane {
+        display: flex !important;
+        position: absolute !important;
+        inset: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        height: 100% !important;
+        min-width: 0 !important;
+        flex: none !important;
+        will-change: transform, opacity;
+        transition:
+          transform 275ms cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+      }
+      body.smooth-motion .split-stage.ls-split-swapping #editorPane,
+      body.smooth-motion .split-stage.ls-split-swapping #pdfPane {
+        animation: lsSwapFade 240ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+    }
+    @keyframes lsSwapFade {
+      0% { opacity: 0.45; transform: scale(0.985); }
+      100% { opacity: 1; transform: scale(1); }
     }
 
     /* Top Bar Layout Switcher Pill */
@@ -418,14 +480,14 @@
   // Wrap editor + resizer + pdf inside #splitStage so sidebar stays left in vertical mode
   const splitStage = document.createElement('div');
   splitStage.id = 'splitStage';
-  splitStage.className = 'split-stage';
+  splitStage.className = 'split-stage' + (splitSwapped ? ' split-swapped' : '');
   workspace.insertBefore(splitStage, editorPane);
   const resizer = oldResizer.cloneNode(true);
   oldResizer.replaceWith(resizer);
   splitStage.append(editorPane, resizer, pdfPane);
   cm.refresh();
 
-  // Unified Horizontal + Vertical Draggable Divider
+  // Unified Horizontal + Vertical Draggable Divider (swap-aware)
   let dragging = false;
   const endDrag = () => {
     if (!dragging) return;
@@ -442,10 +504,12 @@
     if (!dragging) return;
     const rect = splitStage.getBoundingClientRect();
     if (layoutMode === 'vertical') {
-      const h = Math.max(150, Math.min(rect.height - 150, rect.bottom - e.clientY));
+      const rawH = splitSwapped ? (e.clientY - rect.top) : (rect.bottom - e.clientY);
+      const h = Math.max(110, Math.min(rect.height - 110, rawH));
       pdfPane.style.height = h + 'px';
     } else {
-      const w = Math.max(200, Math.min(rect.width - 200, rect.right - e.clientX));
+      const rawW = splitSwapped ? (e.clientX - rect.left) : (rect.right - e.clientX);
+      const w = Math.max(120, Math.min(rect.width - 120, rawW));
       pdfPane.style.width = w + 'px';
     }
   });
@@ -458,7 +522,7 @@
   const layoutSeg = document.createElement('div');
   layoutSeg.className = 'layout-seg';
   layoutSeg.innerHTML = `
-    <button data-layout="split" title="Side-by-Side Split (Ctrl+Shift+L)">
+    <button data-layout="split" title="Side-by-Side Split (Ctrl+Shift+L — click again to swap)">
       <svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
     </button>
     <button data-layout="vertical" title="Vertical Top/Bottom Split (Portrait)">
@@ -474,20 +538,23 @@
   toolbarRight.insertBefore(layoutSeg, toolbarRight.firstChild);
 
   const LAYOUT_ORDER = ['split', 'vertical', 'focus', 'pdf'];
-  function applyLayout(mode, persist = true) {
-    if (!LAYOUT_ORDER.includes(mode)) mode = 'split';
-    layoutMode = mode;
-    if (persist) localStorage.setItem(LAYOUT_KEY, mode);
-    splitStage.classList.remove('layout-split', 'layout-vertical', 'layout-focus', 'layout-pdf');
-    splitStage.classList.add('layout-' + mode);
-    if (mode === 'split') {
-      pdfPane.style.height = '';
-      const curW = parseFloat(pdfPane.style.width);
-      const stageW = splitStage.clientWidth || window.innerWidth;
-      if (!Number.isNaN(curW) && (curW < 220 || curW > stageW * 0.72)) {
-        pdfPane.style.width = '';
-      }
-    }
+  let animGen = 0;
+
+  function canAnimateLayout() {
+    if (!document.body.classList.contains('smooth-motion')) return false;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+    return true;
+  }
+
+  function clearPaneAnimState() {
+    splitStage.classList.remove('ls-pane-slide', 'ls-pane-collapse-pdf', 'ls-pane-collapse-editor', 'ls-push-stage');
+    editorPane.style.transform = '';
+    editorPane.style.opacity = '';
+    pdfPane.style.transform = '';
+    pdfPane.style.opacity = '';
+  }
+
+  function syncLayoutButtons(mode) {
     layoutSeg.querySelectorAll('button').forEach(b => {
       b.classList.toggle('active', b.dataset.layout === mode);
     });
@@ -515,11 +582,144 @@
     } else if (trigger && activePopBtn && activePopBtn.querySelector('svg')) {
       trigger.innerHTML = activePopBtn.querySelector('svg').outerHTML;
     }
-    setTimeout(() => cm.refresh(), 30);
   }
+
+  function finalizeLayoutMode(mode) {
+    clearPaneAnimState();
+    splitStage.classList.remove('layout-split', 'layout-vertical', 'layout-focus', 'layout-pdf');
+    splitStage.classList.add('layout-' + mode);
+    if (mode === 'split') {
+      pdfPane.style.height = '';
+      const curW = parseFloat(pdfPane.style.width);
+      const stageW = splitStage.clientWidth || window.innerWidth;
+      if (!Number.isNaN(curW) && (curW < 220 || curW > stageW * 0.72)) {
+        pdfPane.style.width = '';
+      }
+    }
+    syncLayoutButtons(mode);
+    setTimeout(() => { try { cm.refresh(); } catch {} }, 30);
+  }
+
+  function applyLayout(mode, persist = true) {
+    if (!LAYOUT_ORDER.includes(mode)) mode = 'split';
+    const prevMode = splitStage.dataset.lsInitDone ? layoutMode : null;
+    layoutMode = mode;
+    if (persist) localStorage.setItem(LAYOUT_KEY, mode);
+    splitStage.dataset.lsInitDone = '1';
+
+    const myGen = ++animGen;
+    if (!prevMode || prevMode === mode || !canAnimateLayout()) {
+      finalizeLayoutMode(mode);
+      return;
+    }
+
+    clearPaneAnimState();
+    syncLayoutButtons(mode);
+
+    // Direct Code <-> PDF horizontal push-slide
+    const isCodeToPdf = prevMode === 'focus' && mode === 'pdf';
+    const isPdfToCode = prevMode === 'pdf' && mode === 'focus';
+    if (isCodeToPdf || isPdfToCode) {
+      splitStage.classList.add('ls-push-stage');
+      if (isCodeToPdf) {
+        editorPane.style.transform = 'translateX(0)';
+        editorPane.style.opacity = '1';
+        pdfPane.style.transform = 'translateX(100%)';
+        pdfPane.style.opacity = '1';
+      } else {
+        pdfPane.style.transform = 'translateX(0)';
+        pdfPane.style.opacity = '1';
+        editorPane.style.transform = 'translateX(-100%)';
+        editorPane.style.opacity = '1';
+      }
+      // Force layout before starting transition
+      void splitStage.offsetWidth;
+      requestAnimationFrame(() => {
+        if (myGen !== animGen) return;
+        if (isCodeToPdf) {
+          editorPane.style.transform = 'translateX(-100%)';
+          editorPane.style.opacity = '0.35';
+          pdfPane.style.transform = 'translateX(0)';
+          pdfPane.style.opacity = '1';
+        } else {
+          pdfPane.style.transform = 'translateX(100%)';
+          pdfPane.style.opacity = '0.35';
+          editorPane.style.transform = 'translateX(0)';
+          editorPane.style.opacity = '1';
+        }
+      });
+      setTimeout(() => {
+        if (myGen !== animGen) return;
+        finalizeLayoutMode(mode);
+      }, 285);
+      return;
+    }
+
+    // Split <-> Code / PDF smooth slide/collapse
+    const isCollapsingFromSplit = (prevMode === 'split' || prevMode === 'vertical') && (mode === 'focus' || mode === 'pdf');
+    const isExpandingToSplit = (prevMode === 'focus' || prevMode === 'pdf') && (mode === 'split' || mode === 'vertical');
+
+    if (isCollapsingFromSplit) {
+      splitStage.classList.add('ls-pane-slide');
+      void splitStage.offsetWidth;
+      requestAnimationFrame(() => {
+        if (myGen !== animGen) return;
+        splitStage.classList.add(mode === 'focus' ? 'ls-pane-collapse-pdf' : 'ls-pane-collapse-editor');
+      });
+      setTimeout(() => {
+        if (myGen !== animGen) return;
+        finalizeLayoutMode(mode);
+      }, 275);
+      return;
+    }
+
+    if (isExpandingToSplit) {
+      splitStage.classList.remove('layout-split', 'layout-vertical', 'layout-focus', 'layout-pdf');
+      splitStage.classList.add('layout-' + mode, 'ls-pane-slide', prevMode === 'focus' ? 'ls-pane-collapse-pdf' : 'ls-pane-collapse-editor');
+      if (mode === 'split') pdfPane.style.height = '';
+      void splitStage.offsetWidth;
+      requestAnimationFrame(() => {
+        if (myGen !== animGen) return;
+        splitStage.classList.remove('ls-pane-collapse-pdf', 'ls-pane-collapse-editor');
+      });
+      setTimeout(() => {
+        if (myGen !== animGen) return;
+        finalizeLayoutMode(mode);
+      }, 280);
+      return;
+    }
+
+    finalizeLayoutMode(mode);
+  }
+
+  function toggleSplitSwap() {
+    splitSwapped = !splitSwapped;
+    localStorage.setItem(SPLIT_SWAP_KEY, splitSwapped ? '1' : '0');
+    splitStage.classList.toggle('split-swapped', splitSwapped);
+    if (canAnimateLayout()) {
+      splitStage.classList.remove('ls-split-swapping');
+      void splitStage.offsetWidth;
+      splitStage.classList.add('ls-split-swapping');
+      setTimeout(() => splitStage.classList.remove('ls-split-swapping'), 260);
+    }
+    setTimeout(() => { try { cm.refresh(); } catch {} }, 40);
+    const label = layoutMode === 'vertical'
+      ? (splitSwapped ? 'Layout: PDF / Code' : 'Layout: Code / PDF')
+      : (splitSwapped ? 'Layout: PDF | Code' : 'Layout: Code | PDF');
+    if (typeof setStatus === 'function') setStatus(label, 'ok');
+  }
+
   window.__lsApplyLayoutMode = applyLayout;
+  window.__lsToggleSplitSwap = toggleSplitSwap;
+  window.__lsIsSplitSwapped = () => splitSwapped;
   layoutSeg.querySelectorAll('button').forEach(b => {
-    b.onclick = () => applyLayout(b.dataset.layout, true);
+    b.onclick = () => {
+      if (b.dataset.layout === 'split' && (layoutMode === 'split' || layoutMode === 'vertical')) {
+        toggleSplitSwap();
+      } else {
+        applyLayout(b.dataset.layout, true);
+      }
+    };
   });
   applyLayout(layoutMode, false);
 

@@ -393,33 +393,20 @@
         height: 36px !important;
       }
 
-      /* CRITICAL BUG FIX: Enforce 100% single-pane Code | PDF mode on phones */
+      /* Phones default to single-pane Code | PDF, but honor explicit Split selection from ⋯ */
       #mobileViewSwitchBar {
         display: flex !important;
       }
-      #splitStage {
-        flex-direction: row !important;
-      }
-      #splitStage #resizer {
+      body.p11-phone-split #mobileViewSwitchBar {
         display: none !important;
       }
-      #splitStage:not(.layout-pdf) #pdfPane {
-        display: none !important;
-      }
-      #splitStage:not(.layout-pdf) #editorPane {
-        display: flex !important;
-        flex: 1 1 100% !important;
-        width: 100% !important;
-        max-width: 100% !important;
-        min-width: 0 !important;
-        margin: 0 !important;
-        border-radius: 0 !important;
-        border-left: 0 !important;
-        border-right: 0 !important;
-      }
+      #splitStage.layout-focus #resizer,
+      #splitStage.layout-focus #pdfPane,
+      #splitStage.layout-pdf #resizer,
       #splitStage.layout-pdf #editorPane {
         display: none !important;
       }
+      #splitStage.layout-focus #editorPane,
       #splitStage.layout-pdf #pdfPane {
         display: flex !important;
         flex: 1 1 100% !important;
@@ -431,6 +418,42 @@
         border-radius: 0 !important;
         border-left: 0 !important;
         border-right: 0 !important;
+      }
+      #splitStage.layout-split {
+        flex-direction: row !important;
+      }
+      #splitStage.layout-split.split-swapped {
+        flex-direction: row-reverse !important;
+      }
+      #splitStage.layout-split #editorPane,
+      #splitStage.layout-split #pdfPane {
+        display: flex !important;
+        min-width: 110px !important;
+        height: 100% !important;
+      }
+      #splitStage.layout-split #resizer {
+        display: block !important;
+        width: 10px !important;
+        height: auto !important;
+        touch-action: none;
+      }
+      #splitStage.layout-vertical {
+        flex-direction: column !important;
+      }
+      #splitStage.layout-vertical.split-swapped {
+        flex-direction: column-reverse !important;
+      }
+      #splitStage.layout-vertical #editorPane,
+      #splitStage.layout-vertical #pdfPane {
+        display: flex !important;
+        min-height: 110px !important;
+        width: 100% !important;
+      }
+      #splitStage.layout-vertical #resizer {
+        display: block !important;
+        height: 10px !important;
+        width: 100% !important;
+        touch-action: none;
       }
 
       /* Compact editor action bar & status bar on phone */
@@ -576,15 +599,55 @@
        5. DESKTOP (>= 1024px): ALL CONTROLS DIRECTLY VISIBLE, ZERO MOBILE LEAK
        ===================================================================== */
     @media (min-width: 1024px) {
-      #mobileOverflowBtn {
-        display: none !important;
-      }
       #mobileViewSwitchBar {
         display: none !important;
       }
       .ls-side-backdrop {
         display: none !important;
       }
+    }
+    /* Adaptive Header Stage 2 (Tight) & Stage 3 (Overflow Guard) — Any Width or Zoom */
+    header.ls-hdr-tight {
+      gap: 4px !important;
+      padding-left: 8px !important;
+      padding-right: 8px !important;
+    }
+    header.ls-hdr-tight .spacer {
+      min-width: 4px !important;
+    }
+    header.ls-hdr-tight .toolbar-right {
+      gap: 4px !important;
+    }
+    header.ls-hdr-tight .brand-stack {
+      display: none !important;
+    }
+    header.ls-hdr-tight .seg-group select,
+    header.ls-hdr-tight .seg-group .ls-sel-btn {
+      max-width: 96px !important;
+      font-size: 11.5px !important;
+    }
+    header.ls-hdr-tight #mainFileSelect,
+    header.ls-hdr-tight #mainFileSelect + .ls-sel-btn {
+      max-width: 76px !important;
+    }
+    header.ls-hdr-tight #unifiedExportBtn .erg-btn-txt,
+    header.ls-hdr-tight #logsBtn span,
+    header.ls-hdr-tight #newProjectBtn span,
+    header.ls-hdr-tight #lsNetPill .ls-net-lbl,
+    header.ls-hdr-tight #autoCompileBtn span,
+    header.ls-hdr-tight #fsToggleBtn span {
+      display: none !important;
+    }
+    header.ls-hdr-tight #lsNetPill {
+      width: 28px !important;
+      padding: 0 !important;
+      justify-content: center !important;
+    }
+    header.ls-hdr-has-overflow #mobileOverflowBtn {
+      display: inline-flex !important;
+    }
+    .ls-hdr-spilled {
+      display: none !important;
     }
     @media (min-width: 1024px) and (max-width: 1199px) {
       header {
@@ -1090,6 +1153,7 @@
   let sideBackdrop = null;
 
   let lastMobileView = 'focus'; // 'focus' | 'pdf'
+  let phoneExplicitSplit = false;
   let savedWideLayout = localStorage.getItem(LAYOUT_KEY) || 'split';
   let wasPhoneViewport = window.innerWidth <= MOBILE_BP;
 
@@ -1132,7 +1196,11 @@
   // 2. SLEEK SLIM CODE | PDF SEGMENTED SWITCHER
   // =========================================================================
   function syncMobileSwitcher() {
-    if (!switchBar || !splitStage) return;
+    if (!splitStage) return;
+    const isPhone = window.innerWidth <= MOBILE_BP;
+    const isSplit = splitStage.classList.contains('layout-split') || splitStage.classList.contains('layout-vertical');
+    document.body.classList.toggle('p11-phone-split', isPhone && isSplit);
+    if (!switchBar) return;
     const isPdf = splitStage.classList.contains('layout-pdf');
     switchBar.querySelectorAll('.mvs-btn').forEach(b => {
       const active = (b.dataset.mobileView === 'pdf' && isPdf) || (b.dataset.mobileView === 'focus' && !isPdf);
@@ -1258,6 +1326,54 @@
       overflowMenu.appendChild(b);
     };
 
+    // Phone View Layout section
+    if (isPhone && splitStage) {
+      const curMode = splitStage.classList.contains('layout-pdf')
+        ? 'pdf'
+        : splitStage.classList.contains('layout-vertical')
+          ? 'vertical'
+          : splitStage.classList.contains('layout-split')
+            ? 'split'
+            : 'focus';
+      const isInSplit = curMode === 'split' || curMode === 'vertical';
+      addHdr('View Layout');
+      addItem('<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>', 'Code Only', curMode === 'focus' ? 'Active' : '', () => {
+        phoneExplicitSplit = false;
+        lastMobileView = 'focus';
+        applyLayoutMode('focus', false);
+        syncMobileSwitcher();
+        refreshEditorSafely();
+      });
+      addItem('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>', 'PDF Only', curMode === 'pdf' ? 'Active' : '', () => {
+        phoneExplicitSplit = false;
+        lastMobileView = 'pdf';
+        applyLayoutMode('pdf', false);
+        syncMobileSwitcher();
+        fitPdfSafely();
+      });
+      addItem('<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/>', 'Split Side-by-Side', curMode === 'split' ? 'Active' : '', () => {
+        phoneExplicitSplit = true;
+        applyLayoutMode('split', false);
+        syncMobileSwitcher();
+        refreshEditorSafely();
+        fitPdfSafely();
+      });
+      addItem('<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="12" x2="21" y2="12"/>', 'Split Top / Bottom', curMode === 'vertical' ? 'Active' : '', () => {
+        phoneExplicitSplit = true;
+        applyLayoutMode('vertical', false);
+        syncMobileSwitcher();
+        refreshEditorSafely();
+        fitPdfSafely();
+      });
+      if (isInSplit && typeof window.__lsToggleSplitSwap === 'function') {
+        const swapped = Boolean(typeof window.__lsIsSplitSwapped === 'function' && window.__lsIsSplitSwapped());
+        addItem('<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>', 'Swap Split Sides', swapped ? 'PDF first' : 'Code first', () => {
+          window.__lsToggleSplitSwap();
+        });
+      }
+      addDiv();
+    }
+
     // Workspace section
     addHdr('Workspace');
     if (isPhone && mainFileSel && mainFileOptions.length > 0) {
@@ -1286,6 +1402,16 @@
         document.getElementById('newProjectBtn')?.click();
       });
     }
+    const histBtnEl = document.getElementById('unifiedHistBtn') || document.getElementById('edHistoryBtn');
+    if (histBtnEl && (isPhone || !isElVisible(histBtnEl))) {
+      addItem('<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/>', 'Version History', '', () => {
+        if (typeof window.__lsOpenVersionHistory === 'function') {
+          window.__lsOpenVersionHistory(overflowBtn);
+        } else {
+          document.getElementById('edHistoryBtn')?.click();
+        }
+      });
+    }
     if (turboBtn) {
       addItem('<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>', 'Compile Mode', turboLabel || 'Smart', () => {
         openAnchoredOrFallback(turboBtn, 'turboPop');
@@ -1296,10 +1422,25 @@
         autoBtn.click();
       });
     }
-    if (netPill) {
-      addItem('<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18"/>', 'Network Status', netOnline ? 'Online' : 'Offline', () => {
-        openAnchoredOrFallback(netPill, 'lsNetPopover');
-      });
+    if (netPill || window.lsNetStatus) {
+      const liveOnline = window.lsNetStatus && typeof window.lsNetStatus.isOnline === 'function'
+        ? Boolean(window.lsNetStatus.isOnline())
+        : netOnline;
+      const nb = document.createElement('button');
+      nb.type = 'button';
+      nb.className = 'mof-item';
+      nb.setAttribute('role', 'menuitem');
+      const dotColor = liveOnline ? '#10b981' : '#ef4444';
+      nb.innerHTML = `${svgIc('<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18"/>')}<span class="mof-lbl">Network Status</span><span class="mof-val" style="display:inline-flex;align-items:center;gap:5px;"><span style="width:7px;height:7px;border-radius:50%;background:${dotColor};box-shadow:0 0 6px ${dotColor};display:inline-block;"></span>${liveOnline ? 'Online' : 'Offline'}</span>`;
+      nb.onclick = () => {
+        closeOverflowMenu();
+        if (window.lsNetStatus && typeof window.lsNetStatus.openPopover === 'function') {
+          window.lsNetStatus.openPopover(overflowBtn);
+        } else if (typeof window.openEngineSetup === 'function') {
+          window.openEngineSetup();
+        }
+      };
+      overflowMenu.appendChild(nb);
     }
 
     // Tools section
@@ -1484,7 +1625,10 @@
     if (isPhone) {
       wasPhoneViewport = true;
       const curIsPdf = splitStage.classList.contains('layout-pdf');
-      if (!splitStage.classList.contains('layout-focus') && !curIsPdf) {
+      const curIsSplit = splitStage.classList.contains('layout-split') || splitStage.classList.contains('layout-vertical');
+      if (phoneExplicitSplit && curIsSplit) {
+        // Honor user's explicit split choice from the phone ⋯ menu
+      } else if (!splitStage.classList.contains('layout-focus') && !curIsPdf) {
         applyLayoutMode(lastMobileView, false);
       } else {
         lastMobileView = curIsPdf ? 'pdf' : 'focus';
@@ -1501,6 +1645,94 @@
 
     syncMobileSwitcher();
     syncSidebarBackdrop();
+    scheduleAdaptiveHeader();
+  }
+
+  // =========================================================================
+  // 5b. ZOOM-PROOF ADAPTIVE TOP HEADER (ResizeObserver + Overflow Spill)
+  // =========================================================================
+  const HEADER_SPILL_ORDER = [
+    '#lsNetPill',
+    '#fsToggleBtn',
+    '#autoCompileBtn',
+    '#fastCompileBtn',
+    '#unifiedHistBtn',
+    '#unifiedExportBtn',
+    '#logsBtn',
+    '#themeToggleBtn',
+    '#wifiShareBtn',
+    '#turboModeBtn',
+    '#newProjectBtn',
+    '#statusPill'
+  ];
+  let adaptiveHdrRaf = 0;
+  let hdrResizeObserver = null;
+
+  function scheduleAdaptiveHeader() {
+    if (adaptiveHdrRaf) cancelAnimationFrame(adaptiveHdrRaf);
+    adaptiveHdrRaf = requestAnimationFrame(() => {
+      adaptiveHdrRaf = 0;
+      syncAdaptiveHeader();
+    });
+  }
+
+  function syncAdaptiveHeader() {
+    const hdr = document.querySelector('header');
+    if (!hdr) return;
+
+    const toolbarRight = hdr.querySelector('.toolbar-right');
+    if (overflowBtn && toolbarRight && overflowBtn.parentNode === toolbarRight && toolbarRight.lastElementChild !== overflowBtn) {
+      toolbarRight.appendChild(overflowBtn);
+    }
+
+    // Clear previous adaptive state
+    hdr.classList.remove('ls-hdr-tight', 'ls-hdr-has-overflow');
+    HEADER_SPILL_ORDER.forEach(sel => {
+      const el = hdr.querySelector(sel);
+      if (el) el.classList.remove('ls-hdr-spilled');
+    });
+    hdr.querySelectorAll('.toolbar-right .erg-sep').forEach(sep => sep.classList.remove('ls-hdr-spilled'));
+
+    // Phone layout uses its own dedicated CSS
+    if (window.innerWidth <= MOBILE_BP) return;
+
+    const aiBtn = document.getElementById('toggleAiBtn');
+    const isOverflowing = () => {
+      if (hdr.scrollWidth > hdr.clientWidth + 1) return true;
+      if (aiBtn && isElVisible(aiBtn)) {
+        const hdrRect = hdr.getBoundingClientRect();
+        const aiRect = aiBtn.getBoundingClientRect();
+        if (aiRect.right > hdrRect.right - 1) return true;
+      }
+      return false;
+    };
+
+    // Stage 2: Compact tight mode before hiding any button
+    if (isOverflowing()) {
+      hdr.classList.add('ls-hdr-tight');
+    }
+
+    // Stage 3: Progressively spill lower-priority controls into #mobileOverflowMenu
+    if (isOverflowing()) {
+      hdr.classList.add('ls-hdr-has-overflow');
+      hdr.querySelectorAll('.toolbar-right .erg-sep').forEach(sep => sep.classList.add('ls-hdr-spilled'));
+      for (const sel of HEADER_SPILL_ORDER) {
+        if (!isOverflowing()) break;
+        const el = hdr.querySelector(sel);
+        if (el) el.classList.add('ls-hdr-spilled');
+      }
+    }
+  }
+  window.__lsSyncAdaptiveHeader = scheduleAdaptiveHeader;
+
+  function mountAdaptiveHeaderObserver() {
+    const hdr = document.querySelector('header');
+    if (!hdr || hdrResizeObserver || typeof ResizeObserver === 'undefined') return;
+    hdrResizeObserver = new ResizeObserver(() => scheduleAdaptiveHeader());
+    hdrResizeObserver.observe(hdr);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', scheduleAdaptiveHeader);
+    }
   }
 
   // Track user's wide-screen layout preference when changed from switcher or layout popover
@@ -1510,12 +1742,19 @@
     if (window.innerWidth > MOBILE_BP) {
       savedWideLayout = b.dataset.layout;
     } else {
-      lastMobileView = b.dataset.layout === 'pdf' ? 'pdf' : 'focus';
+      const m = b.dataset.layout;
+      if (m === 'split' || m === 'vertical') {
+        phoneExplicitSplit = true;
+      } else {
+        phoneExplicitSplit = false;
+        lastMobileView = m === 'pdf' ? 'pdf' : 'focus';
+      }
     }
   });
 
   window.addEventListener('resize', () => {
     closeOverflowMenu();
+    scheduleAdaptiveHeader();
     clearTimeout(window.__portraitResizeT);
     window.__portraitResizeT = setTimeout(handleOrientationLayout, 100);
   });
@@ -1546,7 +1785,9 @@
     mountMobileSwitcher();
     mountOverflowControls();
     mountSidebarDrawerSupport();
+    mountAdaptiveHeaderObserver();
     handleOrientationLayout();
+    setTimeout(scheduleAdaptiveHeader, 400);
   }
 
   if (window.LSBus && typeof window.LSBus.onReady === 'function') {

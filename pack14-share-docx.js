@@ -2402,7 +2402,7 @@ function attachPack14Ws(httpServer, { PROJECTS_DIR, safeName, resolveInProject }
         }
 
         const role = ws._isHost ? 'host' : (ws._share.role || 'viewer');
-        const defaultName = ws._isHost ? 'Host (Tablet)' : (ws._guestCookieName || 'Collaborator');
+        const defaultName = ws._isHost ? 'Lotus User 1' : (ws._guestCookieName || 'Collaborator');
         const name = String(msg.name || defaultName).trim().slice(0, 24) || defaultName;
         const color = PEER_COLORS[room.clients.size % PEER_COLORS.length];
 

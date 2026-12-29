@@ -601,11 +601,52 @@
     } catch {}
   }
 
+  const isStaticWebMode = () => Boolean(window.__lsWebDownload || sharesData.webMode);
+
   function renderShareModal() {
     const body = document.getElementById('wifiBody');
     document.getElementById('shareModalTitle').textContent = currentFile ? `Share "${currentFile.split('/').pop()}"` : 'Share Files';
     const availFiles = getProjectFilesList();
     const curFileShort = currentFile || availFiles[0] || 'main.tex';
+
+    if (isStaticWebMode()) {
+      body.innerHTML = `
+        <div class="sh-create-box" style="gap:10px;">
+          <b style="font-size:13px;">LAN Wi-Fi Share Requires Local Server</b>
+          <div style="font-size:12.2px;color:var(--muted);line-height:1.5;">
+            Real-time LAN Wi-Fi Share, QR pairing, and live collaboration require the <b>Android APK</b> or <b>Desktop local server</b>. The static GitHub Pages Web app runs entirely in your browser with no local Node.js backend.
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;padding-top:4px;">
+            <button id="shWebExportZipBtn" type="button" class="primary" style="height:34px;padding:0 14px;flex:1 1 auto;justify-content:center;">Export Project (.zip)</button>
+            <button id="shWebDownloadPdfBtn" type="button" class="ghost-btn" style="height:34px;padding:0 14px;flex:0 1 auto;justify-content:center;">Download PDF</button>
+          </div>
+          <div style="font-size:11px;color:var(--faint);">
+            Share the exported .zip archive with collaborators, or open it in LoTusX Studio for Android / Desktop for live Wi-Fi co-editing.
+          </div>
+        </div>
+      `;
+      const zipBtn = document.getElementById('shWebExportZipBtn');
+      if (zipBtn) {
+        zipBtn.onclick = () => {
+          wifiModal.classList.remove('open');
+          const nativeZip = document.getElementById('exportZipBtn');
+          if (nativeZip) {
+            nativeZip.click();
+          } else if (typeof window.__lsWebDownload === 'function' && currentProject) {
+            window.__lsWebDownload(`/api/projects/${encodeURIComponent(currentProject)}/export-zip`, `${currentProject}.zip`);
+          }
+        };
+      }
+      const pdfBtn = document.getElementById('shWebDownloadPdfBtn');
+      if (pdfBtn) {
+        pdfBtn.onclick = () => {
+          wifiModal.classList.remove('open');
+          document.getElementById('downloadPdfBtn')?.click();
+        };
+      }
+      return;
+    }
+
     const noWifi = !sharesData.lanIp;
 
     const activeCardsHtml = (sharesData.shares || []).length
@@ -686,7 +727,8 @@
     const picker = document.getElementById('shFilePicker');
     scopeSel.onchange = () => picker.classList.toggle('open', scopeSel.value === 'files');
 
-    document.getElementById('shCreateBtn').onclick = async () => {
+    const createBtn = document.getElementById('shCreateBtn');
+    createBtn.onclick = async () => {
       const scope = scopeSel.value, role = document.getElementById('shRoleSel').value;
       const allowPdf = document.getElementById('shAllowPdfChk').checked;
       let files = [];
@@ -694,14 +736,36 @@
       else if (scope === 'files') files = [...picker.querySelectorAll('.sh-fchk:checked')].map(x => x.value);
       if (scope !== 'project' && !files.length) return (await window.lsAlert('Select at least one file.'));
 
-      const res = await fetch('/api/shares', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ project: currentProject, scope, files, role, allowPdf })
-      });
-      if (!res.ok) return (await window.lsAlert((await res.json().catch(() => ({}))).error || 'Could not create share'));
-      await refreshShares(true);
-      ensureCollabConnected();
-      setStatus('Share link created!', 'ok');
+      const origLabel = createBtn.textContent;
+      createBtn.disabled = true;
+      createBtn.textContent = 'Generating…';
+      try {
+        const res = await fetch('/api/shares', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ project: currentProject, scope, files, role, allowPdf })
+        });
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => ({}));
+          setStatus(errJson.error || 'Could not create share', 'err');
+          return (await window.lsAlert(errJson.error || 'Could not create share link.'));
+        }
+        await refreshShares(true);
+        ensureCollabConnected();
+        if (!sharesData.lanIp) {
+          const msg = 'No local Wi-Fi or hotspot IP detected. Connect to Wi-Fi or turn on Mobile Hotspot, then retry.';
+          setStatus(msg, 'warn');
+          await window.lsAlert(msg);
+        } else {
+          setStatus('Share link created!', 'ok');
+        }
+      } catch (err) {
+        const msg = 'Could not reach local share server. Check your connection and retry.';
+        setStatus(msg, 'err');
+        await window.lsAlert(msg);
+      } finally {
+        createBtn.disabled = false;
+        createBtn.textContent = origLabel;
+      }
     };
 
     body.querySelectorAll('.sh-card').forEach(card => {
@@ -1115,9 +1179,11 @@
 
   function getMyDisplayName() {
     const saved = localStorage.getItem(NAME_KEY);
-    if (saved) return saved;
+    if (saved && saved !== 'Host (Tablet)') return saved;
     if (!sessionMe.isHost && sessionMe.guestName) return sessionMe.guestName;
-    return sessionMe.isHost ? 'Host (Tablet)' : 'Collaborator';
+    const generated = 'Lotus User ' + (Math.floor(Math.random() * 90) + 10);
+    try { localStorage.setItem(NAME_KEY, generated); } catch {}
+    return generated;
   }
 
   function sendWs(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }

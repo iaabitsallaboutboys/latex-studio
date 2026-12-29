@@ -212,7 +212,7 @@
     }
     .ls-sp-metrics {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: 1fr 1fr 0.72fr 0.72fr;
       gap: 6px;
     }
     .ls-sp-mcard {
@@ -237,6 +237,45 @@
       font-size: 9.8px;
       color: var(--muted);
       margin-top: 1px;
+    }
+    .ls-sp-stat-tile {
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: inherit;
+      padding: 6px 4px;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+    }
+    .ls-sp-stat-tile:hover {
+      background: var(--panel-2);
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+    .ls-sp-stat-tile.has-err {
+      border-color: rgba(248, 113, 113, 0.45);
+      background: rgba(248, 113, 113, 0.1);
+    }
+    .ls-sp-stat-tile.has-err b,
+    .ls-sp-stat-tile.has-err span {
+      color: #fca5a5;
+    }
+    .ls-sp-stat-tile.has-warn {
+      border-color: rgba(245, 158, 11, 0.45);
+      background: rgba(245, 158, 11, 0.1);
+    }
+    .ls-sp-stat-tile.has-warn b,
+    .ls-sp-stat-tile.has-warn span {
+      color: #fbbf24;
+    }
+    [data-theme="light"] .ls-sp-stat-tile.has-err b,
+    [data-theme="light"] .ls-sp-stat-tile.has-err span {
+      color: #b91c1c;
+    }
+    [data-theme="light"] .ls-sp-stat-tile.has-warn b,
+    [data-theme="light"] .ls-sp-stat-tile.has-warn span {
+      color: #b45309;
     }
     .ls-sp-errbox {
       padding: 8px 10px;
@@ -1668,9 +1707,8 @@
       ? `${setup.readyKits}/${setup.totalKits} kits`
       : (s.downloadedPkgs > 0 ? `+${s.downloadedPkgs} pkg` : (setup.cachedFiles > 0 ? `${setup.cachedFiles} files` : '0'));
 
-    const diagVal = (s.errorCount > 0 || s.warningCount > 0)
-      ? `${s.errorCount}E / ${s.warningCount}W`
-      : (s.compiling ? '…' : '0E / 0W');
+    const errCount = Number(s.errorCount || 0);
+    const warnCount = Number(s.warningCount || 0);
 
     const errLine = s.firstError
       ? `${s.firstErrorFile ? s.firstErrorFile : ''}${s.firstErrorLine ? `:${s.firstErrorLine}` : ''}${s.firstErrorFile || s.firstErrorLine ? ' — ' : ''}${s.firstError}`
@@ -1756,11 +1794,35 @@
       <div class="ls-sp-metrics">
         <div class="ls-sp-mcard"><b>${esc(timeVal)}</b><span>${s.compiling ? 'Elapsed' : 'Build Time'}</span></div>
         <div class="ls-sp-mcard"><b>${esc(filesVal)}</b><span>${setup.totalKits > 0 ? 'Offline Kits' : 'Packages'}</span></div>
-        <div class="ls-sp-mcard"><b>${esc(diagVal)}</b><span>Errors / Warn</span></div>
+        <button id="lsSpErrTile" type="button" class="ls-sp-mcard ls-sp-stat-tile ${errCount > 0 ? 'has-err' : ''}" title="View compiler errors"><b>${s.compiling ? '…' : errCount}</b><span>Error</span></button>
+        <button id="lsSpWarnTile" type="button" class="ls-sp-mcard ls-sp-stat-tile ${warnCount > 0 ? 'has-warn' : ''}" title="View compiler warnings"><b>${s.compiling ? '…' : warnCount}</b><span>Warn</span></button>
       </div>
       ${extraHtml}
       <div class="ls-sp-actions">${actionsHtml}</div>
     `;
+
+    const errTile = document.getElementById('lsSpErrTile');
+    if (errTile) {
+      errTile.onclick = () => {
+        closeStatusPopover();
+        if (typeof window.__lsOpenProblemsPopover === 'function') {
+          window.__lsOpenProblemsPopover('error', document.getElementById('statusPill'));
+        } else {
+          document.getElementById('logDrawer')?.classList.add('open');
+        }
+      };
+    }
+    const warnTile = document.getElementById('lsSpWarnTile');
+    if (warnTile) {
+      warnTile.onclick = () => {
+        closeStatusPopover();
+        if (typeof window.__lsOpenProblemsPopover === 'function') {
+          window.__lsOpenProblemsPopover('warning', document.getElementById('statusPill'));
+        } else {
+          document.getElementById('logDrawer')?.classList.add('open');
+        }
+      };
+    }
 
     const setupBtn = document.getElementById('lsSpSetupBtn');
     if (setupBtn) {

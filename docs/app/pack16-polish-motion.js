@@ -20,8 +20,8 @@
       box-sizing: border-box !important;
     }
     header .spacer {
-      flex: 1 1 12px !important;
-      min-width: 12px !important;
+      flex: 1 1 4px !important;
+      min-width: 4px !important;
     }
     header .seg-group {
       display: inline-flex !important;

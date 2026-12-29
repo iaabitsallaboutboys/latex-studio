@@ -443,22 +443,7 @@
     if (dlPdfBtn) dlPdfBtn.classList.add('erg-delegated-hidden');
     if (docxBtn) docxBtn.classList.add('erg-delegated-hidden');
 
-    // Reorder Top-Right Header cleanly: [Layout] [Logs] | [Export ▾] [Share] | [Theme] [Settings] [✦ AI]
-    const hdrOrdered = [
-      layoutBtn, logsBtn,
-      makeSep('ergHdrSep1'),
-      unifiedExportBtn, shareBtn,
-      makeSep('ergHdrSep2'),
-      themeBtn, settingsBtn, aiBtn
-    ].filter(Boolean);
-
-    for (const el of hdrOrdered) {
-      rightParent.appendChild(el);
-    }
-
-    // -----------------------------------------------------------------------
-    // C. Reorganize Editor Action Bar (Typing Left | Authoring & History Right)
-    // -----------------------------------------------------------------------
+    // Look up editor bar history buttons early so header History button can delegate to them
     const edSpacer = edBar.querySelector('.spacer');
     const edBtns = [...edBar.querySelectorAll('button')];
     const saveBtn = document.getElementById('edSaveBtn');
@@ -477,6 +462,63 @@
     const chatBtn = document.getElementById('edChatBtn');
     const collabGroup = document.getElementById('collabBarGroup');
 
+    // Build Unified History ▾ Button as a top-level header control (not in editing bar)
+    const unifiedHistBtn = document.createElement('button');
+    unifiedHistBtn.id = 'unifiedHistBtn';
+    unifiedHistBtn.className = 'icon-btn';
+    unifiedHistBtn.title = 'Version History (Project Snapshots & Live Contributors)';
+    unifiedHistBtn.innerHTML =
+      '<svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>' +
+      '<svg class="ic erg-chev" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>';
+
+    const openVersionHistory = (anchorEl) => {
+      // If Snapshots is hidden (e.g. Guest mode), jump straight to Live Contributor History
+      const snapHidden = !snapHistBtn || snapHistBtn.style.display === 'none';
+      if (snapHidden && collabHistBtn) { collabHistBtn.click(); return; }
+      const wasOpen = histMenu.classList.contains('open');
+      closeMenus();
+      if (!wasOpen) {
+        const target = anchorEl || unifiedHistBtn;
+        const rect = target && target.getBoundingClientRect ? target.getBoundingClientRect() : null;
+        if (rect && rect.width > 0 && rect.height > 0) {
+          positionMenu(histMenu, target);
+        } else {
+          histMenu.classList.add('open');
+          const hdr = document.querySelector('header');
+          const top = hdr ? Math.round(hdr.getBoundingClientRect().bottom + 6) : 56;
+          const mw = histMenu.offsetWidth || 240;
+          histMenu.style.top = top + 'px';
+          histMenu.style.left = Math.max(8, window.innerWidth - mw - 10) + 'px';
+          histMenu.style.right = 'auto';
+        }
+      }
+    };
+    window.__lsOpenVersionHistory = openVersionHistory;
+
+    unifiedHistBtn.onclick = (e) => {
+      e.stopPropagation();
+      openVersionHistory(unifiedHistBtn);
+    };
+
+    if (snapHistBtn) snapHistBtn.classList.add('erg-delegated-hidden');
+    if (collabHistBtn) collabHistBtn.classList.add('erg-delegated-hidden');
+
+    // Reorder Top-Right Header cleanly: [Layout] [Logs] | [History] [Export ▾] [Share] | [Theme] [Settings] [✦ AI]
+    const hdrOrdered = [
+      layoutBtn, logsBtn,
+      makeSep('ergHdrSep1'),
+      unifiedHistBtn, unifiedExportBtn, shareBtn,
+      makeSep('ergHdrSep2'),
+      themeBtn, settingsBtn, aiBtn
+    ].filter(Boolean);
+
+    for (const el of hdrOrdered) {
+      rightParent.appendChild(el);
+    }
+
+    // -----------------------------------------------------------------------
+    // C. Reorganize Editor Action Bar (Pure Editing & Authoring Only)
+    // -----------------------------------------------------------------------
     // Move Σ Snippets & Find/Replace into the Editor Bar right beside Aa ▾
     const leftInsertAnchor = edSpacer || null;
     if (snipBtn) {
@@ -502,34 +544,13 @@
     }
     if (collabGroup && leftInsertAnchor) edBar.insertBefore(collabGroup, leftInsertAnchor);
 
-    // Build Unified History ▾ Button (merges Project Snapshots + Live Contributor History)
-    const unifiedHistBtn = document.createElement('button');
-    unifiedHistBtn.id = 'unifiedHistBtn';
-    unifiedHistBtn.className = 'ed-btn';
-    unifiedHistBtn.title = 'Version History (Project Snapshots & Live Contributors)';
-    unifiedHistBtn.innerHTML =
-      '<svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>' +
-      '<svg class="ic erg-chev" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>';
-    unifiedHistBtn.onclick = (e) => {
-      e.stopPropagation();
-      // If Snapshots is hidden (e.g. Guest mode), jump straight to Live Contributor History
-      const snapHidden = !snapHistBtn || snapHistBtn.style.display === 'none';
-      if (snapHidden && collabHistBtn) { collabHistBtn.click(); return; }
-      const wasOpen = histMenu.classList.contains('open');
-      closeMenus();
-      if (!wasOpen) positionMenu(histMenu, unifiedHistBtn);
-    };
-
-    if (snapHistBtn) snapHistBtn.classList.add('erg-delegated-hidden');
-    if (collabHistBtn) collabHistBtn.classList.add('erg-delegated-hidden');
-
-    // Reorder Right Side of Editor Bar: [SyncTeX] [Outline] | [Refs] [TikZ] [Research] | [History ▾] [Chat]
+    // Reorder Right Side of Editor Bar: [SyncTeX] [Outline] | [Refs] [TikZ] [Research] | [Chat]
     const rightGroup = [
       syncBtn, outlineBtn,
       (refsBtn || tikzBtn || researchBtn) ? makeSep('ergEdSepR1') : null,
       refsBtn, tikzBtn, researchBtn,
-      makeSep('ergEdSepR2'),
-      unifiedHistBtn, chatBtn
+      chatBtn ? makeSep('ergEdSepR2') : null,
+      chatBtn
     ].filter(Boolean);
 
     for (const el of rightGroup) {

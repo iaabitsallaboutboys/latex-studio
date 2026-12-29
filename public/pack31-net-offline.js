@@ -447,13 +447,20 @@
     }
     renderPopoverContent();
     popover.classList.add('open');
-    const r = anchor.getBoundingClientRect();
     const pw = popover.offsetWidth || 286;
     const ph = popover.offsetHeight || 140;
-    const left = Math.max(8, Math.min(r.left, window.innerWidth - pw - 10));
-    const top = (r.bottom + ph + 10 > window.innerHeight) ? Math.max(8, r.top - ph - 8) : r.bottom + 8;
-    popover.style.left = left + 'px';
-    popover.style.top = top + 'px';
+    const r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
+    if (r && r.width > 0 && r.height > 0) {
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - pw - 10));
+      const top = (r.bottom + ph + 10 > window.innerHeight) ? Math.max(8, r.top - ph - 8) : r.bottom + 8;
+      popover.style.left = left + 'px';
+      popover.style.top = top + 'px';
+    } else {
+      const hdr = document.querySelector('header');
+      const hdrBottom = hdr ? hdr.getBoundingClientRect().bottom : 50;
+      popover.style.left = Math.max(8, window.innerWidth - pw - 10) + 'px';
+      popover.style.top = Math.max(8, Math.min(window.innerHeight - ph - 10, Math.round(hdrBottom + 6))) + 'px';
+    }
   }
 
   document.getElementById('lsNetRecheckBtn').onclick = async () => {
@@ -707,7 +714,11 @@
   window.lsNetStatus = {
     isOnline: () => Boolean(netState.online),
     recheck: (fresh = true) => probeNetwork(fresh),
-    showNeedsOnlineModal: openNeedsOnlineModal
+    showNeedsOnlineModal: openNeedsOnlineModal,
+    openPopover: (anchor) => {
+      if (popover.classList.contains('open')) closeNetPopover();
+      else toggleNetPopover(anchor);
+    }
   };
 
   if (window.LSBus && typeof window.LSBus.onReady === 'function') {

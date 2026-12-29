@@ -1744,7 +1744,7 @@
       return jsonResponse({ isHost: true, role: 'host', scope: 'project' });
     }
     if (pathname === '/api/shares') {
-      return jsonResponse({ ok: true, shares: [] });
+      return jsonResponse({ ok: true, webMode: true, lanIp: null, shares: [] });
     }
     if (pathname.startsWith('/api/shares/')) {
       return jsonResponse({ ok: true });

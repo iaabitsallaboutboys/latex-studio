@@ -615,16 +615,30 @@
     e.stopPropagation();
     if (!currentDiagnostics.length) { closeDiagPop(); return; }
     if (diagPop.classList.contains('open')) { closeDiagPop(); return; }
+    openProblemsPopover(diagFilter, diagBadge);
+  };
+
+  function openProblemsPopover(filter = 'all', anchorEl = null) {
+    diagFilter = filter || 'all';
     renderDiagPop();
     diagPop.classList.add('open');
-    const r = diagBadge.getBoundingClientRect();
     const pw = diagPop.offsetWidth || 410;
     const ph = diagPop.offsetHeight || 300;
-    diagPop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pw - 10)) + 'px';
-    let top = r.top - ph - 8;
-    if (top < 8) top = Math.min(window.innerHeight - ph - 10, r.bottom + 8);
-    diagPop.style.top = Math.max(8, top) + 'px';
-  };
+    const target = anchorEl || diagBadge;
+    const r = target && target.getBoundingClientRect ? target.getBoundingClientRect() : null;
+    if (r && r.width > 0 && r.height > 0) {
+      diagPop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pw - 10)) + 'px';
+      let top = r.top - ph - 8;
+      if (top < 8) top = Math.min(window.innerHeight - ph - 10, r.bottom + 8);
+      diagPop.style.top = Math.max(8, top) + 'px';
+    } else {
+      const hdr = document.querySelector('header');
+      const hdrBottom = hdr ? hdr.getBoundingClientRect().bottom : 50;
+      diagPop.style.left = Math.max(8, window.innerWidth - pw - 10) + 'px';
+      diagPop.style.top = Math.max(8, Math.min(window.innerHeight - ph - 10, Math.round(hdrBottom + 8))) + 'px';
+    }
+  }
+  window.__lsOpenProblemsPopover = openProblemsPopover;
 
   document.addEventListener('click', (e) => {
     if (diagPop.classList.contains('open') && !diagPop.contains(e.target) && e.target !== diagBadge && !diagBadge.contains(e.target)) {
