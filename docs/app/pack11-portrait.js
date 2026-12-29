@@ -215,34 +215,135 @@
       white-space: nowrap;
       flex-shrink: 0;
     }
-    .mof-select-row {
+    .mof-main-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .mof-main-row {
+      width: 100%;
+      min-height: 36px;
+      padding: 6px 10px;
+      border: none;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--text);
+      font-size: 12.8px;
+      font-weight: 500;
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 5px 10px;
-      border-radius: 9px;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.14s ease;
     }
-    .mof-select-row .ic {
+    .mof-main-row:hover {
+      background: var(--chic-hover-bg, var(--accent-soft));
+    }
+    .mof-main-row .ic {
       color: var(--muted);
       flex-shrink: 0;
     }
-    .mof-select-row label {
-      font-size: 12.2px;
+    .mof-main-row .mof-main-lbl {
+      font-size: 12.6px;
       font-weight: 500;
       color: var(--text);
-      white-space: nowrap;
       flex-shrink: 0;
     }
-    .mof-select-row select {
-      flex: 1 1 auto;
-      min-width: 0;
-      height: 30px;
-      padding: 0 8px;
-      font-size: 12px;
-      border-radius: 7px;
-      background: var(--panel-2);
+    .mof-main-pill {
+      margin-left: auto;
+      max-width: 132px;
+      height: 24px;
+      padding: 0 9px;
+      border-radius: 999px;
       border: 1px solid var(--border-strong);
+      background: var(--panel-2);
       color: var(--text);
+      font-size: 11.4px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .mof-main-row[aria-expanded="true"] .mof-main-pill {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--text);
+    }
+    .mof-main-chev {
+      width: 14px;
+      height: 14px;
+      color: var(--muted);
+      flex-shrink: 0;
+      transition: transform 0.18s ease;
+    }
+    .mof-main-row[aria-expanded="true"] .mof-main-chev {
+      transform: rotate(180deg);
+    }
+    .mof-main-list {
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      margin: 0 6px 4px;
+      padding: 4px;
+      max-height: 168px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+    }
+    [data-theme="light"] .mof-main-list {
+      background: #f8fafc;
+      border-color: rgba(15, 23, 42, 0.12);
+    }
+    .mof-main-list.open {
+      display: flex;
+    }
+    .mof-main-opt {
+      width: 100%;
+      min-height: 30px;
+      padding: 5px 8px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.12s ease;
+    }
+    .mof-main-opt:hover {
+      background: var(--panel-2);
+    }
+    .mof-main-opt.active {
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+      font-weight: 600;
+    }
+    [data-theme="light"] .mof-main-opt.active {
+      color: var(--accent-dark);
+    }
+    .mof-main-opt .mof-opt-name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .mof-main-opt .mof-opt-chk {
+      width: 14px;
+      flex-shrink: 0;
+      text-align: center;
+      font-size: 12px;
+      color: var(--accent);
     }
 
     /* Sidebar Drawer Backdrop for Phone & Tablet */
@@ -300,9 +401,9 @@
         display: none !important;
       }
       #toggleSideBtn {
-        order: 2;
-        width: 36px !important;
-        height: 36px !important;
+        display: inline-flex !important;
+        width: 34px !important;
+        height: 34px !important;
         flex-shrink: 0;
       }
       /* Hide project selector seg-group (project dropdown + new project btn) */
@@ -375,22 +476,23 @@
       #statusPill .ls-sp-caret {
         display: none !important;
       }
-      #lsNetPill {
-        display: none !important;
-      }
       header .toolbar-right {
         order: 6;
         margin-left: auto !important;
-        gap: 0 !important;
+        gap: 4px !important;
         flex-shrink: 0;
+        align-items: center;
       }
-      header .toolbar-right > :not(#mobileOverflowBtn) {
+      header .toolbar-right > :not(#mobileOverflowBtn):not(#toggleSideBtn):not(#lsNetPill) {
         display: none !important;
+      }
+      #lsNetPill {
+        display: inline-flex !important;
       }
       #mobileOverflowBtn {
         display: inline-flex !important;
-        width: 36px !important;
-        height: 36px !important;
+        width: 34px !important;
+        height: 34px !important;
       }
 
       /* Phones default to single-pane Code | PDF, but honor explicit Split selection from ⋯ */
@@ -1397,25 +1499,52 @@
     // Workspace section
     addHdr('Workspace');
     if (isPhone && mainFileSel && mainFileOptions.length > 0) {
-      const row = document.createElement('div');
-      row.className = 'mof-select-row';
-      row.innerHTML = `${svgIc('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>')}<label for="mofMainFileSel">Main</label>`;
-      const sel = document.createElement('select');
-      sel.id = 'mofMainFileSel';
+      const wrap = document.createElement('div');
+      wrap.className = 'mof-main-wrap';
+
+      const curOpt = mainFileOptions.find(o => o.value === curMainFile) || mainFileOptions[0];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'mofMainFileBtn';
+      btn.className = 'mof-main-row';
+      btn.setAttribute('aria-expanded', 'false');
+      btn.setAttribute('aria-controls', 'mofMainFileList');
+      btn.innerHTML =
+        `${svgIc('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>')}` +
+        `<span class="mof-main-lbl">Main</span>` +
+        `<span class="mof-main-pill"></span>` +
+        `<svg class="mof-main-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
+      btn.querySelector('.mof-main-pill').textContent = curOpt ? curOpt.textContent : (curMainFile || 'main.tex');
+
+      const list = document.createElement('div');
+      list.id = 'mofMainFileList';
+      list.className = 'mof-main-list';
+      list.setAttribute('role', 'listbox');
       for (const opt of mainFileOptions) {
-        const o = document.createElement('option');
-        o.value = opt.value;
-        o.textContent = opt.textContent;
-        if (opt.value === curMainFile) o.selected = true;
-        sel.appendChild(o);
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'mof-main-opt' + (opt.value === curMainFile ? ' active' : '');
+        item.setAttribute('role', 'option');
+        item.setAttribute('aria-selected', opt.value === curMainFile ? 'true' : 'false');
+        item.innerHTML = `<span class="mof-opt-chk">${opt.value === curMainFile ? '&#10003;' : ''}</span><span class="mof-opt-name"></span>`;
+        item.querySelector('.mof-opt-name').textContent = opt.textContent;
+        item.onclick = (ev) => {
+          ev.stopPropagation();
+          mainFileSel.value = opt.value;
+          mainFileSel.dispatchEvent(new Event('change', { bubbles: true }));
+          closeOverflowMenu();
+        };
+        list.appendChild(item);
       }
-      sel.onchange = () => {
-        mainFileSel.value = sel.value;
-        mainFileSel.dispatchEvent(new Event('change', { bubbles: true }));
-        closeOverflowMenu();
+
+      btn.onclick = (ev) => {
+        ev.stopPropagation();
+        const open = list.classList.toggle('open');
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
       };
-      row.appendChild(sel);
-      overflowMenu.appendChild(row);
+
+      wrap.append(btn, list);
+      overflowMenu.appendChild(wrap);
     }
     if (document.getElementById('newProjectBtn')) {
       addItem('<path d="M12 5v14M5 12h14"/>', 'New Project', '', () => {
@@ -1423,10 +1552,10 @@
       });
     }
     const histBtnEl = document.getElementById('unifiedHistBtn') || document.getElementById('edHistoryBtn');
-    if (histBtnEl && (isPhone || !isElVisible(histBtnEl))) {
+    if (isPhone || !histBtnEl || !isElVisible(histBtnEl)) {
       addItem('<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/>', 'Version History', '', () => {
-        if (typeof window.__lsOpenVersionHistory === 'function') {
-          window.__lsOpenVersionHistory(overflowBtn);
+        if (typeof window.openHistoryModal === 'function') {
+          window.openHistoryModal();
         } else {
           document.getElementById('edHistoryBtn')?.click();
         }
@@ -1441,26 +1570,6 @@
       addItem('<path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>', 'Auto-Compile', autoOn ? 'On' : 'Off', () => {
         autoBtn.click();
       });
-    }
-    if (netPill || window.lsNetStatus) {
-      const liveOnline = window.lsNetStatus && typeof window.lsNetStatus.isOnline === 'function'
-        ? Boolean(window.lsNetStatus.isOnline())
-        : netOnline;
-      const nb = document.createElement('button');
-      nb.type = 'button';
-      nb.className = 'mof-item';
-      nb.setAttribute('role', 'menuitem');
-      const dotColor = liveOnline ? '#10b981' : '#ef4444';
-      nb.innerHTML = `${svgIc('<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18"/>')}<span class="mof-lbl">Network Status</span><span class="mof-val" style="display:inline-flex;align-items:center;gap:5px;"><span style="width:7px;height:7px;border-radius:50%;background:${dotColor};box-shadow:0 0 6px ${dotColor};display:inline-block;"></span>${liveOnline ? 'Online' : 'Offline'}</span>`;
-      nb.onclick = () => {
-        closeOverflowMenu();
-        if (window.lsNetStatus && typeof window.lsNetStatus.openPopover === 'function') {
-          window.lsNetStatus.openPopover(overflowBtn);
-        } else if (typeof window.openEngineSetup === 'function') {
-          window.openEngineSetup();
-        }
-      };
-      overflowMenu.appendChild(nb);
     }
 
     // Tools section
@@ -1701,6 +1810,10 @@
     if (!hdr) return;
 
     const toolbarRight = hdr.querySelector('.toolbar-right');
+    const toggleSideBtn = document.getElementById('toggleSideBtn');
+    if (toggleSideBtn && toolbarRight && toggleSideBtn.parentNode === toolbarRight && overflowBtn && toggleSideBtn.nextElementSibling !== overflowBtn) {
+      toolbarRight.insertBefore(toggleSideBtn, overflowBtn);
+    }
     if (overflowBtn && toolbarRight && overflowBtn.parentNode === toolbarRight && toolbarRight.lastElementChild !== overflowBtn) {
       toolbarRight.appendChild(overflowBtn);
     }
@@ -1818,7 +1931,7 @@
 })();
 
 // =========================================================================
-// LANDSCAPE INLINE SWITCHER, FULLSCREEN MODE & BACK-BUTTON GUARD (v1.1.4)
+// LANDSCAPE INLINE SWITCHER, FULLSCREEN MODE & BACK-BUTTON GUARD (v1.1.5)
 // =========================================================================
 (() => {
   // 1. Landscape Inline Switcher
@@ -2044,9 +2157,12 @@
       '#lsNetCompileModal',
       '#bookMergerModal',
       '#p28GitModal',
+      '#lsDialogBackdrop',
+      '#lsWebStarterModal',
       '.modal-bg'
     ].join(', ');
 
+    let observeLayersRaf = 0;
     function observeExistingLayers() {
       document.querySelectorAll(LAYER_SELECTOR).forEach((el) => {
         if (watchTargets.has(el)) return;
@@ -2055,9 +2171,16 @@
         classObserver.observe(el, { attributes: true, attributeFilter: ['class'] });
       });
     }
+    function scheduleObserveLayers() {
+      if (observeLayersRaf) return;
+      observeLayersRaf = requestAnimationFrame(() => {
+        observeLayersRaf = 0;
+        observeExistingLayers();
+      });
+    }
 
     observeExistingLayers();
-    new MutationObserver(observeExistingLayers).observe(document.body, { childList: true });
+    new MutationObserver(scheduleObserveLayers).observe(document.body, { childList: true });
 
     async function handlePopState() {
       if (allowExit) return;

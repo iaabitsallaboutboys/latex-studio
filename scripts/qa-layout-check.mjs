@@ -755,6 +755,147 @@ async function auditViewport(browser, baseUrl, viewport, isStaticWeb) {
       }
     }
 
+    // (g) Pass B Regression Checks: 3-dots menu, Files toggle move, mandatory Home confirm, rapid toggles
+    const passBCheck = await page.evaluate(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const isVis = (el) => {
+        if (!el) return false;
+        const st = getComputedStyle(el);
+        if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) === 0) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      };
+      const issues = [];
+
+      // Ensure Editor is visible (close Home if open)
+      const homeEl = document.getElementById('homeOverlay');
+      if (homeEl && homeEl.classList.contains('open')) {
+        homeEl.classList.remove('open');
+        await wait(120);
+      }
+
+      // 1. Files toggle (#toggleSideBtn) must NOT be adjacent to Home logo (.brand-wrap) on mobile/tablet
+      const brand = document.querySelector('header .brand-wrap');
+      const toggleSide = document.getElementById('toggleSideBtn');
+      if (window.innerWidth <= 1024 && isVis(brand) && isVis(toggleSide)) {
+        const br = brand.getBoundingClientRect();
+        const tr = toggleSide.getBoundingClientRect();
+        if (tr.left - br.right <= 40) {
+          issues.push(`#toggleSideBtn too close to .brand-wrap (gap=${Math.round(tr.left - br.right)}px)`);
+        }
+      }
+
+      // 2. Overflow menu (⋯) checks
+      const ovBtn = document.getElementById('mobileOverflowBtn');
+      const ovMenu = document.getElementById('mobileOverflowMenu');
+      if (isVis(ovBtn) && ovMenu) {
+        ovBtn.click();
+        await wait(140);
+        if (!ovMenu.classList.contains('open')) {
+          issues.push('#mobileOverflowMenu failed to open on click');
+        } else {
+          const menuText = ovMenu.innerText || '';
+          if (/Network Status/i.test(menuText)) {
+            issues.push('Dead "Network Status" row still present inside #mobileOverflowMenu');
+          }
+          if (ovMenu.querySelector('#mofMainFileSel')) {
+            issues.push('Raw <select id="mofMainFileSel"> still present inside #mobileOverflowMenu');
+          }
+          const mainBtn = ovMenu.querySelector('#mofMainFileBtn');
+          if (mainBtn && isVis(mainBtn)) {
+            mainBtn.click();
+            await wait(80);
+            const mainList = ovMenu.querySelector('#mofMainFileList');
+            if (!mainList || !mainList.classList.contains('open')) {
+              issues.push('#mofMainFileList did not expand when clicking #mofMainFileBtn');
+            } else {
+              const lr = mainList.getBoundingClientRect();
+              if (lr.right > window.innerWidth + 2 || lr.left < -2) {
+                issues.push(`#mofMainFileList clipped horizontally (${Math.round(lr.left)}..${Math.round(lr.right)})`);
+              }
+            }
+          }
+          const histItem = [...ovMenu.querySelectorAll('.mof-item')].find((b) => /Version History/i.test(b.textContent || ''));
+          if (histItem) {
+            histItem.click();
+            await wait(180);
+            const histBg = document.getElementById('historyModalBg');
+            if (!histBg || !histBg.classList.contains('open')) {
+              issues.push('Clicking "Version History" in #mobileOverflowMenu did not open #historyModalBg');
+            } else {
+              document.getElementById('histCloseBtn')?.click();
+              await wait(120);
+            }
+          } else {
+            ovBtn.click();
+            await wait(80);
+          }
+        }
+      }
+
+      // 3. Mandatory Home-exit confirmation on clicking .brand-wrap
+      if (brand && isVis(brand)) {
+        brand.click();
+        await wait(220);
+        const dlg = document.getElementById('lsDialogBackdrop');
+        const homeNowOpen = homeEl && homeEl.classList.contains('open');
+        if (homeNowOpen) {
+          issues.push('Clicking .brand-wrap silently returned to Home without confirmation modal');
+        } else if (!dlg || !dlg.classList.contains('open')) {
+          issues.push('Clicking .brand-wrap did not open #lsDialogBackdrop confirmation modal');
+        } else {
+          dlg.querySelector('.p20-btn.cancel')?.click();
+          await wait(220);
+          if (homeEl && homeEl.classList.contains('open')) {
+            issues.push('Clicking "Stay in Editor" unexpectedly opened Home');
+          }
+        }
+      }
+
+      // 4. Rapid Code <-> Split <-> PDF + Split Swap + Light/Dark + PDF zoom + Home Refresh
+      const modeBtns = ['focus', 'split', 'pdf', 'focus'];
+      for (const m of modeBtns) {
+        const b = document.querySelector(`#lsViewSwitcher button[data-layout="${m}"], #mobileViewSwitchBar button[data-layout="${m}"]`);
+        if (b) b.click();
+        await wait(60);
+      }
+      if (typeof window.__lsToggleSplitSwap === 'function') {
+        window.__lsToggleSplitSwap();
+        await wait(50);
+        window.__lsToggleSplitSwap();
+        await wait(50);
+      }
+      const themeBtn = document.getElementById('themeToggleBtn');
+      if (themeBtn) {
+        themeBtn.click(); await wait(60);
+        themeBtn.click(); await wait(60);
+      }
+      document.getElementById('zoomInBtn')?.click(); await wait(40);
+      document.getElementById('zoomOutBtn')?.click(); await wait(40);
+      const refreshBtn = document.getElementById('homeRefreshBtn');
+      if (refreshBtn) {
+        refreshBtn.click();
+        await wait(120);
+      }
+
+      // Ensure no pointer-blocking overlays left open
+      const stuckOpen = [...document.querySelectorAll('#mobileOverflowMenu.open, #lsDialogBackdrop.open, #historyModalBg.open, #lsNetPopover.open')];
+      if (stuckOpen.length > 0) {
+        issues.push(`Stuck open overlay(s) after interactions: ${stuckOpen.map((e) => e.id).join(', ')}`);
+      }
+      return issues;
+    });
+
+    if (passBCheck.length > 0) {
+      await recordFailure(
+        page,
+        name,
+        'pass-b-interactions',
+        passBCheck.join('; '),
+        passBCheck
+      );
+    }
+
     // (a) Runtime Health
     if (runtimeErrors.length > 0) {
       await recordFailure(

@@ -77,7 +77,7 @@
       <div class="ls-splash-title">LoTusX Studio</div>
       <div class="ls-splash-meta">
         <span>by Lanzilotus</span>
-        <span class="ls-splash-ver">v1.1.4</span>
+        <span class="ls-splash-ver">v1.1.5</span>
       </div>
       <div class="ls-splash-bar"></div>
       <div class="ls-splash-status">

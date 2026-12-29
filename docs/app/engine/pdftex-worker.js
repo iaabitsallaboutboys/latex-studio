@@ -19,6 +19,7 @@ self.offlineOnly = false;
 self.fetchCount = 0;
 self.fetchBytes = 0;
 self.offlineMisses = [];
+self.fetchFailures = [];
 
 self.texlive404_cache = self.texlive404_cache || {};
 self.texlive200_cache = self.texlive200_cache || {};
@@ -94,6 +95,7 @@ function closeFSStreams() {
 function prepareExecutionContext() {
     self.memlog = "";
     self.offlineMisses = [];
+    self.fetchFailures = [];
     restoreHeapMemory();
     closeFSStreams();
     ensureDir(WORKROOT);
@@ -175,6 +177,7 @@ function compileLaTeXRoutine(runBibtex) {
                 "status": status,
                 "log": self.memlog,
                 "offlineMisses": self.offlineMisses.slice(),
+                "fetchFailures": self.fetchFailures.slice(),
                 "cmd": "compile"
             });
             return;
@@ -188,6 +191,7 @@ function compileLaTeXRoutine(runBibtex) {
             "fetchedCount": self.fetchCount,
             "fetchedBytes": self.fetchBytes,
             "offlineMisses": self.offlineMisses.slice(),
+            "fetchFailures": self.fetchFailures.slice(),
             "cmd": "compile"
         }, [pdfCopy.buffer]);
     } else {
@@ -198,6 +202,7 @@ function compileLaTeXRoutine(runBibtex) {
             "fetchedCount": self.fetchCount,
             "fetchedBytes": self.fetchBytes,
             "offlineMisses": self.offlineMisses.slice(),
+            "fetchFailures": self.fetchFailures.slice(),
             "cmd": "compile"
         });
     }
@@ -360,6 +365,75 @@ function recordOfflineMiss(reqname) {
     }
 }
 
+function recordFetchFailure(reqname, reason, status) {
+    for (var i = 0; i < self.fetchFailures.length; i++) {
+        if (self.fetchFailures[i].file === reqname) return;
+    }
+    var entry = { file: reqname, reason: reason || "network", status: status || 0 };
+    self.fetchFailures.push(entry);
+    self.postMessage({ "cmd": "fetch-failure", "file": reqname, "reason": entry.reason, "status": entry.status });
+}
+
+function sleepSync(ms) {
+    try {
+        if (typeof SharedArrayBuffer !== "undefined" && typeof Atomics !== "undefined" && typeof Atomics.wait === "function") {
+            var sab = new SharedArrayBuffer(4);
+            Atomics.wait(new Int32Array(sab), 0, 0, ms);
+            return;
+        }
+    } catch (_) {}
+    var end = Date.now() + Math.min(ms, 1500);
+    while (Date.now() < end) {}
+}
+
+function fetchSyncWithRetry(remote_url, maxAttempts, timeoutMs) {
+    var attempts = maxAttempts || 3;
+    var timeout = timeoutMs || 28000;
+    var lastStatus = 0;
+    var lastReason = "network";
+    for (var attempt = 1; attempt <= attempts; attempt++) {
+        if (typeof navigator !== "undefined" && navigator.onLine === false) {
+            return { ok: false, status: 0, response: null, xhr: null, reason: "offline" };
+        }
+        var xhr = new XMLHttpRequest();
+        xhr.open("GET", remote_url, false);
+        try { xhr.timeout = timeout; } catch (_) {}
+        xhr.responseType = "arraybuffer";
+        var sentOk = false;
+        var threwName = "";
+        try {
+            xhr.send();
+            sentOk = true;
+        } catch (err) {
+            threwName = (err && err.name) ? String(err.name) : "";
+            lastStatus = 0;
+            lastReason = /timeout/i.test(threwName) ? "timeout" : "network";
+        }
+        if (sentOk) {
+            lastStatus = xhr.status || 0;
+            if (lastStatus === 200 && xhr.response) {
+                return { ok: true, status: 200, response: xhr.response, xhr: xhr, reason: "ok" };
+            }
+            if (lastStatus === 301 || lastStatus === 404) {
+                return { ok: false, status: lastStatus, response: null, xhr: xhr, reason: "not-found" };
+            }
+            if (lastStatus === 0) {
+                lastReason = "network";
+            } else if (lastStatus === 429) {
+                lastReason = "rate-limit";
+            } else if (lastStatus >= 500) {
+                lastReason = "http-" + lastStatus;
+            } else {
+                return { ok: false, status: lastStatus, response: null, xhr: xhr, reason: "http-" + lastStatus };
+            }
+        }
+        if (attempt < attempts) {
+            sleepSync(attempt === 1 ? 350 : 950);
+        }
+    }
+    return { ok: false, status: lastStatus, response: null, xhr: null, reason: lastReason };
+}
+
 function kpse_find_file_impl(nameptr, format, _mustexist) {
     var reqname = UTF8ToString(nameptr);
     if (!reqname || reqname.includes("/")) {
@@ -383,10 +457,6 @@ function kpse_find_file_impl(nameptr, format, _mustexist) {
         return 0;
     }
     var remote_url = self.texlive_endpoint + "pdftex/" + cacheKey;
-    var xhr = new XMLHttpRequest();
-    xhr.open("GET", remote_url, false);
-    try { xhr.timeout = 35000; } catch (_) {}
-    xhr.responseType = "arraybuffer";
     self.postMessage({
         "cmd": "progress",
         "phase": "fetch",
@@ -394,15 +464,10 @@ function kpse_find_file_impl(nameptr, format, _mustexist) {
         "count": self.fetchCount + 1,
         "bytes": self.fetchBytes
     });
-    try {
-        xhr.send();
-    } catch (err) {
-        recordOfflineMiss(reqname);
-        return 0;
-    }
-    if (xhr.status === 200 && xhr.response) {
-        var bytes = new Uint8Array(xhr.response);
-        var fileid = sanitizeCacheFileId(xhr.getResponseHeader("fileid"), cacheKey);
+    var result = fetchSyncWithRetry(remote_url, 3, 28000);
+    if (result.ok && result.response) {
+        var bytes = new Uint8Array(result.response);
+        var fileid = sanitizeCacheFileId(result.xhr.getResponseHeader("fileid"), cacheKey);
         var savepath = TEXCACHEROOT + "/" + fileid;
         ensureParentDir(savepath);
         FS.writeFile(savepath, bytes);
@@ -419,15 +484,17 @@ function kpse_find_file_impl(nameptr, format, _mustexist) {
             "bytes": self.fetchBytes
         });
         return allocate(intArrayFromString(savepath), "i8", ALLOC_NORMAL);
-    } else if (xhr.status === 301 || xhr.status === 404) {
+    } else if (result.status === 301 || result.status === 404) {
         self.texlive404_cache[cacheKey] = 1;
         self.pendingTex404[cacheKey] = 1;
         return 0;
-    } else if (xhr.status === 0) {
+    } else if (result.reason === "offline") {
         recordOfflineMiss(reqname);
         return 0;
+    } else {
+        recordFetchFailure(reqname, result.reason, result.status);
+        return 0;
     }
-    return 0;
 }
 
 function kpse_find_pk_impl(nameptr, dpi) {
@@ -453,10 +520,6 @@ function kpse_find_pk_impl(nameptr, dpi) {
         return 0;
     }
     var remote_url = self.texlive_endpoint + "pdftex/pk/" + cacheKey;
-    var xhr = new XMLHttpRequest();
-    xhr.open("GET", remote_url, false);
-    try { xhr.timeout = 35000; } catch (_) {}
-    xhr.responseType = "arraybuffer";
     self.postMessage({
         "cmd": "progress",
         "phase": "fetch",
@@ -464,15 +527,10 @@ function kpse_find_pk_impl(nameptr, dpi) {
         "count": self.fetchCount + 1,
         "bytes": self.fetchBytes
     });
-    try {
-        xhr.send();
-    } catch (err) {
-        recordOfflineMiss(reqname);
-        return 0;
-    }
-    if (xhr.status === 200 && xhr.response) {
-        var bytes = new Uint8Array(xhr.response);
-        var pkid = sanitizeCacheFileId(xhr.getResponseHeader("pkid"), "pk_" + cacheKey);
+    var result = fetchSyncWithRetry(remote_url, 3, 28000);
+    if (result.ok && result.response) {
+        var bytes = new Uint8Array(result.response);
+        var pkid = sanitizeCacheFileId(result.xhr.getResponseHeader("pkid"), "pk_" + cacheKey);
         var savepath = TEXCACHEROOT + "/" + pkid;
         ensureParentDir(savepath);
         FS.writeFile(savepath, bytes);
@@ -489,15 +547,17 @@ function kpse_find_pk_impl(nameptr, dpi) {
             "bytes": self.fetchBytes
         });
         return allocate(intArrayFromString(savepath), "i8", ALLOC_NORMAL);
-    } else if (xhr.status === 301 || xhr.status === 404) {
+    } else if (result.status === 301 || result.status === 404) {
         self.pk404_cache[cacheKey] = 1;
         self.pendingPk404[cacheKey] = 1;
         return 0;
-    } else if (xhr.status === 0) {
+    } else if (result.reason === "offline") {
         recordOfflineMiss(reqname);
         return 0;
+    } else {
+        recordFetchFailure(reqname, result.reason, result.status);
+        return 0;
     }
-    return 0;
 }
 
 var moduleOverrides = Object.assign({}, Module);

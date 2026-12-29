@@ -30,10 +30,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y patchelf binutils zip
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v6
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Install Production JS Dependencies
         run: npm install --omit=dev --no-audit --no-fund

@@ -1672,6 +1672,8 @@
     holder.innerHTML = '<span style="color:#64748b;font-size:12px;">Compiling graph...</span>';
     capLine.innerHTML = gConfig.wrapper === 'figure' && gConfig.caption ? `<b>Figure 1:</b> ${esc(gConfig.caption)}` : '';
 
+    let doc = null;
+    let page = null;
     try {
       const mainFile = document.getElementById('mainFileSelect')?.value || 'main.tex';
       const res = await fetch(`/api/projects/${encodeURIComponent(currentProject)}/tikz-sandbox`, {
@@ -1686,8 +1688,8 @@
         holder.innerHTML = `<pre style="color:#b91c1c;font-size:11px;white-space:pre-wrap;max-height:180px;overflow:auto;width:100%;">${esc(data.log || data.error || 'Compile failed')}</pre>`;
         return;
       }
-      const doc = await pdfjsLib.getDocument(data.pdfUrl).promise;
-      const page = await doc.getPage(1);
+      doc = await pdfjsLib.getDocument(data.pdfUrl).promise;
+      page = await doc.getPage(1);
       const vp = page.getViewport({ scale: 1.55 });
       const dpr = Math.min(3, Math.max(2.25, (window.devicePixelRatio || 1) * 1.5));
       const cv = document.createElement('canvas');
@@ -1707,6 +1709,9 @@
     } catch (err) {
       st.style.color = '#fca5a5';
       st.textContent = 'Error: ' + err.message;
+    } finally {
+      try { page?.cleanup?.(); } catch {}
+      try { doc?.destroy?.(); } catch {}
     }
   }
 
@@ -2023,7 +2028,11 @@
         logEl.textContent = data.log || data.error || 'TikZ compilation failed.'; logEl.classList.add('open'); return;
       }
       badge.style.color = 'var(--success)'; badge.textContent = `Rendered in ${(data.durationMs / 1000).toFixed(1)}s`;
+      const prevDoc = sbPdfDoc;
       sbPdfDoc = await pdfjsLib.getDocument(data.pdfUrl).promise;
+      if (prevDoc && prevDoc !== sbPdfDoc) {
+        try { prevDoc.destroy(); } catch {}
+      }
       await renderSandboxCanvas();
     } catch (err) {
       badge.style.color = 'var(--danger)'; badge.textContent = 'Error'; logEl.textContent = err.message; logEl.classList.add('open');

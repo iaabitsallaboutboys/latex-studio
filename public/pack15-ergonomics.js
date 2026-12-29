@@ -326,7 +326,7 @@
 
   document.addEventListener('click', (e) => {
     if (!exportMenu.contains(e.target) && !e.target.closest('#unifiedExportBtn')) exportMenu.classList.remove('open');
-    if (!histMenu.contains(e.target) && !e.target.closest('#unifiedHistBtn')) histMenu.classList.remove('open');
+    if (!histMenu.contains(e.target) && !e.target.closest('#unifiedHistBtn') && !e.target.closest('#mobileOverflowBtn') && !e.target.closest('#mobileOverflowMenu')) histMenu.classList.remove('open');
   });
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus(); }, true);
 
@@ -503,13 +503,17 @@
     if (snapHistBtn) snapHistBtn.classList.add('erg-delegated-hidden');
     if (collabHistBtn) collabHistBtn.classList.add('erg-delegated-hidden');
 
-    // Reorder Top-Right Header cleanly: [Layout] [Logs] | [History] [Export ▾] [Share] | [Theme] [Settings] [✦ AI]
+    // Reorder Top-Right Header cleanly: [Layout] [Logs] | [History] [Export ▾] [Share] | [Theme] [Settings] [✦ AI] [NetPill] [Files] [⋯]
+    const netPillEl = document.getElementById('lsNetPill');
+    const toggleSideEl = document.getElementById('toggleSideBtn');
+    const mobileOvEl = document.getElementById('mobileOverflowBtn');
     const hdrOrdered = [
       layoutBtn, logsBtn,
       makeSep('ergHdrSep1'),
       unifiedHistBtn, unifiedExportBtn, shareBtn,
       makeSep('ergHdrSep2'),
-      themeBtn, settingsBtn, aiBtn
+      themeBtn, settingsBtn, aiBtn,
+      netPillEl, toggleSideEl, mobileOvEl
     ].filter(Boolean);
 
     for (const el of hdrOrdered) {

@@ -126,7 +126,8 @@ function resolveInProject(project, relPath) {
 // Fast cached internet reachability check (used by top-bar indicator & offline compile gate)
 const NET_PROBE_URLS = [
   'https://connectivitycheck.gstatic.com/generate_204',
-  'https://github.com/robots.txt'
+  'https://github.com/robots.txt',
+  'https://api.github.com'
 ];
 let lastNetResult = null;
 let inFlightNetCheck = null;
@@ -142,7 +143,7 @@ async function probeUrlReachable(url, timeoutMs) {
   }
 }
 
-async function checkInternetReachable(forceFresh = false, timeoutMs = 2200) {
+async function checkInternetReachable(forceFresh = false, timeoutMs = 3500) {
   const now = Date.now();
   if (!forceFresh && lastNetResult && (now - lastNetResult.checkedAt < 6000)) {
     return lastNetResult;
@@ -247,10 +248,18 @@ Hello, LaTeX!
 `
 };
 
-if (fs.readdirSync(PROJECTS_DIR).length === 0) {
+const PROJECTS_INIT_MARKER = path.join(PROJECTS_DIR, '.projects_initialized');
+const existingProjectDirs = fs.readdirSync(PROJECTS_DIR, { withFileTypes: true })
+  .filter(d => d.isDirectory() && !d.name.startsWith('.'));
+if (existingProjectDirs.length > 0) {
+  try {
+    if (!fs.existsSync(PROJECTS_INIT_MARKER)) fs.writeFileSync(PROJECTS_INIT_MARKER, String(Date.now()));
+  } catch {}
+} else if (!fs.existsSync(PROJECTS_INIT_MARKER)) {
   const starter = path.join(PROJECTS_DIR, 'Welcome_Beamer');
   fs.mkdirSync(starter, { recursive: true });
   fs.writeFileSync(path.join(starter, 'main.tex'), TEMPLATES.beamer);
+  try { fs.writeFileSync(PROJECTS_INIT_MARKER, String(Date.now())); } catch {}
 }
 
 app.use('/files', (req, res, next) => {

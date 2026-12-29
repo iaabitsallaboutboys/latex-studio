@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const CACHE_VERSION = 'lotusx-full-pwa-v15-1.1.4';
+const CACHE_VERSION = 'lotusx-full-pwa-v16-1.1.5';
 
 const PRECACHE_URLS = [
   "./",
@@ -176,7 +176,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(
-        keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k))
+        keys.filter((k) => k.startsWith('lotusx-full-pwa-') && k !== CACHE_VERSION).map((k) => caches.delete(k))
       ))
       .then(() => self.clients.claim())
   );

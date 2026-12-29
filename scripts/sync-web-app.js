@@ -335,9 +335,9 @@ function patchPackFiles() {
   const studioProPath = path.join(OUT_DIR, 'studio-pro.js');
   if (fs.existsSync(studioProPath)) {
     let s = fs.readFileSync(studioProPath, 'utf8');
-    s = s.replaceAll("'/favicon.svg?v=1.1.4'", "'./favicon.svg?v=1.1.4'");
-    s = s.replaceAll("'/logo.svg?v=1.1.4'", "'./logo.svg?v=1.1.4'");
-    s = s.replaceAll('"/logo.svg?v=1.1.4"', '"./logo.svg?v=1.1.4"');
+    s = s.replaceAll("'/favicon.svg?v=1.1.5'", "'./favicon.svg?v=1.1.5'");
+    s = s.replaceAll("'/logo.svg?v=1.1.5'", "'./logo.svg?v=1.1.5'");
+    s = s.replaceAll('"/logo.svg?v=1.1.5"', '"./logo.svg?v=1.1.5"');
     s = s.replace(
       'window.location.href = `/api/projects/${encodeURIComponent(p.name)}/export-zip`;',
       'window.__lsWebDownload(`/api/projects/${encodeURIComponent(p.name)}/export-zip`, `${p.name}.zip`);'
@@ -348,8 +348,8 @@ function patchPackFiles() {
   const p19Path = path.join(OUT_DIR, 'pack19-transitions-root.js');
   if (fs.existsSync(p19Path)) {
     let s = fs.readFileSync(p19Path, 'utf8');
-    s = s.replaceAll('"/logo.svg?v=1.1.4"', '"./logo.svg?v=1.1.4"');
-    s = s.replaceAll("'/logo.svg?v=1.1.4'", "'./logo.svg?v=1.1.4'");
+    s = s.replaceAll('"/logo.svg?v=1.1.5"', '"./logo.svg?v=1.1.5"');
+    s = s.replaceAll("'/logo.svg?v=1.1.5'", "'./logo.svg?v=1.1.5'");
     fs.writeFileSync(p19Path, s, 'utf8');
   }
 
@@ -416,19 +416,19 @@ function writeManifest() {
     categories: ['productivity', 'education', 'utilities'],
     icons: [
       {
-        src: './icon-192.png?v=1.1.4',
+        src: './icon-192.png?v=1.1.5',
         sizes: '192x192',
         type: 'image/png',
         purpose: 'any maskable'
       },
       {
-        src: './icon-512.png?v=1.1.4',
+        src: './icon-512.png?v=1.1.5',
         sizes: '512x512',
         type: 'image/png',
         purpose: 'any maskable'
       },
       {
-        src: './logo.svg?v=1.1.4',
+        src: './logo.svg?v=1.1.5',
         sizes: 'any',
         type: 'image/svg+xml',
         purpose: 'any'
@@ -462,7 +462,7 @@ function writeServiceWorker() {
  */
 'use strict';
 
-const CACHE_VERSION = 'lotusx-full-pwa-v15-1.1.4';
+const CACHE_VERSION = 'lotusx-full-pwa-v16-1.1.5';
 
 const PRECACHE_URLS = ${JSON.stringify(precacheUrls, null, 2)};
 
@@ -484,7 +484,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(
-        keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k))
+        keys.filter((k) => k.startsWith('lotusx-full-pwa-') && k !== CACHE_VERSION).map((k) => caches.delete(k))
       ))
       .then(() => self.clients.claim())
   );

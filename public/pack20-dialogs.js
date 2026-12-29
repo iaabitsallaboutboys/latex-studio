@@ -455,6 +455,38 @@
   window.lsPrompt = (msg, defVal = '', opts) => showDialog('prompt', msg, defVal, opts);
   window.lsAlert = (msg, opts) => showDialog('alert', msg, '', opts);
 
+  window.lsConfirmHomeExit = async function (dirty = false) {
+    if (dirty) {
+      const choice = await showDialog(
+        'choice',
+        'Save your work before leaving, or discard unsaved edits.',
+        '',
+        {
+          title: 'You have unsaved changes. Return to Home Dashboard?',
+          tone: 'warn',
+          okText: 'Save & Go Home',
+          altText: 'Discard & Go Home',
+          cancelText: 'Cancel'
+        }
+      );
+      if (choice === 'ok') return 'save';
+      if (choice === 'alt') return 'discard';
+      return 'cancel';
+    }
+    const ok = await showDialog(
+      'confirm',
+      'Leave the editor and return to your project dashboard?',
+      '',
+      {
+        title: 'Return to Home Dashboard?',
+        tone: 'info',
+        okText: 'Go to Home',
+        cancelText: 'Stay in Editor'
+      }
+    );
+    return ok ? 'go' : 'cancel';
+  };
+
   // Also catch any remaining direct window.alert calls seamlessly
   window.alert = (msg) => { window.lsAlert(msg); };
 })();

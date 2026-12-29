@@ -693,9 +693,11 @@
   async function openHistoryModal() {
     if (!currentProject) return;
     activeDiffFile = currentFile;
+    modalBg.style.zIndex = '255';
     modalBg.classList.add('open');
     await refreshSnapshots();
   }
+  window.openHistoryModal = openHistoryModal;
 
   document.getElementById('histCloseBtn').onclick = () => modalBg.classList.remove('open');
   modalBg.addEventListener('click', (e) => { if (e.target === modalBg) modalBg.classList.remove('open'); });

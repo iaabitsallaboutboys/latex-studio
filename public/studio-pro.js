@@ -791,7 +791,7 @@
     const fav = document.createElement('link');
     fav.rel = 'icon';
     fav.type = 'image/svg+xml';
-    fav.href = '/favicon.svg?v=1.1.4';
+    fav.href = '/favicon.svg?v=1.1.5';
     document.head.appendChild(fav);
   }
 
@@ -1138,7 +1138,7 @@
   gModalBg.innerHTML = `
     <div class="modal gset-modal">
       <div class="gset-head">
-        <h3>General Settings <span class="gset-ver-badge">v1.1.4</span></h3>
+        <h3>General Settings <span class="gset-ver-badge">v1.1.5</span></h3>
         <button id="gsetCloseBtn" class="icon-btn" title="Close">
           <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
@@ -1242,7 +1242,11 @@
             <span id="gsetStorageStatus" style="font-size:11.3px;color:var(--muted);min-height:14px;"></span>
           </div>
           <div style="border-top:1px solid var(--border);margin-top:8px;padding-top:10px;display:flex;flex-direction:column;gap:8px;">
-            <div style="font-size:12px;font-weight:650;color:var(--text);">Local Full Backup (.json)</div>
+            <div style="font-size:12px;font-weight:650;color:var(--text);">Storage Protection &amp; Local Backup</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);">
+              <span id="gsetPersistStatus" style="font-size:11.6px;font-weight:600;color:var(--muted);">Storage: Checking…</span>
+              <button id="gsetBackupAllZipBtn" type="button" class="ghost-btn" style="height:28px;font-size:11.5px;">Backup All Projects (.zip)</button>
+            </div>
             <div style="font-size:11.5px;color:var(--muted);line-height:1.45;">Save or restore all local projects, templates, snippets, and settings in a single <code>.json</code> file on your device so clearing browser cache never causes data loss.</div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button id="gsetExportJsonBackupBtn" type="button" class="primary" style="height:32px;font-size:12px;">Export Full Backup (.json)</button>
@@ -1485,7 +1489,7 @@
       const payload = {
         format: 'lotusx-studio-backup-v1',
         app: 'LoTusX Studio',
-        version: '1.1.4',
+        version: '1.1.5',
         exportedAt: new Date().toISOString(),
         projects: Array.isArray(d.projects) ? d.projects : [],
         templates: Array.isArray(d.templates) ? d.templates : [],
@@ -1741,6 +1745,39 @@
       const cat = window.getAiModelsCatalog();
       if (cat && cat.currentModel) applyModelCfg(cat.currentModel);
     }
+    const persistEl = document.getElementById('gsetPersistStatus');
+    if (persistEl) {
+      if (typeof window.__lsGetStorageStatus === 'function') {
+        persistEl.textContent = 'Storage: Checking…';
+        persistEl.style.color = 'var(--muted)';
+        window.__lsGetStorageStatus().then((st) => {
+          if (st && st.persisted) {
+            persistEl.textContent = 'Storage: Persistent (Protected)';
+            persistEl.style.color = '#10b981';
+          } else {
+            persistEl.textContent = 'Browser-Managed — Backup recommended';
+            persistEl.style.color = '#f59e0b';
+          }
+        }).catch(() => {
+          persistEl.textContent = 'Browser-Managed — Backup recommended';
+          persistEl.style.color = '#f59e0b';
+        });
+      } else {
+        persistEl.textContent = 'Local Device Storage (Protected)';
+        persistEl.style.color = '#10b981';
+      }
+    }
+    const zipBackupBtn = document.getElementById('gsetBackupAllZipBtn');
+    if (zipBackupBtn && !zipBackupBtn.dataset.wired) {
+      zipBackupBtn.dataset.wired = '1';
+      zipBackupBtn.onclick = () => {
+        if (typeof window.__lsWebDownload === 'function') {
+          window.__lsWebDownload('/api/workspace/backup', 'LoTusX_Studio_Backup.zip');
+        } else {
+          window.location.href = '/api/workspace/backup';
+        }
+      };
+    }
     refreshStorageStats();
     gModalBg.classList.add('open');
   }
@@ -1758,7 +1795,7 @@
   homeEl.innerHTML = `
     <div class="home-topbar">
       <div class="home-brand">
-        <span class="brand-mark" style="width:30px;height:30px;border-radius:8px;"><img src="/logo.svg?v=1.1.4" alt="LoTusX Studio" width="30" height="30" /></span>
+        <span class="brand-mark" style="width:30px;height:30px;border-radius:8px;"><img src="/logo.svg?v=1.1.5" alt="LoTusX Studio" width="30" height="30" /></span>
         <div class="brand-stack">
           <span style="font-size:15px;font-weight:700;letter-spacing:-0.02em;color:var(--text);">LoTusX Studio</span>
           <span class="brand-by" style="font-size:10.5px;">by Lanzilotus</span>
@@ -2005,6 +2042,10 @@
     return thumbDbPromise;
   }
 
+  function isValidThumbDataUrl(dataUrl) {
+    return typeof dataUrl === 'string' && dataUrl.startsWith('data:image/') && dataUrl.length > 500;
+  }
+
   async function hydrateThumbCache() {
     if (homeThumbsHydrated) return;
     homeThumbsHydrated = true;
@@ -2013,15 +2054,17 @@
       if (db) {
         await new Promise((resolve) => {
           try {
-            const tx = db.transaction(THUMB_STORE, 'readonly');
+            const tx = db.transaction(THUMB_STORE, 'readwrite');
             const st = tx.objectStore(THUMB_STORE);
             const req = st.getAll();
             req.onsuccess = () => {
               const rows = Array.isArray(req.result) ? req.result : [];
               rows.sort((a, b) => (a.ts || 0) - (b.ts || 0));
               for (const row of rows.slice(-THUMB_MAX_ENTRIES)) {
-                if (row && row.key && row.dataUrl) {
+                if (row && row.key && isValidThumbDataUrl(row.dataUrl)) {
                   pdfThumbCache.set(row.key, row.dataUrl);
+                } else if (row && row.key) {
+                  try { st.delete(row.key); } catch {}
                 }
               }
               resolve();
@@ -2036,7 +2079,7 @@
   }
 
   async function persistThumbEntry(key, projectName, dataUrl) {
-    if (!key || !dataUrl) return;
+    if (!key || !isValidThumbDataUrl(dataUrl)) return;
     try {
       const db = await openThumbDb();
       if (!db) return;
@@ -2076,11 +2119,7 @@
       pumpThumbQueue();
     };
 
-    if (delayMs > 0) {
-      thumbPumpTimer = setTimeout(run, delayMs);
-    } else {
-      run();
-    }
+    thumbPumpTimer = setTimeout(run, Math.max(0, delayMs));
   }
 
   function getDocTypeIconSvg(docType) {
@@ -2166,7 +2205,7 @@
   }
 
   function cacheThumbDataUrl(cacheKey, projectName, dataUrl) {
-    if (!cacheKey || !dataUrl) return;
+    if (!cacheKey || !isValidThumbDataUrl(dataUrl)) return;
     if (pdfThumbCache.size >= THUMB_MAX_ENTRIES) {
       const firstKey = pdfThumbCache.keys().next().value;
       if (firstKey) pdfThumbCache.delete(firstKey);
@@ -2216,9 +2255,15 @@
     const mountImg = (dataUrl) => {
       const img = document.createElement('img');
       img.className = 'proj-thumb-img loaded';
-      img.src = dataUrl;
       img.alt = '';
       img.decoding = 'async';
+      img.onerror = () => {
+        pdfThumbCache.delete(cacheKey);
+        failedThumbKeys.add(cacheKey);
+        img.remove();
+        attachEmptyFallback(null, thumb, meta);
+      };
+      img.src = dataUrl;
       if (slotEl.parentNode) slotEl.replaceWith(img);
       else if (thumb && !thumb.querySelector('.proj-thumb-img')) {
         const badge = thumb.querySelector('.proj-badge');
@@ -2229,8 +2274,12 @@
     };
 
     if (pdfThumbCache.has(cacheKey)) {
-      mountImg(pdfThumbCache.get(cacheKey));
-      return;
+      const cachedUrl = pdfThumbCache.get(cacheKey);
+      if (isValidThumbDataUrl(cachedUrl)) {
+        mountImg(cachedUrl);
+        return;
+      }
+      pdfThumbCache.delete(cacheKey);
     }
     if (failedThumbKeys.has(cacheKey) || typeof pdfjsLib === 'undefined') {
       attachEmptyFallback(slotEl, thumb, meta);
@@ -2258,7 +2307,12 @@
       ctx.fillRect(0, 0, offCanvas.width, offCanvas.height);
       await page.render({ canvasContext: ctx, viewport: vp }).promise;
       if (gen !== currentThumbGen || !slotEl.isConnected) return;
-      const dataUrl = offCanvas.toDataURL('image/jpeg', 0.80);
+      const dataUrl = offCanvas.toDataURL('image/jpeg', 0.82);
+      if (!isValidThumbDataUrl(dataUrl)) {
+        failedThumbKeys.add(cacheKey);
+        attachEmptyFallback(slotEl, thumb, meta);
+        return;
+      }
       cacheThumbDataUrl(cacheKey, projectName, dataUrl);
       mountImg(dataUrl);
     } catch {
@@ -2450,6 +2504,8 @@
       homeReadyTimer = setTimeout(() => emitHomeThumbsReady(), 5000);
     }
 
+    const pendingThumbJobs = [];
+
     list.forEach((p, idx) => {
       const tInfo = formatTimeLabel(p, localOpened);
       const cacheKey = makeThumbKey(p);
@@ -2472,15 +2528,20 @@
           const slot = document.createElement('div');
           slot.className = 'proj-thumb-slot';
           thumb.appendChild(slot);
-          queuePdfThumb(slot, p.pdfUrl, 340, {
-            thumb,
-            cacheKey,
-            projectName: p.name,
-            docType: p.docType || 'LaTeX',
-            project: p,
-            isRow: false,
-            eager: isEager,
-            onDone: isEager ? onFirstRowDone : undefined
+          pendingThumbJobs.push({
+            slot,
+            url: p.pdfUrl,
+            targetWidth: 340,
+            meta: {
+              thumb,
+              cacheKey,
+              projectName: p.name,
+              docType: p.docType || 'LaTeX',
+              project: p,
+              isRow: false,
+              eager: isEager,
+              onDone: isEager ? onFirstRowDone : undefined
+            }
           });
         } else {
           thumb.appendChild(createEmptyPaperPreview(p, false));
@@ -2534,15 +2595,20 @@
           const slot = document.createElement('div');
           slot.className = 'proj-thumb-slot';
           thumb.appendChild(slot);
-          queuePdfThumb(slot, p.pdfUrl, 140, {
-            thumb,
-            cacheKey,
-            projectName: p.name,
-            docType: p.docType || 'LaTeX',
-            project: p,
-            isRow: true,
-            eager: isEager,
-            onDone: isEager ? onFirstRowDone : undefined
+          pendingThumbJobs.push({
+            slot,
+            url: p.pdfUrl,
+            targetWidth: 140,
+            meta: {
+              thumb,
+              cacheKey,
+              projectName: p.name,
+              docType: p.docType || 'LaTeX',
+              project: p,
+              isRow: true,
+              eager: isEager,
+              onDone: isEager ? onFirstRowDone : undefined
+            }
           });
         } else {
           thumb.appendChild(createEmptyPaperPreview(p, true));
@@ -2581,6 +2647,9 @@
     });
 
     body.appendChild(container);
+    for (const job of pendingThumbJobs) {
+      queuePdfThumb(job.slot, job.url, job.targetWidth, job.meta);
+    }
   }
 
   // Fallback loader if /api/projects-summary is ever unavailable
@@ -2676,11 +2745,24 @@
     if (_openingHome) return;
     _openingHome = true;
     try {
-      if (typeof isDirty !== 'undefined' && isDirty && typeof window.confirmUnsavedChanges === 'function') {
-        const ok = await window.confirmUnsavedChanges('returning to Home');
-        if (!ok) return;
-      } else if (typeof isDirty !== 'undefined' && isDirty) {
-        await doManualSave();
+      const preConfirmed = Boolean(window.__lsHomeExitConfirmed);
+      window.__lsHomeExitConfirmed = false;
+      const dirty = typeof isDirty !== 'undefined' && Boolean(isDirty);
+      if (!preConfirmed) {
+        if (typeof window.lsConfirmHomeExit === 'function') {
+          const res = await window.lsConfirmHomeExit(dirty);
+          if (res === 'cancel') return;
+          if (res === 'save' && typeof doManualSave === 'function') {
+            await doManualSave();
+          } else if (res === 'discard' && typeof isDirty !== 'undefined') {
+            isDirty = false;
+          }
+        } else if (dirty && typeof window.confirmUnsavedChanges === 'function') {
+          const ok = await window.confirmUnsavedChanges('returning to Home');
+          if (!ok) return;
+        } else if (dirty) {
+          await doManualSave();
+        }
       }
       if (typeof currentProject !== 'undefined' && currentProject) {
         window.__lsLastHomeProject = currentProject;

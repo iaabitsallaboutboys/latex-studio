@@ -682,13 +682,51 @@
     };
   }
 
+  let storagePersistedState = null;
+
+  async function requestPersistentStorage() {
+    try {
+      if (navigator.storage && typeof navigator.storage.persisted === 'function') {
+        let persisted = await navigator.storage.persisted();
+        if (!persisted && typeof navigator.storage.persist === 'function') {
+          persisted = await navigator.storage.persist();
+        }
+        storagePersistedState = Boolean(persisted);
+        return storagePersistedState;
+      }
+    } catch {}
+    storagePersistedState = false;
+    return false;
+  }
+
+  global.__lsGetStorageStatus = async function () {
+    let persisted = storagePersistedState;
+    let usageBytes = 0;
+    let quotaBytes = 0;
+    try {
+      if (navigator.storage && typeof navigator.storage.persisted === 'function') {
+        persisted = await navigator.storage.persisted();
+        storagePersistedState = Boolean(persisted);
+      }
+      if (navigator.storage && typeof navigator.storage.estimate === 'function') {
+        const est = await navigator.storage.estimate();
+        usageBytes = est && typeof est.usage === 'number' ? est.usage : 0;
+        quotaBytes = est && typeof est.quota === 'number' ? est.quota : 0;
+      }
+    } catch {}
+    return { persisted: Boolean(persisted), usageBytes, quotaBytes, mode: 'web' };
+  };
+
   async function ensureInitialized() {
     if (initPromise) return initPromise;
     initPromise = (async () => {
       await openFsDb();
+      requestPersistentStorage().catch(() => {});
       const seeded = await kvGet('seeded_v1', false);
       const existing = await listProjectsRaw();
-      if (!seeded && existing.length === 0) {
+      if (existing.length > 0) {
+        if (!seeded) await kvSet('seeded_v1', true);
+      } else if (!seeded) {
         let migratedCount = 0;
         // Migrate any existing projects from legacy mini docs/app IndexedDB (LotusDB)
         if (global.LotusDB && typeof global.LotusDB.listProjects === 'function') {
@@ -725,8 +763,8 @@
           const { rich, basic } = getTemplatesSource();
           const beamerFiles = rich.beamer_defense || (basic.beamer ? { 'main.tex': basic.beamer } : fallbackTemplate('Welcome Beamer'));
           const articleFiles = rich.academic_article || (basic.article ? { 'main.tex': basic.article } : fallbackTemplate('Welcome Article'));
-          await createProjectWithFiles('Welcome_Beamer', beamerFiles, { allowOverwrite: true, lastOpenedAt: Date.now() });
-          await createProjectWithFiles('Welcome_Article', articleFiles, { allowOverwrite: true, lastOpenedAt: Date.now() - 1000 });
+          await createProjectWithFiles('Welcome_Beamer', beamerFiles, { allowOverwrite: false, lastOpenedAt: Date.now() });
+          await createProjectWithFiles('Welcome_Article', articleFiles, { allowOverwrite: false, lastOpenedAt: Date.now() - 1000 });
         }
 
         await kvSet('seeded_v1', true);
@@ -1760,16 +1798,16 @@
 
     // ----- /api/studio/* -----
     if (pathname === '/api/studio/version') {
-      return jsonResponse({ ok: true, version: '1.1.4', versionName: '1.1.4', webMode: true });
+      return jsonResponse({ ok: true, version: '1.1.5', versionName: '1.1.5', webMode: true });
     }
     if (pathname === '/api/studio/check-update') {
       return jsonResponse({
         ok: true,
         reachable: true,
         hasUpdate: false,
-        currentVersion: '1.1.4',
-        current: { versionName: '1.1.4', versionCode: 114 },
-        remote: { versionName: '1.1.4', versionCode: 114 }
+        currentVersion: '1.1.5',
+        current: { versionName: '1.1.5', versionCode: 115 },
+        remote: { versionName: '1.1.5', versionCode: 115 }
       });
     }
     if (pathname === '/api/studio/diag') {
@@ -2354,7 +2392,7 @@
         ok: true,
         format: 'lotusx-studio-backup-v1',
         app: 'LoTusX Studio',
-        version: '1.1.4',
+        version: '1.1.5',
         exportedAt: new Date().toISOString(),
         projects,
         templates,
@@ -3349,6 +3387,16 @@
 
           refreshWasmBadge();
           const hasMisses = Array.isArray(res.offlineMisses) && res.offlineMisses.length > 0;
+          const hasFetchFailures = Array.isArray(res.fetchFailures) && res.fetchFailures.length > 0;
+          const needsOnline = hasMisses || hasFetchFailures;
+          const missingResources = hasMisses
+            ? res.offlineMisses
+            : (hasFetchFailures ? res.fetchFailures.map((f) => f.file) : []);
+          const fallbackReason = res.isTrulyOffline
+            ? 'Required LaTeX packages are not cached offline yet.'
+            : (hasFetchFailures
+              ? `Timed out or failed fetching ${res.fetchFailures.slice(0, 3).map((f) => `${f.file} (${f.reason})`).join(', ')} — tap Retry.`
+              : 'Required LaTeX packages could not be downloaded yet.');
           return jsonResponse({
             ok: false,
             mode: compileMode,
@@ -3360,10 +3408,12 @@
             pdfName: posixBasename(pdfRel),
             actualMainFile: mainFile,
             autoSwitchedFrom,
-            needsOnline: hasMisses,
-            missingPackages: res.offlineMisses || [],
-            missingResources: res.offlineMisses || [],
-            offlineReason: hasMisses ? (res.offlineHelp || 'Required LaTeX packages are not cached offline yet.') : '',
+            needsOnline,
+            isTrulyOffline: Boolean(res.isTrulyOffline),
+            fetchFailures: res.fetchFailures || [],
+            missingPackages: missingResources,
+            missingResources,
+            offlineReason: needsOnline ? (res.offlineHelp || fallbackReason) : '',
             turbo: { durationMs: res.durationMs, modeLabel, cacheHit: false, passes: res.passes || 1, downloadedPkgs: res.fetchedCount || 0, engine: 'wasm-pdftex' }
           });
         } catch (err) {
@@ -4083,10 +4133,20 @@
           }
         }, 850);
       } catch (err) {
-        txtEl.textContent = 'Download interrupted: ' + (err && err.message ? err.message : String(err));
+        let savedInfo = '';
+        if (global.LotusDB) {
+          try {
+            const st = await global.LotusDB.getTexCacheStats();
+            const mb = (st.totalBytes / (1024 * 1024)).toFixed(1);
+            metaEl.textContent = `${st.fileCount} files · ${mb} MB`;
+            if (st.fileCount > 0) savedInfo = ` (${st.fileCount} files already saved)`;
+          } catch {}
+        }
+        const msg = err && err.message ? err.message : String(err);
+        txtEl.textContent = msg + savedInfo;
         startBtn.disabled = false;
         skipBtn.disabled = false;
-        startBtn.textContent = 'Retry Download';
+        startBtn.textContent = 'Retry Missing Files';
       }
     };
 

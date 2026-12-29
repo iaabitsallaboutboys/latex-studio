@@ -276,6 +276,7 @@
       return new Promise((resolve, reject) => {
         let settled = false;
         let lastOfflineMisses = [];
+        let lastFetchFailures = [];
 
         const cleanup = () => {
           this.worker?.removeEventListener('message', onMsg);
@@ -308,6 +309,12 @@
             }
             return;
           }
+          if (d.cmd === 'fetch-failure') {
+            if (d.file && !lastFetchFailures.some((f) => f.file === d.file)) {
+              lastFetchFailures.push({ file: d.file, reason: d.reason || 'network', status: d.status || 0 });
+            }
+            return;
+          }
           if (d.cmd === 'compile') {
             if (settled) return;
             settled = true;
@@ -321,7 +328,10 @@
               fetchedBytes: d.fetchedBytes || 0,
               offlineMisses: Array.isArray(d.offlineMisses) && d.offlineMisses.length
                 ? d.offlineMisses
-                : lastOfflineMisses
+                : lastOfflineMisses,
+              fetchFailures: Array.isArray(d.fetchFailures) && d.fetchFailures.length
+                ? d.fetchFailures
+                : lastFetchFailures
             });
           }
         };
@@ -420,13 +430,25 @@
         const durationMs = Math.round(performance.now() - t0);
         const parsed = parseLatexLog(res.log);
 
-        // Build clear offline diagnostic if compile failed due to uncached packages while offline
+        // Build clear diagnostic distinguishing true offline vs transient CDN failure
+        const offlineMisses = Array.isArray(res.offlineMisses) ? res.offlineMisses : [];
+        const fetchFailures = Array.isArray(res.fetchFailures) ? res.fetchFailures : [];
+        const isTrulyOffline = this.offlineOnly || (typeof navigator !== 'undefined' && navigator.onLine === false);
         let offlineHelp = '';
-        if (!res.ok && res.offlineMisses && res.offlineMisses.length > 0) {
-          const sample = res.offlineMisses.slice(0, 4).join(', ');
+        if (!res.ok && offlineMisses.length > 0 && isTrulyOffline) {
+          const sample = offlineMisses.slice(0, 4).join(', ');
           offlineHelp =
             `Offline: missing uncached TeX Live file(s) (${sample}). ` +
-            'Connect to the internet once and compile (or run "Cache Starter Pack" in Settings) to save them on this device for offline use.';
+            'Connect to the internet once and retry (or run "Cache Starter Pack" in Settings) to save them for offline use.';
+        } else if (!res.ok && fetchFailures.length > 0) {
+          const sample = fetchFailures.slice(0, 3).map((f) => `${f.file} (${f.reason})`).join(', ');
+          offlineHelp =
+            `Timed out or failed fetching ${sample} from TeX Live CDN — tap Retry to resume ` +
+            (newlyCached > 0 ? `(${newlyCached} already-downloaded files were saved).` : '(already-cached files remain saved).');
+        } else if (!res.ok && offlineMisses.length > 0) {
+          const sample = offlineMisses.slice(0, 4).join(', ');
+          offlineHelp =
+            `Could not download TeX Live file(s) (${sample}). Tap Retry to try again — already-cached files remain saved.`;
         }
 
         // If the WASM module aborted (status -254), terminate so next compile spawns a clean worker
@@ -455,13 +477,79 @@
           fetchedCount: res.fetchedCount,
           fetchedBytes: res.fetchedBytes,
           newlyCached,
-          offlineMisses: res.offlineMisses || [],
+          offlineMisses,
+          fetchFailures,
+          isTrulyOffline,
           offlineHelp
         };
       } catch (err) {
         this.terminate();
         throw err;
       }
+    }
+
+    /**
+     * Controlled parallel prefetch helper with exponential backoff and generous timeout.
+     */
+    async prefetchTexUrls(urls, opts = {}) {
+      const list = Array.isArray(urls) ? urls.filter(Boolean) : [];
+      const concurrency = Math.max(1, Math.min(4, opts.concurrency || 4));
+      const retries = Math.max(1, opts.retries || 3);
+      const timeoutMs = opts.timeoutMs || 28000;
+      const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
+      const backoffs = [400, 1200, 2800];
+
+      let nextIdx = 0;
+      let done = 0;
+      const succeeded = [];
+      const failed = [];
+
+      const fetchOne = async (url) => {
+        let lastErr = 'network';
+        for (let attempt = 1; attempt <= retries; attempt++) {
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            lastErr = 'offline';
+            break;
+          }
+          const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+          const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+          try {
+            const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+            if (res.ok) {
+              succeeded.push(url);
+              return true;
+            }
+            if (res.status === 404) {
+              lastErr = 'not-found (HTTP 404)';
+              break;
+            }
+            lastErr = `HTTP ${res.status}`;
+          } catch (err) {
+            lastErr = err && err.name === 'AbortError' ? 'timeout' : ((err && err.message) || 'network');
+          } finally {
+            if (timer) clearTimeout(timer);
+          }
+          if (attempt < retries) {
+            await new Promise((r) => setTimeout(r, backoffs[attempt - 1] || 2800));
+          }
+        }
+        failed.push({ url, reason: lastErr });
+        return false;
+      };
+
+      const workers = Array.from({ length: Math.min(concurrency, list.length) }, async () => {
+        while (nextIdx < list.length) {
+          const i = nextIdx++;
+          const url = list[i];
+          await fetchOne(url);
+          done++;
+          if (onProgress) {
+            try { onProgress({ done, total: list.length, url, succeeded: succeeded.length, failed: failed.length }); } catch (_) {}
+          }
+        }
+      });
+      await Promise.all(workers);
+      return { succeeded, failed };
     }
 
     async clearTexCache() {
@@ -485,30 +573,74 @@
     /**
      * Pre-warm IndexedDB with all TeX Live files needed by Article, Beamer, and Math Notes
      * so users can compile all starter templates 100% offline in Airplane Mode.
+     * Preserves all already-downloaded files on partial failure.
      */
     async prewarmStarterTemplates(onStep) {
       const ids = ['article', 'beamer', 'math_notes'];
       let totalCached = 0;
+      const cachedTemplates = [];
+      const missingTemplates = [];
+      const missingFiles = [];
+      let lastReason = '';
+      let isOffline = false;
+
       for (let i = 0; i < ids.length; i++) {
         const tpl = global.LotusTemplates.getTemplateById(ids[i]);
         if (typeof onStep === 'function') {
           onStep({ index: i + 1, total: ids.length, name: tpl.name });
         }
-        const res = await this.compile({
-          filesMap: tpl.files,
-          mainFile: tpl.rootFile,
-          autoRerun: false,
-          onProgress: (info) => {
-            if (typeof onStep === 'function') {
-              onStep({ index: i + 1, total: ids.length, name: tpl.name, detail: info.label });
+        try {
+          const res = await this.compile({
+            filesMap: tpl.files,
+            mainFile: tpl.rootFile,
+            autoRerun: false,
+            onProgress: (info) => {
+              if (typeof onStep === 'function') {
+                onStep({ index: i + 1, total: ids.length, name: tpl.name, detail: info.label });
+              }
+            }
+          });
+          totalCached += res.newlyCached || 0;
+          if (res.ok) {
+            cachedTemplates.push(tpl.name);
+          } else {
+            missingTemplates.push(tpl.name);
+            if (res.isTrulyOffline) isOffline = true;
+            if (Array.isArray(res.fetchFailures) && res.fetchFailures.length) {
+              res.fetchFailures.forEach((f) => {
+                if (!missingFiles.includes(f.file)) missingFiles.push(f.file);
+              });
+              lastReason = res.offlineHelp || `Timed out fetching ${res.fetchFailures[0].file}`;
+            } else if (Array.isArray(res.offlineMisses) && res.offlineMisses.length) {
+              res.offlineMisses.forEach((f) => {
+                if (!missingFiles.includes(f)) missingFiles.push(f);
+              });
+              lastReason = res.offlineHelp || `Could not fetch ${res.offlineMisses[0]}`;
+            } else {
+              lastReason = res.offlineHelp || `Failed while caching ${tpl.name} packages.`;
             }
           }
-        });
-        if (!res.ok) {
-          throw new Error(res.offlineHelp || `Failed while caching ${tpl.name} packages.`);
+        } catch (err) {
+          missingTemplates.push(tpl.name);
+          lastReason = (err && err.message) || `Failed while caching ${tpl.name} packages.`;
         }
-        totalCached += res.newlyCached || 0;
+        // Always persist newly downloaded files even if one template had a partial miss
+        try { await this._persistCacheDeltaToDB(); } catch (_) {}
       }
+
+      if (missingTemplates.length > 0) {
+        const err = new Error(
+          lastReason ||
+          `Could not finish caching ${missingTemplates.join(', ')}. Already-downloaded files are saved — tap Retry Missing Files.`
+        );
+        err.missingFiles = missingFiles;
+        err.missingTemplates = missingTemplates;
+        err.cachedTemplates = cachedTemplates;
+        err.totalCached = totalCached;
+        err.isTrulyOffline = isOffline;
+        throw err;
+      }
+
       return totalCached;
     }
 

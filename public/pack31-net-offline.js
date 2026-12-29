@@ -11,16 +11,16 @@
        PACK 31: TOP-BAR ONLINE / OFFLINE INDICATOR & SMART COMPILE POPUP
        ===================================================================== */
     .ls-net-pill {
-      display: none;
+      display: inline-flex;
       align-items: center;
-      gap: 5px;
+      gap: 4px;
       height: 26px;
-      padding: 0 8px;
+      padding: 0 7px;
       border-radius: 999px;
       border: 1px solid var(--border-strong);
       background: var(--panel-2);
       color: var(--text);
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 600;
       letter-spacing: 0.01em;
       cursor: pointer;
@@ -34,9 +34,26 @@
       transform: translateY(-0.5px);
     }
     .ls-net-pill:active { transform: scale(0.97); }
+    .ls-net-pill .ls-net-ico {
+      width: 12px;
+      height: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .ls-net-pill .ls-net-ico svg {
+      width: 12px;
+      height: 12px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
     .ls-net-dot {
-      width: 7px;
-      height: 7px;
+      width: 6px;
+      height: 6px;
       border-radius: 50%;
       flex-shrink: 0;
       transition: background-color 0.2s ease, box-shadow 0.2s ease;
@@ -48,16 +65,16 @@
     }
     .ls-net-pill.online .ls-net-dot {
       background: #10b981;
-      box-shadow: 0 0 8px rgba(16, 185, 129, 0.72);
+      box-shadow: 0 0 6px rgba(16, 185, 129, 0.72);
     }
     .ls-net-pill.offline {
-      border-color: rgba(245, 158, 11, 0.42);
-      background: rgba(245, 158, 11, 0.12);
-      color: #fcd34d;
+      border-color: rgba(239, 68, 68, 0.44);
+      background: rgba(239, 68, 68, 0.12);
+      color: #fca5a5;
     }
     .ls-net-pill.offline .ls-net-dot {
-      background: #f59e0b;
-      box-shadow: 0 0 8px rgba(245, 158, 11, 0.65);
+      background: #ef4444;
+      box-shadow: 0 0 6px rgba(239, 68, 68, 0.7);
     }
     .ls-net-pill.checking .ls-net-dot {
       background: var(--accent-hover);
@@ -73,20 +90,17 @@
       color: #047857;
     }
     [data-theme="light"] .ls-net-pill.offline {
-      background: rgba(245, 158, 11, 0.14);
-      border-color: rgba(217, 119, 6, 0.34);
-      color: #b45309;
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(220, 38, 38, 0.34);
+      color: #b91c1c;
     }
-    @media (max-width: 720px) {
+    @media (max-width: 767px) {
       #lsNetPill {
-        padding: 0 8px;
-        gap: 5px;
-        font-size: 10.8px;
+        height: 30px;
+        padding: 0 6px;
+        gap: 3px;
       }
-    }
-    @media (max-width: 540px) {
       #lsNetPill .ls-net-lbl { display: none; }
-      #lsNetPill { width: 28px; padding: 0; justify-content: center; }
     }
 
     /* Frosted Connectivity Popover */
@@ -318,20 +332,26 @@
 
   const pillRefs = [];
 
+  const WIFI_ON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>';
+  const WIFI_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><line x1="1" y1="1" x2="23" y2="23"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><path d="M10.71 5.05A16 16 0 0 1 22.58 9"/><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>';
+
   function syncPillsUi() {
     const browserOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
     const isOffline = browserOffline || (!netState.checking && !netState.online);
     const cls = netState.checking ? 'checking' : (isOffline ? 'offline' : 'online');
     const lbl = isOffline ? 'Offline' : 'Online';
     const title = isOffline
-      ? 'Offline — Cached LaTeX packs compile offline; internet is only needed for new packs'
-      : 'Online — Missing LaTeX packs download automatically and stay cached offline';
+      ? 'Offline — Tap to manage Offline Engine & Cache'
+      : 'Online — Tap to manage Offline Engine & Cache';
     for (const el of pillRefs) {
       if (!el) continue;
       el.classList.remove('online', 'offline', 'checking');
       el.classList.add(cls);
       el.title = title;
-      el.style.display = isOffline ? 'inline-flex' : 'none';
+      el.setAttribute('aria-label', title);
+      el.style.display = 'inline-flex';
+      const ico = el.querySelector('.ls-net-ico');
+      if (ico) ico.innerHTML = isOffline ? WIFI_OFF_SVG : WIFI_ON_SVG;
       const span = el.querySelector('.ls-net-lbl');
       if (span) span.textContent = lbl;
     }
@@ -378,12 +398,18 @@
     const btn = document.createElement('button');
     btn.id = id;
     btn.type = 'button';
-    btn.className = 'ls-net-pill';
+    btn.className = 'ls-net-pill online';
     btn.setAttribute('aria-live', 'polite');
-    btn.innerHTML = '<span class="ls-net-dot"></span><span class="ls-net-lbl">Online</span>';
+    btn.innerHTML = `<span class="ls-net-dot"></span><span class="ls-net-ico">${WIFI_ON_SVG}</span><span class="ls-net-lbl">Online</span>`;
     btn.onclick = (e) => {
       e.stopPropagation();
-      toggleNetPopover(btn);
+      if (typeof window.openEngineSetup === 'function') {
+        window.openEngineSetup();
+      } else if (typeof window.__lsOpenWebStarterModal === 'function') {
+        window.__lsOpenWebStarterModal();
+      } else {
+        toggleNetPopover(btn);
+      }
     };
     pillRefs.push(btn);
     return btn;
@@ -467,9 +493,12 @@
     const btn = document.getElementById('lsNetRecheckBtn');
     btn.disabled = true;
     btn.textContent = 'Checking...';
-    await probeNetwork(true);
-    btn.disabled = false;
-    btn.textContent = 'Recheck';
+    try {
+      await probeNetwork(true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Recheck';
+    }
   };
   document.getElementById('lsNetKitsBtn').onclick = () => {
     closeNetPopover();
@@ -589,16 +618,17 @@
       : (Array.isArray(d?.missingPackages) ? d.missingPackages : [])
     ).filter(Boolean);
     const offlineReason = String(d?.offlineReason || '').trim();
-    const looksOffline = !netState.online || /not cached|offline|no internet/i.test(offlineReason);
+    const browserOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const isTrulyOffline = browserOffline || d?.isTrulyOffline === true || (!netState.online && !/timed out|timeout|http\s*[45]/i.test(offlineReason));
 
-    if (looksOffline) {
+    if (isTrulyOffline) {
       netState.online = false;
       syncPillsUi();
       descEl.textContent = (offlineReason ? offlineReason + ' ' : '') +
         'Connect to the internet once and tap Retry Compile to download them — after that, this project will compile completely offline.';
     } else {
-      descEl.textContent = (offlineReason ? offlineReason + ' ' : '') +
-        'Check your internet connection and tap Retry Compile — once downloaded, the packs stay cached on your device.';
+      descEl.textContent = (offlineReason ? offlineReason + ' ' : 'Unable to reach the TeX Live CDN right now. ') +
+        'Tap Retry Compile to try again — any files already downloaded remain cached on this device.';
     }
 
     if (resources.length) {
@@ -677,9 +707,17 @@
     const header = document.querySelector('header');
     if (header && !document.getElementById('lsNetPill')) {
       const pill = makeNetPill('lsNetPill');
-      const statusPill = document.getElementById('statusPill');
-      if (statusPill && statusPill.parentNode === header) {
-        header.insertBefore(pill, statusPill.nextSibling);
+      const toolbarRight = header.querySelector('.toolbar-right');
+      const toggleSide = document.getElementById('toggleSideBtn');
+      const overflowBtn = document.getElementById('mobileOverflowBtn');
+      if (toolbarRight) {
+        if (toggleSide && toggleSide.parentNode === toolbarRight) {
+          toolbarRight.insertBefore(pill, toggleSide);
+        } else if (overflowBtn && overflowBtn.parentNode === toolbarRight) {
+          toolbarRight.insertBefore(pill, overflowBtn);
+        } else {
+          toolbarRight.appendChild(pill);
+        }
       } else {
         const spacer = header.querySelector('.spacer');
         if (spacer) header.insertBefore(pill, spacer);

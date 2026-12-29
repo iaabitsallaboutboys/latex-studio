@@ -177,7 +177,7 @@
     <div class="p19-stage-card">
       <div class="p19-logo-wrap">
         <div class="p19-logo-ring"></div>
-        <div class="p19-logo-badge"><img src="/logo.svg?v=1.1.4" alt="LoTusX Studio" width="44" height="44" /></div>
+        <div class="p19-logo-badge"><img src="/logo.svg?v=1.1.5" alt="LoTusX Studio" width="44" height="44" /></div>
       </div>
       <div id="p19StageTitle" class="p19-stage-title">LoTusX Studio</div>
       <div id="p19StageSub" class="p19-stage-sub">Loading...</div>
@@ -415,9 +415,20 @@
       e.preventDefault();
       e.stopImmediatePropagation();
       if (navBusy) return;
-      if (typeof window.confirmUnsavedChanges === 'function') {
-        const ok = await window.confirmUnsavedChanges('returning to Home');
+      const dirty = typeof isDirty !== 'undefined' && Boolean(isDirty);
+      if (typeof window.lsConfirmHomeExit === 'function') {
+        const res = await window.lsConfirmHomeExit(dirty);
+        if (res === 'cancel') return;
+        if (res === 'save' && typeof doManualSave === 'function') {
+          await doManualSave();
+        } else if (res === 'discard' && typeof isDirty !== 'undefined') {
+          isDirty = false;
+        }
+        window.__lsHomeExitConfirmed = true;
+      } else if (typeof window.lsConfirm === 'function') {
+        const ok = await window.lsConfirm('Return to Home Dashboard?');
         if (!ok) return;
+        window.__lsHomeExitConfirmed = true;
       }
       navBusy = true;
 
