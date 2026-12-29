@@ -1,0 +1,47 @@
+name: UI Layout & Regression QA
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'public/**'
+      - 'docs/app/**'
+      - 'scripts/qa-layout-check.mjs'
+      - '.github/workflows/ui-qa.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'public/**'
+      - 'docs/app/**'
+      - 'scripts/qa-layout-check.mjs'
+      - '.github/workflows/ui-qa.yml'
+  workflow_dispatch:
+
+jobs:
+  layout-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Playwright Chromium
+        run: npm install --no-save playwright && npx playwright install --with-deps chromium
+
+      - name: Run layout & regression audit
+        run: node scripts/qa-layout-check.mjs
+
+      - name: Upload failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-layout-failure-screenshots
+          path: qa-artifacts/
+          if-no-files-found: ignore
+          retention-days: 14
