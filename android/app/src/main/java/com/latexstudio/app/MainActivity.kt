@@ -70,6 +70,9 @@ class MainActivity : AppCompatActivity() {
     private var splashLogoView: ImageView? = null
     private var splashFloatAnimator: ObjectAnimator? = null
     private var splashFallbackRunnable: Runnable? = null
+    private var splashMinRunnable: Runnable? = null
+    private var splashMaxRunnable: Runnable? = null
+    private var appLaunchElapsedMs: Long = 0L
 
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var loadedOnce = false
@@ -78,6 +81,8 @@ class MainActivity : AppCompatActivity() {
     private var pageLoaded = false
     private var webPageFinished = false
     private var webVisuallyReady = false
+    private var homeThumbnailsReady = false
+    private var splashMinTimerDone = false
     private var nativeSplashHidden = false
     private var lastSafeAreaDp = intArrayOf(0, 0, 0, 0)
 
@@ -106,6 +111,7 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appLaunchElapsedMs = android.os.SystemClock.elapsedRealtime()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes = window.attributes.apply {
@@ -160,16 +166,6 @@ class MainActivity : AppCompatActivity() {
                 injectBlobDownloadHook()
                 injectSafeAreaInsetsToWeb()
                 maybeHideNativeSplash()
-                if (!nativeSplashHidden) {
-                    splashFallbackRunnable?.let { rootView.removeCallbacks(it) }
-                    val fallback = Runnable {
-                        if (!isFinishing && !isDestroyed && !nativeSplashHidden && splashErrorBox.visibility != View.VISIBLE) {
-                            hideBootBackdrop()
-                        }
-                    }
-                    splashFallbackRunnable = fallback
-                    rootView.postDelayed(fallback, 1_500L)
-                }
             }
         }
 
@@ -332,6 +328,10 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         splashFallbackRunnable?.let { rootView.removeCallbacks(it) }
         splashFallbackRunnable = null
+        splashMinRunnable?.let { rootView.removeCallbacks(it) }
+        splashMinRunnable = null
+        splashMaxRunnable?.let { rootView.removeCallbacks(it) }
+        splashMaxRunnable = null
         splashFloatAnimator?.cancel()
         splashFloatAnimator = null
         filePathCallback?.onReceiveValue(null)
@@ -388,7 +388,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun maybeHideNativeSplash() {
         if (nativeSplashHidden || splashErrorBox.visibility == View.VISIBLE) return
-        if (webPageFinished && webVisuallyReady) {
+        if (splashMinTimerDone && webPageFinished && homeThumbnailsReady) {
             hideBootBackdrop()
         }
     }
@@ -398,12 +398,17 @@ class MainActivity : AppCompatActivity() {
         nativeSplashHidden = true
         splashFallbackRunnable?.let { rootView.removeCallbacks(it) }
         splashFallbackRunnable = null
+        splashMinRunnable?.let { rootView.removeCallbacks(it) }
+        splashMinRunnable = null
+        splashMaxRunnable?.let { rootView.removeCallbacks(it) }
+        splashMaxRunnable = null
         splashFloatAnimator?.cancel()
         splashFloatAnimator = null
+        applyImmersiveFullscreen()
         splashOverlay.animate().cancel()
         splashOverlay.animate()
             .alpha(0f)
-            .setDuration(200L)
+            .setDuration(320L)
             .withLayer()
             .withEndAction {
                 splashOverlay.visibility = View.GONE
@@ -470,7 +475,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         splashLogoView = logoImage
-        overlay.addView(logoImage, FrameLayout.LayoutParams(dp(96), dp(96), Gravity.CENTER))
+        overlay.addView(logoImage, FrameLayout.LayoutParams(dp(108), dp(108), Gravity.CENTER))
 
         // Lower half anchored strictly below the 50% viewport line so icon never shifts during handoff
         val lowerShell = LinearLayout(this).apply {
@@ -482,7 +487,7 @@ class MainActivity : AppCompatActivity() {
         val lowerContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            setPadding(dp(28), dp(64), dp(28), dp(20))
+            setPadding(dp(28), dp(72), dp(28), dp(20))
         }
 
         val titleView = TextView(this).apply {
@@ -497,17 +502,58 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_HORIZONTAL
         })
 
+        val metaRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val authorView = TextView(this).apply {
+            text = "by Lanzilotus"
+            setTextColor(Color.parseColor("#5A5375"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+        val versionPill = TextView(this).apply {
+            text = "v1.1.3"
+            setTextColor(Color.parseColor("#4338CA"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#1C6366F1"))
+                cornerRadius = dp(99).toFloat()
+                setStroke(dp(1), Color.parseColor("#3D6366F1"))
+            }
+        }
+        metaRow.addView(authorView, LinearLayout.LayoutParams(-2, -2))
+        metaRow.addView(versionPill, LinearLayout.LayoutParams(-2, -2).apply {
+            leftMargin = dp(7)
+        })
+        lowerContent.addView(metaRow, LinearLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(5)
+        })
+
+        val progressBar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            indeterminateTintList = ColorStateList.valueOf(Color.parseColor("#6366F1"))
+            progressBackgroundTintList = ColorStateList.valueOf(Color.parseColor("#1A15122B"))
+        }
+        lowerContent.addView(progressBar, LinearLayout.LayoutParams(dp(148), dp(4)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(10)
+        })
+
         splashStatus = TextView(this).apply {
             text = "Starting local LaTeX engine..."
             visibility = View.VISIBLE
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#64607D"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
         lowerContent.addView(splashStatus, LinearLayout.LayoutParams(-2, -2).apply {
             gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = dp(8)
+            topMargin = dp(6)
         })
 
         splashErrorText = TextView(this).apply {
@@ -557,9 +603,16 @@ class MainActivity : AppCompatActivity() {
     private fun bootStudio() {
         webPageFinished = false
         webVisuallyReady = false
+        homeThumbnailsReady = false
+        splashMinTimerDone = false
         nativeSplashHidden = false
         splashFallbackRunnable?.let { rootView.removeCallbacks(it) }
         splashFallbackRunnable = null
+        splashMinRunnable?.let { rootView.removeCallbacks(it) }
+        splashMinRunnable = null
+        splashMaxRunnable?.let { rootView.removeCallbacks(it) }
+        splashMaxRunnable = null
+
         splashOverlay.animate().cancel()
         splashOverlay.visibility = View.VISIBLE
         splashOverlay.alpha = 1f
@@ -568,6 +621,27 @@ class MainActivity : AppCompatActivity() {
         splashErrorBox.visibility = View.GONE
         retryBtn.visibility = View.GONE
         startNativeSplashFloat()
+
+        val elapsed = (android.os.SystemClock.elapsedRealtime() - appLaunchElapsedMs).coerceAtLeast(0L)
+        val minDelay = (2_500L - elapsed).coerceAtLeast(0L)
+        val maxDelay = (4_000L - elapsed).coerceAtLeast(0L)
+
+        val minRun = Runnable {
+            if (!isFinishing && !isDestroyed && !nativeSplashHidden) {
+                splashMinTimerDone = true
+                maybeHideNativeSplash()
+            }
+        }
+        splashMinRunnable = minRun
+        rootView.postDelayed(minRun, minDelay)
+
+        val maxRun = Runnable {
+            if (!isFinishing && !isDestroyed && !nativeSplashHidden && splashErrorBox.visibility != View.VISIBLE) {
+                hideBootBackdrop()
+            }
+        }
+        splashMaxRunnable = maxRun
+        rootView.postDelayed(maxRun, maxDelay)
 
         serverManager.ensureStarted(
             onStatus = { msg ->
@@ -584,6 +658,10 @@ class MainActivity : AppCompatActivity() {
             onError = { err ->
                 splashFallbackRunnable?.let { rootView.removeCallbacks(it) }
                 splashFallbackRunnable = null
+                splashMinRunnable?.let { rootView.removeCallbacks(it) }
+                splashMinRunnable = null
+                splashMaxRunnable?.let { rootView.removeCallbacks(it) }
+                splashMaxRunnable = null
                 splashFloatAnimator?.cancel()
                 splashFloatAnimator = null
                 splashStatus.visibility = View.VISIBLE
@@ -751,6 +829,15 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 webVisuallyReady = true
+                maybeHideNativeSplash()
+            }
+        }
+
+        @JavascriptInterface
+        fun onHomeReady() {
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                homeThumbnailsReady = true
                 maybeHideNativeSplash()
             }
         }

@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val ciVersionCode = maxOf(23, System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 23)
+val ciVersionCode = maxOf(24, System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 24)
 val ciBuildId = System.getenv("GITHUB_SHA")?.take(8) ?: "local"
 val ksFile = file("release-keystore.p12")
 val hasReleaseSigning = ksFile.exists() && !System.getenv("ANDROID_KEYSTORE_PASSWORD").isNullOrBlank()
@@ -17,7 +17,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = ciVersionCode
-        versionName = "1.1.0"
+        versionName = "1.1.3"
         buildConfigField("String", "BUNDLE_ID", "\"${ciVersionCode}-${ciBuildId}\"")
 
         ndk {

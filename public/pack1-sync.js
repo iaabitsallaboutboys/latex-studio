@@ -488,6 +488,11 @@
     }
     const row = [...document.querySelectorAll('#fileList .file-item')].find(el => el.dataset.name === target);
     if (row) row.scrollIntoView({ block: 'nearest' });
+    const splitStage = document.getElementById('splitStage');
+    if (window.innerWidth <= 767 && splitStage && splitStage.classList.contains('layout-pdf') && typeof window.__lsApplyLayoutMode === 'function') {
+      window.__lsApplyLayoutMode('focus', false);
+      setTimeout(() => { try { cm.refresh(); } catch {} }, 120);
+    }
     const ln = Math.min(cm.lineCount() - 1, Math.max(0, (parseInt(line, 10) || 1) - 1));
     cm.setCursor({ line: ln, ch: 0 });
     cm.scrollIntoView({ line: ln, ch: 0 }, 120);
@@ -1104,6 +1109,9 @@
         });
         if (isStale()) return;
         await renderPdf(data.pdfUrl);
+        if (errCnt === 0 && typeof window.__lsOnCompileSuccessPhoneAutoPdf === 'function') {
+          window.__lsOnCompileSuccessPhoneAutoPdf(Boolean(isAuto));
+        }
         if (!isAuto && !isStale()) {
           const pdfBase = data.pdfName || '';
           const hasPdfNode = pdfBase && [...document.querySelectorAll('#fileList .file-item')].some(el => (el.dataset.name || '').endsWith(pdfBase));

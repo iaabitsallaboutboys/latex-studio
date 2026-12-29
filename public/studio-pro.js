@@ -26,7 +26,6 @@
     accent: 'indigo',
     compactUi: false,
     pdfGrid: true,
-    defaultZoom: 1.25,
     autoSaveSec: 0,
     saveCompiles: false,
     homeView: 'gallery',
@@ -693,7 +692,7 @@
     const fav = document.createElement('link');
     fav.rel = 'icon';
     fav.type = 'image/svg+xml';
-    fav.href = '/favicon.svg?v=1.1.0';
+    fav.href = '/favicon.svg?v=1.1.3';
     document.head.appendChild(fav);
   }
 
@@ -1007,9 +1006,6 @@
     cm.setOption('lineNumbers', Boolean(settings.lineNumbers));
     window.__latexAutoPairs = Boolean(settings.autoPairs);
 
-    if (settings.defaultZoom && typeof currentScale !== 'undefined') {
-      currentScale = Number(settings.defaultZoom) || 1.25;
-    }
     updateActiveLine();
     applyAutoSave();
     cm.refresh();
@@ -1043,7 +1039,7 @@
   gModalBg.innerHTML = `
     <div class="modal gset-modal">
       <div class="gset-head">
-        <h3>General Settings <span class="gset-ver-badge">v1.1.0</span></h3>
+        <h3>General Settings <span class="gset-ver-badge">v1.1.3</span></h3>
         <button id="gsetCloseBtn" class="icon-btn" title="Close">
           <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
@@ -1132,17 +1128,6 @@
             <div class="gset-label"><b>Ctrl+S Also Compiles</b><span>In addition to Ctrl+Enter, compile on Ctrl+S</span></div>
             <div class="gset-ctrl"><input id="setSaveCompiles" type="checkbox" /></div>
           </div>
-          <div class="gset-item">
-            <div class="gset-label"><b>Default PDF Zoom</b><span>Starting zoom scale for compiled previews</span></div>
-            <div class="gset-ctrl">
-              <select id="setDefaultZoom">
-                <option value="0.85">85%</option>
-                <option value="1">100%</option>
-                <option value="1.25">125%</option>
-                <option value="1.5">150%</option>
-              </select>
-            </div>
-          </div>
           <div style="border-top:1px solid var(--border);margin-top:8px;padding-top:10px;display:flex;flex-direction:column;gap:8px;">
             <div style="font-size:12px;font-weight:650;color:var(--text);">Project Storage &amp; Caches</div>
             <div id="gsetStorageStats" style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;font-size:11.3px;color:var(--muted);">
@@ -1228,7 +1213,6 @@
     document.getElementById('setPdfGrid').checked = Boolean(settings.pdfGrid);
     document.getElementById('setAutoSave').value = String(settings.autoSaveSec);
     document.getElementById('setSaveCompiles').checked = Boolean(settings.saveCompiles);
-    document.getElementById('setDefaultZoom').value = String(settings.defaultZoom);
     const isLight = document.documentElement.getAttribute('data-theme') === 'light';
     document.getElementById('setThemeMode').value = isLight ? 'light' : 'dark';
     swatchBox.querySelectorAll('.swatch').forEach(s => {
@@ -1267,7 +1251,6 @@
   bind('setPdfGrid', 'pdfGrid', 'bool');
   bind('setAutoSave', 'autoSaveSec', 'num');
   bind('setSaveCompiles', 'saveCompiles', 'bool');
-  bind('setDefaultZoom', 'defaultZoom', 'num');
 
   document.getElementById('setThemeMode').addEventListener('change', (e) => {
     const wantLight = e.target.value === 'light';
@@ -1403,7 +1386,7 @@
       const payload = {
         format: 'lotusx-studio-backup-v1',
         app: 'LoTusX Studio',
-        version: '1.1.0',
+        version: '1.1.3',
         exportedAt: new Date().toISOString(),
         projects: Array.isArray(d.projects) ? d.projects : [],
         templates: Array.isArray(d.templates) ? d.templates : [],
@@ -1676,7 +1659,7 @@
   homeEl.innerHTML = `
     <div class="home-topbar">
       <div class="home-brand">
-        <span class="brand-mark" style="width:30px;height:30px;border-radius:8px;"><img src="/logo.svg?v=1.1.0" alt="LoTusX Studio" width="30" height="30" /></span>
+        <span class="brand-mark" style="width:30px;height:30px;border-radius:8px;"><img src="/logo.svg?v=1.1.3" alt="LoTusX Studio" width="30" height="30" /></span>
         <div class="brand-stack">
           <span style="font-size:15px;font-weight:700;letter-spacing:-0.02em;color:var(--text);">LoTusX Studio</span>
           <span class="brand-by" style="font-size:10.5px;">by Lanzilotus</span>
@@ -1843,16 +1826,118 @@
   let thumbObserver = null;
   let thumbPumpTimer = null;
   let thumbIdleId = null;
-  const maxThumbConcurrency = (window.AndroidBridge || window.innerWidth <= 900) ? 1 : 2;
+  const maxThumbConcurrency = (window.AndroidBridge || window.innerWidth <= 900) ? 3 : 4;
+  const THUMB_DB_NAME = 'lotusx_thumb_cache_v1';
+  const THUMB_STORE = 'thumbs';
+  const THUMB_MAX_ENTRIES = 60;
+  let thumbDbPromise = null;
+  let homeThumbsHydrated = false;
+  let homeThumbsReadyEmitted = false;
 
-  function isSplashActive() {
-    if (window.__lsSplashDone) return false;
-    return Boolean(document.querySelector('.ls-splash:not(.out)'));
+  function emitHomeThumbsReady() {
+    if (homeThumbsReadyEmitted) return;
+    homeThumbsReadyEmitted = true;
+    window.__lsHomeThumbsReady = true;
+    window.dispatchEvent(new CustomEvent('ls-home-thumbs-ready'));
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.onHomeReady === 'function') {
+        window.AndroidBridge.onHomeReady();
+      }
+    } catch (_) {}
   }
+
+  function makeThumbKey(p) {
+    if (!p || !p.pdfUrl) return '';
+    return `${p.name || ''}::${p.pdfUrl}::${p.updatedAt || 0}`;
+  }
+
+  function openThumbDb() {
+    if (thumbDbPromise) return thumbDbPromise;
+    if (typeof indexedDB === 'undefined') {
+      thumbDbPromise = Promise.resolve(null);
+      return thumbDbPromise;
+    }
+    thumbDbPromise = new Promise((resolve) => {
+      try {
+        const req = indexedDB.open(THUMB_DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(THUMB_STORE)) {
+            db.createObjectStore(THUMB_STORE, { keyPath: 'key' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+    return thumbDbPromise;
+  }
+
+  async function hydrateThumbCache() {
+    if (homeThumbsHydrated) return;
+    homeThumbsHydrated = true;
+    try {
+      const db = await openThumbDb();
+      if (db) {
+        await new Promise((resolve) => {
+          try {
+            const tx = db.transaction(THUMB_STORE, 'readonly');
+            const st = tx.objectStore(THUMB_STORE);
+            const req = st.getAll();
+            req.onsuccess = () => {
+              const rows = Array.isArray(req.result) ? req.result : [];
+              rows.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+              for (const row of rows.slice(-THUMB_MAX_ENTRIES)) {
+                if (row && row.key && row.dataUrl) {
+                  pdfThumbCache.set(row.key, row.dataUrl);
+                }
+              }
+              resolve();
+            };
+            req.onerror = () => resolve();
+          } catch {
+            resolve();
+          }
+        });
+      }
+    } catch {}
+  }
+
+  async function persistThumbEntry(key, projectName, dataUrl) {
+    if (!key || !dataUrl) return;
+    try {
+      const db = await openThumbDb();
+      if (!db) return;
+      const tx = db.transaction(THUMB_STORE, 'readwrite');
+      const st = tx.objectStore(THUMB_STORE);
+      const allReq = st.getAll();
+      allReq.onsuccess = () => {
+        const rows = Array.isArray(allReq.result) ? allReq.result : [];
+        if (projectName) {
+          for (const r of rows) {
+            if (r.project === projectName && r.key !== key) {
+              try { st.delete(r.key); } catch {}
+            }
+          }
+        }
+        try { st.put({ key, project: projectName || '', dataUrl, ts: Date.now() }); } catch {}
+        if (rows.length >= THUMB_MAX_ENTRIES) {
+          rows.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+          for (const old of rows.slice(0, rows.length - THUMB_MAX_ENTRIES + 1)) {
+            try { st.delete(old.key); } catch {}
+          }
+        }
+      };
+    } catch {}
+  }
+
+  // Kick off cache hydration immediately on script load (during splash)
+  hydrateThumbCache();
 
   function scheduleThumbPump(delayMs = 0) {
     if (!thumbQueue.length || thumbInFlight >= maxThumbConcurrency) return;
-    if (isSplashActive()) return;
     if (thumbPumpTimer || thumbIdleId) return;
 
     const run = () => {
@@ -1862,25 +1947,11 @@
     };
 
     if (delayMs > 0) {
-      thumbPumpTimer = setTimeout(() => {
-        thumbPumpTimer = null;
-        if (typeof window.requestIdleCallback === 'function') {
-          thumbIdleId = window.requestIdleCallback(run, { timeout: 260 });
-        } else {
-          run();
-        }
-      }, delayMs);
-    } else if (typeof window.requestIdleCallback === 'function') {
-      thumbIdleId = window.requestIdleCallback(run, { timeout: 260 });
+      thumbPumpTimer = setTimeout(run, delayMs);
     } else {
-      thumbPumpTimer = setTimeout(run, 40);
+      run();
     }
   }
-
-  window.addEventListener('ls-splash-done', () => scheduleThumbPump(40));
-  window.addEventListener('ls-home-ready', () => {
-    setTimeout(() => scheduleThumbPump(40), 5000);
-  }, { once: true });
 
   function getDocTypeIconSvg(docType) {
     const t = String(docType || '').toLowerCase();
@@ -1921,24 +1992,29 @@
     return wrap;
   }
 
-  function cacheThumbDataUrl(url, dataUrl) {
-    if (pdfThumbCache.size >= 40) {
+  function cacheThumbDataUrl(cacheKey, projectName, dataUrl) {
+    if (!cacheKey || !dataUrl) return;
+    if (pdfThumbCache.size >= THUMB_MAX_ENTRIES) {
       const firstKey = pdfThumbCache.keys().next().value;
       if (firstKey) pdfThumbCache.delete(firstKey);
     }
-    pdfThumbCache.set(url, dataUrl);
+    pdfThumbCache.set(cacheKey, dataUrl);
+    persistThumbEntry(cacheKey, projectName, dataUrl);
   }
 
   function pumpThumbQueue() {
-    if (isSplashActive()) return;
     while (thumbInFlight < maxThumbConcurrency && thumbQueue.length) {
       const task = thumbQueue.shift();
-      if (!task.canvas.isConnected) continue;
+      if (!task.canvas.isConnected) {
+        if (typeof task.onDone === 'function') task.onDone();
+        continue;
+      }
       thumbInFlight++;
       renderPdfThumbNow(task.canvas, task.url, task.targetWidth, task.meta)
         .finally(() => {
           thumbInFlight--;
-          scheduleThumbPump(45);
+          if (typeof task.onDone === 'function') task.onDone();
+          scheduleThumbPump(0);
         });
     }
   }
@@ -1947,14 +2023,16 @@
     const thumb = meta.thumb || canvas.parentNode;
     const isRow = Boolean(meta.isRow);
     const docType = meta.docType || 'LaTeX';
+    const cacheKey = meta.cacheKey || url;
+    const projectName = meta.projectName || '';
     const clearSkel = () => {
       if (thumb) thumb.querySelectorAll('.proj-thumb-skeleton').forEach(el => el.remove());
     };
 
-    if (pdfThumbCache.has(url)) {
+    if (pdfThumbCache.has(cacheKey)) {
       const img = document.createElement('img');
       img.className = 'proj-thumb-img loaded';
-      img.src = pdfThumbCache.get(url);
+      img.src = pdfThumbCache.get(cacheKey);
       img.alt = '';
       if (canvas.parentNode) canvas.replaceWith(img);
       clearSkel();
@@ -1973,7 +2051,7 @@
       await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
       canvas.classList.add('loaded');
       clearSkel();
-      try { cacheThumbDataUrl(url, canvas.toDataURL('image/jpeg', 0.8)); } catch {}
+      try { cacheThumbDataUrl(cacheKey, projectName, canvas.toDataURL('image/jpeg', 0.78)); } catch {}
     } catch {
       canvas.remove();
       clearSkel();
@@ -1990,11 +2068,20 @@
   }
 
   function queuePdfThumb(canvas, url, targetWidth, meta = {}) {
-    if (pdfThumbCache.has(url)) {
+    const cacheKey = meta.cacheKey || url;
+    if (pdfThumbCache.has(cacheKey)) {
       renderPdfThumbNow(canvas, url, targetWidth, meta);
+      if (typeof meta.onDone === 'function') meta.onDone();
+      return;
+    }
+    if (meta.eager) {
+      thumbQueue.push({ canvas, url, targetWidth, meta, onDone: meta.onDone });
+      scheduleThumbPump(0);
       return;
     }
     canvas.dataset.thumbUrl = url;
+    canvas.dataset.thumbCacheKey = cacheKey;
+    canvas.dataset.thumbProject = meta.projectName || '';
     canvas.dataset.thumbWidth = String(targetWidth);
     canvas.dataset.thumbDocType = meta.docType || 'LaTeX';
     canvas.dataset.thumbIsRow = meta.isRow ? '1' : '0';
@@ -2010,18 +2097,20 @@
             targetWidth: Number(cv.dataset.thumbWidth) || 320,
             meta: {
               thumb: cv.parentNode,
+              cacheKey: cv.dataset.thumbCacheKey || cv.dataset.thumbUrl,
+              projectName: cv.dataset.thumbProject || '',
               docType: cv.dataset.thumbDocType || 'LaTeX',
               isRow: cv.dataset.thumbIsRow === '1'
             }
           });
-          scheduleThumbPump(40);
+          scheduleThumbPump(0);
         }
-      }, { root: document.getElementById('homeBody'), rootMargin: '160px' });
+      }, { root: document.getElementById('homeBody'), rootMargin: '220px' });
     }
     if (thumbObserver) thumbObserver.observe(canvas);
     else {
-      thumbQueue.push({ canvas, url, targetWidth, meta });
-      scheduleThumbPump(40);
+      thumbQueue.push({ canvas, url, targetWidth, meta, onDone: meta.onDone });
+      scheduleThumbPump(0);
     }
   }
 
@@ -2140,14 +2229,26 @@
 
     if (!list.length) {
       body.innerHTML = '<div class="empty-state">No projects found. Tap <b>New Project</b> to create one.</div>';
+      emitHomeThumbsReady();
       return;
     }
 
     const container = document.createElement('div');
     container.className = view === 'gallery' ? 'proj-grid' : 'proj-list';
 
-    list.forEach(p => {
+    const FIRST_ROW_LIMIT = 6;
+    const eagerTargets = list.slice(0, FIRST_ROW_LIMIT).filter(p => Boolean(p.pdfUrl));
+    let pendingFirstRow = eagerTargets.length;
+    const onFirstRowDone = () => {
+      pendingFirstRow--;
+      if (pendingFirstRow <= 0) emitHomeThumbsReady();
+    };
+    if (pendingFirstRow === 0) emitHomeThumbsReady();
+
+    list.forEach((p, idx) => {
       const tInfo = formatTimeLabel(p, localOpened);
+      const cacheKey = makeThumbKey(p);
+      const isEager = idx < FIRST_ROW_LIMIT && Boolean(p.pdfUrl);
       if (view === 'gallery') {
         const card = document.createElement('div');
         card.className = 'proj-card' + (p.name === currentProject ? ' current' : '');
@@ -2160,12 +2261,20 @@
         const thumb = document.createElement('div');
         thumb.className = 'proj-thumb';
         if (p.pdfUrl) {
-          if (!pdfThumbCache.has(p.pdfUrl)) {
+          if (!pdfThumbCache.has(cacheKey)) {
             thumb.appendChild(createThumbSkeleton(false));
           }
           const cv = document.createElement('canvas');
           thumb.appendChild(cv);
-          queuePdfThumb(cv, p.pdfUrl, 340, { thumb, docType: p.docType || 'LaTeX', isRow: false });
+          queuePdfThumb(cv, p.pdfUrl, 340, {
+            thumb,
+            cacheKey,
+            projectName: p.name,
+            docType: p.docType || 'LaTeX',
+            isRow: false,
+            eager: isEager,
+            onDone: isEager ? onFirstRowDone : undefined
+          });
         } else {
           thumb.appendChild(createEmptyPaperPreview(p.docType || 'LaTeX', false));
         }
@@ -2212,12 +2321,20 @@
         const thumb = document.createElement('div');
         thumb.className = 'proj-row-thumb';
         if (p.pdfUrl) {
-          if (!pdfThumbCache.has(p.pdfUrl)) {
+          if (!pdfThumbCache.has(cacheKey)) {
             thumb.appendChild(createThumbSkeleton(true));
           }
           const cv = document.createElement('canvas');
           thumb.appendChild(cv);
-          queuePdfThumb(cv, p.pdfUrl, 140, { thumb, docType: p.docType || 'LaTeX', isRow: true });
+          queuePdfThumb(cv, p.pdfUrl, 140, {
+            thumb,
+            cacheKey,
+            projectName: p.name,
+            docType: p.docType || 'LaTeX',
+            isRow: true,
+            eager: isEager,
+            onDone: isEager ? onFirstRowDone : undefined
+          });
         } else {
           thumb.appendChild(createEmptyPaperPreview(p.docType || 'LaTeX', true));
         }
@@ -2282,6 +2399,7 @@
 
   async function refreshHome() {
     try {
+      await hydrateThumbCache();
       const res = await fetch('/api/projects-summary');
       const ct = res.headers.get('content-type') || '';
       if (res.ok && ct.includes('application/json')) {
@@ -2292,6 +2410,7 @@
       renderHomeItems();
     } catch (err) {
       document.getElementById('homeBody').innerHTML = `<div class="empty-state">Failed to load projects: ${err.message}</div>`;
+      emitHomeThumbsReady();
     } finally {
       window.__lsHomeReady = true;
       window.dispatchEvent(new CustomEvent('ls-home-ready'));

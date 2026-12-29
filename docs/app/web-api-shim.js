@@ -1760,16 +1760,16 @@
 
     // ----- /api/studio/* -----
     if (pathname === '/api/studio/version') {
-      return jsonResponse({ ok: true, version: '1.1.0', versionName: '1.1.0', webMode: true });
+      return jsonResponse({ ok: true, version: '1.1.3', versionName: '1.1.3', webMode: true });
     }
     if (pathname === '/api/studio/check-update') {
       return jsonResponse({
         ok: true,
         reachable: true,
         hasUpdate: false,
-        currentVersion: '1.1.0',
-        current: { versionName: '1.1.0', versionCode: 110 },
-        remote: { versionName: '1.1.0', versionCode: 110 }
+        currentVersion: '1.1.3',
+        current: { versionName: '1.1.3', versionCode: 113 },
+        remote: { versionName: '1.1.3', versionCode: 113 }
       });
     }
     if (pathname === '/api/studio/diag') {
@@ -2323,7 +2323,7 @@
         ok: true,
         format: 'lotusx-studio-backup-v1',
         app: 'LoTusX Studio',
-        version: '1.1.0',
+        version: '1.1.3',
         exportedAt: new Date().toISOString(),
         projects,
         templates,
@@ -3040,8 +3040,97 @@
 
       // ----- Collab history / SyncTeX / Clean / Cache stats -----
       if (sub === 'collab-history') return jsonResponse({ ok: true, items: [] });
-      if (sub === 'synctex/inverse' || sub === 'synctex/forward') {
-        return jsonResponse({ ok: false, error: 'SyncTeX jump is not available in WebAssembly pdfTeX mode.' }, 200);
+      if (sub === 'synctex/inverse') {
+        const body = await readRequestJson(init);
+        const page = Math.max(1, Number(body.page) || 1);
+        const totalPages = Math.max(1, Number(body.totalPages) || 1);
+        const yRatio = (typeof body.yRatio === 'number' && !Number.isNaN(body.yRatio))
+          ? Math.max(0, Math.min(1, body.yRatio))
+          : 0.5;
+        const mainFile = String(body.mainFile || 'main.tex');
+        const clickedText = String(body.clickedText || '').trim();
+
+        const stripTexForMatch = (line) => String(line || '')
+          .replace(/(^|[^\\])%.*$/, '$1')
+          .replace(/\\[a-zA-Z]+\*?\[[^\]]*\]/g, ' ')
+          .replace(/\\(?:textbf|textit|emph|underline|section|subsection|subsubsection|chapter|title|caption|label|ref|cite|textrm|text|mathrm|mathbf)\*?\s*\{([^}]*)\}/g, ' $1 ')
+          .replace(/\\[a-zA-Z]+\*?/g, ' ')
+          .replace(/[$\\{}~^_&]/g, ' ')
+          .replace(/[^a-zA-Z0-9\s]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .toLowerCase();
+
+        const proj = await global.LotusDB.getProject(projName);
+        const filesMap = (proj && proj.files) ? proj.files : {};
+        const texKeys = Object.keys(filesMap).filter((k) => /\.tex$/i.test(k) && !filesMap[k].isBinary);
+        texKeys.sort((a, b) => (a === mainFile ? -1 : b === mainFile ? 1 : a.localeCompare(b)));
+
+        if (!texKeys.length) {
+          return jsonResponse({ ok: false, error: 'No .tex source files in project.' }, 200);
+        }
+
+        const normQuery = stripTexForMatch(clickedText);
+        const qTokens = [...new Set(normQuery.split(' ').filter((w) => w.length >= 3))];
+        const docProgress = (page - 1 + yRatio) / totalPages;
+
+        let bestFile = texKeys[0];
+        let bestLine = 1;
+        let bestScore = 0;
+
+        if (qTokens.length > 0) {
+          for (const key of texKeys) {
+            const rawLines = String(filesMap[key].text || '').split(/\r?\n/);
+            const denom = Math.max(1, rawLines.length);
+            for (let i = 0; i < rawLines.length; i++) {
+              const cleaned = stripTexForMatch(rawLines[i]);
+              if (!cleaned) continue;
+              let score = 0;
+              if (normQuery.length >= 6 && cleaned.includes(normQuery)) {
+                score += 12;
+              } else {
+                for (const tok of qTokens) {
+                  if (cleaned.includes(tok)) {
+                    score += Math.min(4, 1 + tok.length * 0.25);
+                  }
+                }
+              }
+              if (score > 0) {
+                const lineProgress = (i + 1) / denom;
+                const proximityBonus = key === mainFile ? Math.max(0, 1.5 - Math.abs(lineProgress - docProgress) * 3) : 0;
+                const total = score + proximityBonus;
+                if (total > bestScore) {
+                  bestScore = total;
+                  bestFile = key;
+                  bestLine = i + 1;
+                }
+              }
+            }
+          }
+        }
+
+        const matched = bestScore >= 2.2;
+        if (!matched) {
+          const fallbackLines = String(filesMap[bestFile].text || '').split(/\r?\n/);
+          bestLine = Math.max(1, Math.min(fallbackLines.length, Math.round(docProgress * fallbackLines.length) || 1));
+        }
+        return jsonResponse({
+          ok: true,
+          file: bestFile,
+          line: bestLine,
+          method: matched ? 'text-layer' : 'proportional'
+        }, 200);
+      }
+      if (sub === 'synctex/forward') {
+        const body = await readRequestJson(init);
+        const targetFile = String(body.file || body.mainFile || 'main.tex');
+        const line = Math.max(1, Number(body.line) || 1);
+        const totalPages = Math.max(1, (typeof currentPdfDoc !== 'undefined' && currentPdfDoc ? currentPdfDoc.numPages : 1));
+        const proj = await global.LotusDB.getProject(projName);
+        const f = proj && proj.files && proj.files[targetFile];
+        const totalLines = Math.max(1, f ? String(f.text || '').split(/\r?\n/).length : 1);
+        const estPage = Math.max(1, Math.min(totalPages, Math.ceil((line / totalLines) * totalPages)));
+        return jsonResponse({ ok: true, page: estPage, x: 72, y: 140, w: 300, h: 18, method: 'proportional' }, 200);
       }
       if (sub === 'clean' || sub === 'clear-draft-bg-cache') {
         compileHashCache.delete(project);
@@ -3747,7 +3836,7 @@
         el.style.pointerEvents = 'none';
         setTimeout(() => { try { el.remove(); } catch {} }, 450);
       });
-    }, 2400);
+    }, 4600);
 
     let stageActiveSince = 0;
     setInterval(() => {
@@ -3765,11 +3854,269 @@
     }, 1000);
   }
 
+  // First-Time Web Engine & Starter Pack Download Panel (Issues #8 & #16)
+  const STARTER_READY_KEY = 'ls_web_starter_pack_ready_v1';
+  const STARTER_SKIP_KEY = 'ls_web_starter_pack_skipped_v1';
+  let starterPromptChecked = false;
+  let starterPendingContinue = null;
+
+  function ensureStarterModalStyles() {
+    if (document.getElementById('lsWebStarterStyles')) return;
+    const s = document.createElement('style');
+    s.id = 'lsWebStarterStyles';
+    s.textContent = `
+      #lsWebStarterModal { z-index: 950; }
+      #lsWebStarterModal .ls-ws-card {
+        width: 440px;
+        max-width: calc(100vw - 16px);
+        max-height: calc(100dvh - 16px);
+        display: flex;
+        flex-direction: column;
+        padding: 0;
+        overflow: hidden;
+        border-radius: 14px;
+        background: var(--panel, #141824);
+        border: 1px solid var(--border-strong, rgba(255,255,255,0.16));
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.52);
+        color: var(--text, #f1f5f9);
+      }
+      #lsWebStarterModal .ls-ws-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--border, rgba(255,255,255,0.1));
+        flex-shrink: 0;
+      }
+      #lsWebStarterModal .ls-ws-head h3 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--text, #fff);
+      }
+      #lsWebStarterModal .ls-ws-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        font-size: 12.6px;
+        line-height: 1.5;
+        color: var(--muted, #cbd5e1);
+      }
+      #lsWebStarterModal .ls-ws-progress-wrap {
+        width: 100%;
+        height: 8px;
+        border-radius: 999px;
+        background: rgba(148, 163, 184, 0.22);
+        overflow: hidden;
+      }
+      #lsWebStarterModal .ls-ws-progress-bar {
+        height: 100%;
+        width: 0%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #6366f1, #8b5cf6, #ec4899);
+        transition: width 0.22s ease;
+      }
+      #lsWebStarterModal .ls-ws-status {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 11.8px;
+        color: var(--text, #e2e8f0);
+      }
+      #lsWebStarterModal .ls-ws-foot {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        padding: 12px 16px;
+        border-top: 1px solid var(--border, rgba(255,255,255,0.1));
+        flex-shrink: 0;
+        flex-wrap: wrap;
+      }
+      [data-theme="light"] #lsWebStarterModal .ls-ws-card {
+        background: #ffffff;
+        color: #15122b;
+        border-color: rgba(15, 23, 42, 0.14);
+        box-shadow: 0 22px 54px rgba(15, 23, 42, 0.2);
+      }
+      [data-theme="light"] #lsWebStarterModal .ls-ws-head h3,
+      [data-theme="light"] #lsWebStarterModal .ls-ws-status { color: #15122b; }
+      [data-theme="light"] #lsWebStarterModal .ls-ws-body { color: #475569; }
+    `;
+    document.head.appendChild(s);
+  }
+
+  function ensureStarterModal() {
+    ensureStarterModalStyles();
+    let bg = document.getElementById('lsWebStarterModal');
+    if (bg) return bg;
+
+    bg = document.createElement('div');
+    bg.id = 'lsWebStarterModal';
+    bg.className = 'modal-bg';
+    bg.setAttribute('role', 'dialog');
+    bg.setAttribute('aria-modal', 'true');
+    bg.setAttribute('aria-labelledby', 'lsWsTitle');
+    bg.innerHTML = `
+      <div class="modal ls-ws-card">
+        <div class="ls-ws-head">
+          <h3 id="lsWsTitle">Prepare Offline LaTeX Engine</h3>
+          <button type="button" id="lsWsCloseBtn" class="icon-btn" title="Close" aria-label="Close">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div class="ls-ws-body">
+          <p style="margin:0;">
+            One-time setup: downloading the core LaTeX engine &amp; starter packages so your documents compile in ~1–2 seconds and work offline.
+          </p>
+          <div class="ls-ws-progress-wrap" aria-hidden="true">
+            <div class="ls-ws-progress-bar" id="lsWsBar"></div>
+          </div>
+          <div class="ls-ws-status">
+            <span id="lsWsStatusText">Ready to download starter pack</span>
+            <b id="lsWsMeta">0 files · 0.0 MB</b>
+          </div>
+        </div>
+        <div class="ls-ws-foot">
+          <button type="button" id="lsWsSkipBtn" class="ghost-btn">Skip for now</button>
+          <button type="button" id="lsWsStartBtn" class="primary">Download Starter Pack</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(bg);
+
+    const closeModal = (skipped = false) => {
+      bg.classList.remove('open');
+      if (skipped) {
+        try { sessionStorage.setItem(STARTER_SKIP_KEY, '1'); } catch {}
+      }
+      const cont = starterPendingContinue;
+      starterPendingContinue = null;
+      if (skipped && typeof cont === 'function') {
+        try { cont(); } catch {}
+      }
+    };
+
+    bg.querySelector('#lsWsCloseBtn').onclick = () => closeModal(true);
+    bg.querySelector('#lsWsSkipBtn').onclick = () => closeModal(true);
+
+    const startBtn = bg.querySelector('#lsWsStartBtn');
+    const skipBtn = bg.querySelector('#lsWsSkipBtn');
+    const barEl = bg.querySelector('#lsWsBar');
+    const txtEl = bg.querySelector('#lsWsStatusText');
+    const metaEl = bg.querySelector('#lsWsMeta');
+
+    startBtn.onclick = async () => {
+      if (!wasmCompiler) {
+        txtEl.textContent = 'WebAssembly engine is still initializing…';
+        return;
+      }
+      startBtn.disabled = true;
+      skipBtn.disabled = true;
+      barEl.style.width = '8%';
+      txtEl.textContent = 'Starting download…';
+      try {
+        await wasmCompiler.prewarmStarterTemplates((step) => {
+          const pct = Math.min(96, Math.max(8, Math.round((step.index / Math.max(1, step.total)) * 100)));
+          barEl.style.width = pct + '%';
+          txtEl.textContent = `Caching ${step.name}${step.detail ? ' — ' + step.detail : ''}`;
+          if (global.LotusDB) {
+            global.LotusDB.getTexCacheStats().then((st) => {
+              const mb = (st.totalBytes / (1024 * 1024)).toFixed(1);
+              metaEl.textContent = `${st.fileCount} files · ${mb} MB`;
+            }).catch(() => {});
+          }
+        });
+        try { localStorage.setItem(STARTER_READY_KEY, '1'); } catch {}
+        barEl.style.width = '100%';
+        txtEl.textContent = 'Ready to compile!';
+        if (global.LotusDB) {
+          const st = await global.LotusDB.getTexCacheStats();
+          const mb = (st.totalBytes / (1024 * 1024)).toFixed(1);
+          metaEl.textContent = `${st.fileCount} files · ${mb} MB`;
+        }
+        await refreshWasmBadge();
+        await updateWasmPopoverStats();
+        const cont = starterPendingContinue;
+        starterPendingContinue = null;
+        setTimeout(() => {
+          bg.classList.remove('open');
+          if (typeof cont === 'function') {
+            try { cont(); } catch {}
+          }
+        }, 850);
+      } catch (err) {
+        txtEl.textContent = 'Download interrupted: ' + (err && err.message ? err.message : String(err));
+        startBtn.disabled = false;
+        skipBtn.disabled = false;
+        startBtn.textContent = 'Retry Download';
+      }
+    };
+
+    return bg;
+  }
+
+  async function isStarterPackCached() {
+    try {
+      if (localStorage.getItem(STARTER_READY_KEY) === '1') return true;
+    } catch {}
+    if (!global.LotusDB) return false;
+    try {
+      const stats = await global.LotusDB.getTexCacheStats();
+      if (stats && stats.fileCount > 0) {
+        try { localStorage.setItem(STARTER_READY_KEY, '1'); } catch {}
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+
+  async function openWebStarterModal(autoContinueFn) {
+    if (typeof autoContinueFn === 'function') {
+      starterPendingContinue = autoContinueFn;
+    }
+    const bg = ensureStarterModal();
+    if (global.LotusDB) {
+      try {
+        const st = await global.LotusDB.getTexCacheStats();
+        const mb = (st.totalBytes / (1024 * 1024)).toFixed(1);
+        const metaEl = bg.querySelector('#lsWsMeta');
+        if (metaEl) metaEl.textContent = `${st.fileCount} files · ${mb} MB`;
+      } catch {}
+    }
+    bg.classList.add('open');
+  }
+  global.__lsOpenWebStarterModal = openWebStarterModal;
+
+  async function maybePromptWebStarterPack() {
+    if (starterPromptChecked) return;
+    starterPromptChecked = true;
+    try {
+      if (sessionStorage.getItem(STARTER_SKIP_KEY) === '1') return;
+    } catch {}
+    const cached = await isStarterPackCached();
+    if (cached) return;
+    openWebStarterModal();
+  }
+
+  function scheduleStarterPrompt() {
+    const run = () => setTimeout(() => { maybePromptWebStarterPack(); }, 450);
+    if (global.__lsSplashDone) run();
+    else global.addEventListener('ls-splash-done', run, { once: true });
+  }
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
       injectWebModeStyles();
       attachSettingsObserver();
       installOverlayWatchdog();
+      scheduleStarterPrompt();
       setTimeout(mountWasmBadges, 400);
       setTimeout(hideImpossibleWorkflowRows, 900);
     });
@@ -3777,6 +4124,7 @@
     injectWebModeStyles();
     attachSettingsObserver();
     installOverlayWatchdog();
+    scheduleStarterPrompt();
     setTimeout(mountWasmBadges, 400);
     setTimeout(hideImpossibleWorkflowRows, 900);
   }

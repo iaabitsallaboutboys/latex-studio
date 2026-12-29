@@ -1181,10 +1181,34 @@
 
   function fitPdfSafely() {
     setTimeout(() => {
+      if (typeof window.lsFitPdfWidth === 'function' && typeof currentPdfDoc !== 'undefined' && currentPdfDoc) {
+        window.lsFitPdfWidth(true);
+        return;
+      }
       const fitBtn = document.getElementById('fitWidthBtn');
       if (fitBtn && typeof currentPdfDoc !== 'undefined' && currentPdfDoc) fitBtn.click();
     }, 120);
   }
+
+  window.__lsOnCompileSuccessPhoneAutoPdf = function(isAuto) {
+    if (isAuto) return;
+    if (window.innerWidth > MOBILE_BP) return;
+    const homeEl = document.getElementById('homeOverlay');
+    if (homeEl && homeEl.classList.contains('open')) return;
+    if (!splitStage || !splitStage.classList.contains('layout-focus')) return;
+    lastMobileView = 'pdf';
+    applyLayoutMode('pdf', false);
+    syncMobileSwitcher();
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        if (typeof window.lsFitPdfWidth === 'function' && typeof currentPdfDoc !== 'undefined' && currentPdfDoc) {
+          window.lsFitPdfWidth(true);
+        } else {
+          fitPdfSafely();
+        }
+      }, 120);
+    });
+  };
 
   function refreshEditorSafely() {
     if (typeof cm !== 'undefined' && cm) {
@@ -1798,7 +1822,7 @@
 })();
 
 // =========================================================================
-// LANDSCAPE INLINE SWITCHER, FULLSCREEN MODE & BACK-BUTTON GUARD (v1.1.0)
+// LANDSCAPE INLINE SWITCHER, FULLSCREEN MODE & BACK-BUTTON GUARD (v1.1.3)
 // =========================================================================
 (() => {
   // 1. Landscape Inline Switcher

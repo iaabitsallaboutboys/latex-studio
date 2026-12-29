@@ -77,7 +77,7 @@
       <div class="ls-splash-title">LoTusX Studio</div>
       <div class="ls-splash-meta">
         <span>by Lanzilotus</span>
-        <span class="ls-splash-ver">v1.1.0</span>
+        <span class="ls-splash-ver">v1.1.3</span>
       </div>
       <div class="ls-splash-bar"></div>
       <div class="ls-splash-status">
@@ -97,7 +97,7 @@
   }
 
   // =========================================================================
-  // 1. SEAMLESS LIGHT LOTUS + TeX SPLASH (Adopts inline #lsBootSplash on boot)
+  // 1. SEAMLESS LIGHT LOTUS + TeX SPLASH (Single unified stage)
   // =========================================================================
   function playSplash(force = false) {
     if (window.__lsBootSplashFailsafe) {
@@ -111,8 +111,19 @@
     const isAndroidWebView = Boolean(
       window.AndroidBridge && typeof window.AndroidBridge.onWebAppReady === 'function'
     );
-    const fadeMs = 380;
-    const safetyMs = 4500;
+    const fadeMs = 320;
+    const minMs = 2500;
+    const maxMs = 4000;
+
+    // On Android APK, native splash IS the single seamless splash screen — never stack a second HTML splash
+    if (!force && isAndroidWebView) {
+      if (existingBoot) existingBoot.remove();
+      document.documentElement.classList.remove('ls-booting');
+      window.__lsSplashDone = true;
+      window.dispatchEvent(new CustomEvent('ls-splash-done'));
+      notifyAndroidReady();
+      return;
+    }
 
     let el = existingBoot;
     if (!force && !splashEnabled) {
@@ -128,6 +139,7 @@
       const finishFast = () => {
         if (el.dataset.lsDismissed) return;
         el.dataset.lsDismissed = '1';
+        window.removeEventListener('ls-home-thumbs-ready', finishFast);
         window.removeEventListener('ls-home-ready', finishFast);
         clearTimeout(fastGuard);
         document.documentElement.classList.remove('ls-booting');
@@ -139,8 +151,11 @@
         }, fadeMs + 20);
       };
       const fastGuard = setTimeout(finishFast, 1500);
-      if (window.__lsHomeReady) finishFast();
-      else window.addEventListener('ls-home-ready', finishFast, { once: true });
+      if (window.__lsHomeThumbsReady || window.__lsHomeReady) finishFast();
+      else {
+        window.addEventListener('ls-home-thumbs-ready', finishFast, { once: true });
+        window.addEventListener('ls-home-ready', finishFast, { once: true });
+      }
       return;
     }
 
@@ -157,41 +172,23 @@
     const startTs = (!force && typeof window.__lsSplashStartTs === 'number') ? window.__lsSplashStartTs : nowTs;
     const elapsed = Math.max(0, nowTs - startTs);
 
-    let targetVisibleMs;
-    let barDur;
-    let readyCopyDelay;
     const statusTxt = el.querySelector('.ls-splash-status-txt');
+    if (statusTxt) statusTxt.textContent = 'Blooming your workspace...';
 
-    if (force) {
-      targetVisibleMs = 2500;
-      barDur = '2.35s';
-      readyCopyDelay = 1300;
-      if (statusTxt) statusTxt.textContent = 'Blooming your workspace...';
-    } else if (isAndroidWebView) {
-      // Native splash already ran during engine boot; keep handoff brief and silky
-      targetVisibleMs = 750;
-      barDur = '0.95s';
-      readyCopyDelay = 320;
-      if (statusTxt) statusTxt.textContent = 'Preparing workspace...';
-    } else {
-      targetVisibleMs = 2400;
-      barDur = '2.25s';
-      readyCopyDelay = 1300;
-      if (statusTxt) statusTxt.textContent = 'Blooming your workspace...';
-    }
-
-    const remainingMs = Math.max(0, targetVisibleMs - elapsed);
-    el.dataset.splashMode = force ? 'preview' : (isAndroidWebView ? 'android-launch' : 'launch');
-    el.dataset.splashMs = String(targetVisibleMs);
-    el.style.setProperty('--ls-splash-dur', barDur);
+    const remainingMinMs = Math.max(0, minMs - elapsed);
+    const remainingMaxMs = Math.max(0, maxMs - elapsed);
+    const readyCopyDelay = 1350;
+    el.dataset.splashMode = force ? 'preview' : 'launch';
+    el.dataset.splashMs = String(minMs);
+    el.style.setProperty('--ls-splash-dur', '2.5s');
     if (!force) notifyAndroidReady();
 
     let done = false;
-    let timerDone = remainingMs === 0;
-    let homeReady = Boolean(force || window.__lsHomeReady);
+    let minTimerDone = remainingMinMs === 0;
+    let thumbsReady = Boolean(force || window.__lsHomeThumbsReady);
     let statusTimer = null;
-    let autoTimer = null;
-    let safetyTimer = null;
+    let minTimer = null;
+    let maxTimer = null;
 
     const onKey = (e) => {
       if (e.key === 'Escape' || e.key === ' ') {
@@ -199,22 +196,22 @@
         dismiss(true);
       }
     };
-    const onHomeReady = () => {
-      homeReady = true;
-      if (timerDone) dismiss(false);
+    const onThumbsReady = () => {
+      thumbsReady = true;
+      if (minTimerDone) dismiss(false);
     };
     const dismiss = (fromUser = false) => {
       if (done) return;
-      if (fromUser && !force && !homeReady) {
+      if (fromUser && !force && !thumbsReady) {
         const homeEl = document.getElementById('homeOverlay');
         if (homeEl) homeEl.classList.add('open');
       }
       done = true;
       if (statusTimer) clearTimeout(statusTimer);
-      if (autoTimer) clearTimeout(autoTimer);
-      if (safetyTimer) clearTimeout(safetyTimer);
+      if (minTimer) clearTimeout(minTimer);
+      if (maxTimer) clearTimeout(maxTimer);
       window.removeEventListener('keydown', onKey);
-      window.removeEventListener('ls-home-ready', onHomeReady);
+      window.removeEventListener('ls-home-thumbs-ready', onThumbsReady);
       document.documentElement.classList.remove('ls-booting');
       el.classList.add('out');
       setTimeout(() => {
@@ -233,19 +230,19 @@
 
     el.addEventListener('pointerdown', () => dismiss(true));
     window.addEventListener('keydown', onKey);
-    if (!force && !homeReady) {
-      window.addEventListener('ls-home-ready', onHomeReady);
+    if (!force && !thumbsReady) {
+      window.addEventListener('ls-home-thumbs-ready', onThumbsReady);
     }
-    if (remainingMs === 0) {
-      if (homeReady) dismiss(false);
+    if (remainingMinMs === 0) {
+      if (thumbsReady) dismiss(false);
     } else {
-      autoTimer = setTimeout(() => {
-        timerDone = true;
-        if (homeReady) dismiss(false);
-      }, remainingMs);
+      minTimer = setTimeout(() => {
+        minTimerDone = true;
+        if (thumbsReady) dismiss(false);
+      }, remainingMinMs);
     }
     if (!force) {
-      safetyTimer = setTimeout(() => dismiss(false), safetyMs);
+      maxTimer = setTimeout(() => dismiss(false), remainingMaxMs);
     }
   }
   playSplash(false);

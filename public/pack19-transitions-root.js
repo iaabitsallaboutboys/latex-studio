@@ -177,7 +177,7 @@
     <div class="p19-stage-card">
       <div class="p19-logo-wrap">
         <div class="p19-logo-ring"></div>
-        <div class="p19-logo-badge"><img src="/logo.svg?v=1.1.0" alt="LoTusX Studio" width="44" height="44" /></div>
+        <div class="p19-logo-badge"><img src="/logo.svg?v=1.1.3" alt="LoTusX Studio" width="44" height="44" /></div>
       </div>
       <div id="p19StageTitle" class="p19-stage-title">LoTusX Studio</div>
       <div id="p19StageSub" class="p19-stage-sub">Loading...</div>

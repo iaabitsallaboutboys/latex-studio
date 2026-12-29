@@ -487,6 +487,11 @@
       const activeEl = document.querySelector(`.file-item[data-name="${CSS.escape(cleanFile)}"]`);
       if (activeEl) activeEl.scrollIntoView({ block: 'nearest' });
     }
+    const splitStage = document.getElementById('splitStage');
+    if (window.innerWidth <= 767 && splitStage && splitStage.classList.contains('layout-pdf') && typeof window.__lsApplyLayoutMode === 'function') {
+      window.__lsApplyLayoutMode('focus', false);
+      setTimeout(() => { try { cm.refresh(); } catch {} }, 120);
+    }
     const ln = Math.min(cm.lineCount() - 1, Math.max(0, (parseInt(line, 10) || 1) - 1));
     cm.setCursor({ line: ln, ch: 0 });
     cm.scrollIntoView({ line: ln, ch: 0 }, 130);
@@ -508,6 +513,7 @@
     const relY = clientY - rect.top;
     const xPt = relX * (pageW / rect.width);
     const yPt = relY * (pageH / rect.height);
+    const yRatio = Math.max(0, Math.min(1, relY / Math.max(1, rect.height)));
 
     // Visual tap feedback ripple
     const rip = document.createElement('div');
@@ -532,6 +538,7 @@
           totalPages: currentPdfDoc.numPages,
           x: xPt,
           y: yPt,
+          yRatio,
           clickedText
         })
       });
@@ -659,6 +666,10 @@
     return wrap;
   };
 
+  let pendingPinchScroll = null;
+  let lastPinchEndTs = 0;
+  window.__lsPdfPinching = false;
+
   window.drawPdfPages = async function() {
     if (!currentPdfDoc) return;
     const seq = ++crispSeq;
@@ -675,6 +686,8 @@
     const restoreTop = hasExisting ? prevScroll.top : (saved ? saved.top : 0);
     const restoreLeft = hasExisting ? prevScroll.left : (saved ? saved.left : 0);
     const prevH = hasExisting ? prevScroll.h : (saved ? saved.h : 0);
+    const focalOverride = pendingPinchScroll;
+    pendingPinchScroll = null;
 
     const numPages = currentPdfDoc.numPages;
     document.getElementById('pageCount').textContent = `${numPages} pg${numPages > 1 ? 's' : ''}`;
@@ -687,6 +700,10 @@
     const vpScaled = firstPage.getViewport({ scale: currentScale });
     const baseW = Math.round(vpScaled.width);
     const baseH = Math.round(vpScaled.height);
+
+    const stage = document.createElement('div');
+    stage.className = 'pdf-pages-stage';
+    stage.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:14px;min-width:100%;transform-origin:0 0;will-change:transform;';
 
     const frag = document.createDocumentFragment();
     for (let i = 1; i <= numPages; i++) {
@@ -707,6 +724,7 @@
 
       // Single click (when Sync Tap ON or Ctrl/Alt held)
       wrap.addEventListener('click', (e) => {
+        if (window.__lsPdfPinching || (Date.now() - lastPinchEndTs < 260)) return;
         if (syncTapMode || e.ctrlKey || e.metaKey || e.altKey) {
           e.preventDefault();
           runSmartInverseSync(wrap, i, e.clientX, e.clientY);
@@ -715,7 +733,7 @@
 
       // Double-click (desktop / mouse / S Pen)
       wrap.addEventListener('dblclick', (e) => {
-        if (syncTapMode) return;
+        if (syncTapMode || window.__lsPdfPinching || (Date.now() - lastPinchEndTs < 260)) return;
         e.preventDefault();
         runSmartInverseSync(wrap, i, e.clientX, e.clientY);
       });
@@ -723,7 +741,7 @@
       // Touch double-tap (Android finger/stylus)
       let lastTap = 0, lx = 0, ly = 0;
       wrap.addEventListener('touchend', (e) => {
-        if (syncTapMode || e.changedTouches.length !== 1) return;
+        if (syncTapMode || window.__lsPdfPinching || (Date.now() - lastPinchEndTs < 260) || e.changedTouches.length !== 1) return;
         const t = e.changedTouches[0];
         const now = Date.now();
         if (now - lastTap < 350 && Math.hypot(t.clientX - lx, t.clientY - ly) < 30) {
@@ -739,11 +757,15 @@
     }
 
     if (seq !== crispSeq) return;
+    stage.appendChild(frag);
     pdfContainer.innerHTML = '';
-    pdfContainer.appendChild(frag);
+    pdfContainer.appendChild(stage);
 
-    // Restore exact scroll position before lazy rendering starts
-    if (restoreTop > 0) {
+    // Restore focal scroll (from pinch/wheel) or previous scroll position
+    if (focalOverride) {
+      pdfContainer.scrollLeft = Math.max(0, Math.min(focalOverride.left, Math.max(0, pdfContainer.scrollWidth - pdfContainer.clientWidth)));
+      pdfContainer.scrollTop = Math.max(0, Math.min(focalOverride.top, Math.max(0, pdfContainer.scrollHeight - pdfContainer.clientHeight)));
+    } else if (restoreTop > 0) {
       const newH = pdfContainer.scrollHeight;
       const ratio = prevH > 0 ? newH / prevH : 1;
       const targetTop = Math.abs(ratio - 1) > 0.08 ? restoreTop * ratio : restoreTop;
@@ -762,6 +784,138 @@
 
     pdfContainer.querySelectorAll('.pdf-page-wrap').forEach(w => pageObserver.observe(w));
   };
+
+  // Continuous two-finger pinch-to-zoom (0.35x–4.00x, zero snapping)
+  (function installPdfPinchAndWheelZoom() {
+    if (pdfContainer.dataset.lsPinchInstalled) return;
+    pdfContainer.dataset.lsPinchInstalled = '1';
+
+    const MIN_SCALE = 0.35;
+    const MAX_SCALE = 4.0;
+    let pinching = false;
+    let startDist = 0;
+    let startScale = 1;
+    let targetScale = 1;
+    let midX = 0;
+    let midY = 0;
+    let startScrollLeft = 0;
+    let startScrollTop = 0;
+    let activeStage = null;
+
+    const zoomLabelEl = () => document.getElementById('zoomLabel');
+    const getStage = () => pdfContainer.querySelector('.pdf-pages-stage');
+    const touchDist = (t0, t1) => Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+
+    pdfContainer.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 2 || !currentPdfDoc) return;
+      const stage = getStage();
+      if (!stage) return;
+      pinching = true;
+      window.__lsPdfPinching = true;
+      activeStage = stage;
+      startDist = Math.max(10, touchDist(e.touches[0], e.touches[1]));
+      startScale = currentScale;
+      targetScale = currentScale;
+      const rect = pdfContainer.getBoundingClientRect();
+      midX = ((e.touches[0].clientX + e.touches[1].clientX) * 0.5) - rect.left;
+      midY = ((e.touches[0].clientY + e.touches[1].clientY) * 0.5) - rect.top;
+      startScrollLeft = pdfContainer.scrollLeft;
+      startScrollTop = pdfContainer.scrollTop;
+      activeStage.style.transition = 'none';
+      activeStage.style.transformOrigin = `${startScrollLeft + midX}px ${startScrollTop + midY}px`;
+    }, { passive: false });
+
+    pdfContainer.addEventListener('touchmove', (e) => {
+      if (!pinching || e.touches.length !== 2 || !activeStage) return;
+      e.preventDefault();
+      const curDist = Math.max(10, touchDist(e.touches[0], e.touches[1]));
+      targetScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, startScale * (curDist / startDist)));
+      const vRatio = targetScale / startScale;
+      activeStage.style.transform = `scale(${vRatio})`;
+      const zl = zoomLabelEl();
+      if (zl) zl.textContent = `${Math.round(targetScale * 100)}%`;
+    }, { passive: false });
+
+    const finishPinch = (e) => {
+      if (!pinching) return;
+      if (e.touches && e.touches.length >= 2) return;
+      pinching = false;
+      window.__lsPdfPinching = false;
+      lastPinchEndTs = Date.now();
+      const stage = activeStage;
+      activeStage = null;
+      if (stage) {
+        stage.style.transform = '';
+        stage.style.transformOrigin = '';
+        stage.style.transition = '';
+      }
+      const prevScale = startScale || currentScale || 1;
+      const finalScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, targetScale));
+      if (Math.abs(finalScale - prevScale) > 0.004) {
+        const ratio = finalScale / prevScale;
+        currentScale = finalScale;
+        pendingPinchScroll = {
+          left: Math.max(0, (startScrollLeft + midX) * ratio - midX),
+          top: Math.max(0, (startScrollTop + midY) * ratio - midY)
+        };
+        window.drawPdfPages();
+      }
+    };
+    pdfContainer.addEventListener('touchend', finishPinch, { passive: true });
+    pdfContainer.addEventListener('touchcancel', finishPinch, { passive: true });
+
+    // Trackpad pinch / Ctrl+wheel continuous zoom
+    let wheelTimer = null;
+    let wheelActive = false;
+    let wheelStartScale = 1;
+    let wheelTargetScale = 1;
+    let wheelFx = 0;
+    let wheelFy = 0;
+    let wheelSL = 0;
+    let wheelST = 0;
+
+    pdfContainer.addEventListener('wheel', (e) => {
+      if (!(e.ctrlKey || e.metaKey) || !currentPdfDoc) return;
+      const stage = getStage();
+      if (!stage) return;
+      e.preventDefault();
+      if (!wheelActive) {
+        wheelActive = true;
+        wheelStartScale = currentScale;
+        wheelTargetScale = currentScale;
+        const rect = pdfContainer.getBoundingClientRect();
+        wheelFx = e.clientX - rect.left;
+        wheelFy = e.clientY - rect.top;
+        wheelSL = pdfContainer.scrollLeft;
+        wheelST = pdfContainer.scrollTop;
+        stage.style.transition = 'none';
+        stage.style.transformOrigin = `${wheelSL + wheelFx}px ${wheelST + wheelFy}px`;
+      }
+      const factor = Math.exp(-e.deltaY * 0.004);
+      wheelTargetScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, wheelTargetScale * factor));
+      stage.style.transform = `scale(${wheelTargetScale / wheelStartScale})`;
+      const zl = zoomLabelEl();
+      if (zl) zl.textContent = `${Math.round(wheelTargetScale * 100)}%`;
+
+      clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(() => {
+        const curStage = getStage();
+        if (curStage) {
+          curStage.style.transform = '';
+          curStage.style.transformOrigin = '';
+          curStage.style.transition = '';
+        }
+        const ratio = wheelTargetScale / wheelStartScale;
+        currentScale = wheelTargetScale;
+        pendingPinchScroll = {
+          left: Math.max(0, (wheelSL + wheelFx) * ratio - wheelFx),
+          top: Math.max(0, (wheelST + wheelFy) * ratio - wheelFy)
+        };
+        wheelActive = false;
+        window.drawPdfPages();
+      }, 140);
+    }, { passive: false });
+  })();
 
   // Upgrade Forward Sync (Code -> PDF) so it works across ANY chapter and renders lazy pages
   window.forwardSyncPdf = async function() {

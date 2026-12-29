@@ -101,7 +101,7 @@ function readCurrentMeta(appDir) {
   } catch {}
   return {
     appMode: process.env.STUDIO_APP_MODE || 'termux',
-    versionName: fileMeta.versionName || process.env.STUDIO_VERSION_NAME || '1.1.0',
+    versionName: fileMeta.versionName || process.env.STUDIO_VERSION_NAME || '1.1.3',
     versionCode: Number(fileMeta.versionCode || process.env.STUDIO_VERSION_CODE || 0),
     bundleId: fileMeta.bundleId || process.env.STUDIO_BUNDLE_ID || 'local-dev',
     builtAt: fileMeta.builtAt || '',
