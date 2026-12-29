@@ -95,6 +95,7 @@ class ServerManager(private val context: Context) {
         val tectonicBin = File(nativeDir, "libtectonic_bin.so")
         val homeDir = File(context.filesDir, "home").apply { mkdirs() }
         val cacheDir = File(homeDir, ".cache").apply { mkdirs() }
+        val fcCacheDir = File(cacheDir, "fontconfig").apply { mkdirs() }
         val tmpDir = File(context.cacheDir, "tmp").apply { mkdirs() }
 
         val env = HashMap<String, String>()
@@ -105,6 +106,7 @@ class ServerManager(private val context: Context) {
         env["STUDIO_BUNDLE_ID"] = BuildConfig.BUNDLE_ID
         env["HOME"] = homeDir.absolutePath
         env["XDG_CACHE_HOME"] = cacheDir.absolutePath
+        env["FONTCONFIG_CACHE"] = fcCacheDir.absolutePath
         env["TMPDIR"] = tmpDir.absolutePath
         env["TEMP"] = tmpDir.absolutePath
         env["TECTONIC_BIN"] = tectonicBin.absolutePath
@@ -304,6 +306,8 @@ class ServerManager(private val context: Context) {
 
         Thread {
             try {
+                Thread.currentThread().priority = Thread.MIN_PRIORITY
+                Thread.sleep(3_500L)
                 val tectonicBin = baseEnv["TECTONIC_BIN"] ?: return@Thread
                 if (!File(tectonicBin).exists()) return@Thread
                 val warmDir = File(context.cacheDir, "tectonic_warmup").apply { mkdirs() }
@@ -335,19 +339,21 @@ class ServerManager(private val context: Context) {
     private fun ensureFontConfig(): File {
         val etcFonts = File(context.filesDir, "etc/fonts").apply { mkdirs() }
         val userFonts = File(context.filesDir, "fonts").apply { mkdirs() }
-        val fcCache = File(context.cacheDir, "fontconfig").apply { mkdirs() }
+        val fcCache = File(context.filesDir, "home/.cache/fontconfig").apply { mkdirs() }
         val conf = File(etcFonts, "fonts.conf")
         val extraDirs = StringBuilder()
         if (File("/system/fonts").isDirectory) extraDirs.append("  <dir>/system/fonts</dir>\n")
         extraDirs.append("  <dir>${userFonts.absolutePath}</dir>\n")
-        conf.writeText(
-            """
+        val xml = """
             <?xml version="1.0"?>
             <fontconfig>
             $extraDirs  <cachedir>${fcCache.absolutePath}</cachedir>
             </fontconfig>
-            """.trimIndent()
-        )
+        """.trimIndent()
+        // Only write when missing or changed so fonts.conf mtime stays intact and fontconfig never re-scans
+        if (!conf.exists() || try { conf.readText() != xml } catch (_: Exception) { true }) {
+            conf.writeText(xml)
+        }
         return conf
     }
 

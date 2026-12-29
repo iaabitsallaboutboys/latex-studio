@@ -1180,14 +1180,13 @@
   }
 
   function fitPdfSafely() {
+    if (window.userZoomLocked) return;
     setTimeout(() => {
+      if (window.userZoomLocked) return;
       if (typeof window.lsFitPdfWidth === 'function' && typeof currentPdfDoc !== 'undefined' && currentPdfDoc) {
         window.lsFitPdfWidth(true);
-        return;
       }
-      const fitBtn = document.getElementById('fitWidthBtn');
-      if (fitBtn && typeof currentPdfDoc !== 'undefined' && currentPdfDoc) fitBtn.click();
-    }, 120);
+    }, 240);
   }
 
   window.__lsOnCompileSuccessPhoneAutoPdf = function(isAuto) {
@@ -1199,20 +1198,17 @@
     lastMobileView = 'pdf';
     applyLayoutMode('pdf', false);
     syncMobileSwitcher();
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        if (typeof window.lsFitPdfWidth === 'function' && typeof currentPdfDoc !== 'undefined' && currentPdfDoc) {
-          window.lsFitPdfWidth(true);
-        } else {
-          fitPdfSafely();
-        }
-      }, 120);
-    });
+    if (!window.userZoomLocked) {
+      fitPdfSafely();
+    }
   };
 
   function refreshEditorSafely() {
     if (typeof cm !== 'undefined' && cm) {
-      setTimeout(() => { try { cm.refresh(); } catch {} }, 60);
+      setTimeout(() => {
+        if (window.__lsLayoutAnimating) return;
+        try { cm.refresh(); } catch {}
+      }, 240);
     }
   }
 
@@ -1822,7 +1818,7 @@
 })();
 
 // =========================================================================
-// LANDSCAPE INLINE SWITCHER, FULLSCREEN MODE & BACK-BUTTON GUARD (v1.1.3)
+// LANDSCAPE INLINE SWITCHER, FULLSCREEN MODE & BACK-BUTTON GUARD (v1.1.4)
 // =========================================================================
 (() => {
   // 1. Landscape Inline Switcher

@@ -48,6 +48,7 @@
     #toggleSideBtn,
     #toggleSidebarBtn,
     #themeToggleBtn,
+    #homeRefreshBtn,
     #homeThemeBtn,
     #themeBtn,
     #toggleThemeBtn,

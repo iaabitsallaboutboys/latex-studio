@@ -448,6 +448,102 @@
     [data-theme="light"] .proj-paper-sheet::after {
       background: linear-gradient(225deg, rgba(15, 23, 42, 0.08) 0%, rgba(15, 23, 42, 0.08) 50%, transparent 51%);
     }
+    .home-refresh-btn {
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--muted);
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .home-refresh-btn:hover {
+      background: var(--panel-3);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+    @keyframes lsHomeRefreshSpin {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(360deg); }
+    }
+    .home-refresh-btn.spinning svg {
+      animation: lsHomeRefreshSpin 0.56s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+    @media (max-width: 420px) {
+      .home-brand .brand-by { display: none; }
+    }
+    .proj-paper-sheet.is-beamer {
+      width: 136px;
+      height: 92px;
+      padding: 10px 11px;
+      align-items: flex-start;
+      justify-content: flex-start;
+      text-align: left;
+      gap: 4px;
+    }
+    .proj-paper-sheet.is-tex-card {
+      width: 106px;
+      height: 128px;
+      padding: 10px 9px;
+      align-items: flex-start;
+      justify-content: flex-start;
+      text-align: left;
+      gap: 5px;
+    }
+    .proj-paper-cls {
+      font-size: 7.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 1px 5px;
+      border-radius: 99px;
+      background: rgba(var(--accent-rgb), 0.16);
+      color: var(--accent-light);
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    [data-theme="light"] .proj-paper-cls {
+      background: rgba(var(--accent-rgb), 0.12);
+      color: var(--accent-dark);
+    }
+    .proj-paper-title {
+      font-size: 8.8px;
+      font-weight: 700;
+      line-height: 1.24;
+      color: var(--text);
+      width: 100%;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .proj-paper-snippet {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 6.7px;
+      line-height: 1.32;
+      color: var(--muted);
+      opacity: 0.85;
+      width: 100%;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      word-break: break-word;
+    }
+    .proj-paper-sheet.is-beamer .proj-paper-snippet {
+      -webkit-line-clamp: 2;
+    }
+    .proj-empty-paper.compact .proj-paper-cls,
+    .proj-empty-paper.compact .proj-paper-title,
+    .proj-empty-paper.compact .proj-paper-snippet {
+      display: none;
+    }
     .proj-paper-icon {
       width: 28px;
       height: 28px;
@@ -479,6 +575,8 @@
       border-radius: 3px;
       padding: 4px;
       gap: 0;
+      align-items: center;
+      justify-content: center;
     }
     .proj-empty-paper.compact .proj-paper-sheet::after { width: 8px; height: 8px; }
     .proj-empty-paper.compact .proj-paper-icon {
@@ -492,6 +590,7 @@
     .proj-empty-paper.compact .proj-paper-label { display: none; }
     @media (prefers-reduced-motion: reduce) {
       .proj-skel-sheet { animation: none; }
+      .home-refresh-btn.spinning svg { animation: none; }
     }
     .proj-badge {
       position: absolute; top: 8px; right: 8px; z-index: 10; pointer-events: none;
@@ -692,7 +791,7 @@
     const fav = document.createElement('link');
     fav.rel = 'icon';
     fav.type = 'image/svg+xml';
-    fav.href = './favicon.svg?v=1.1.3';
+    fav.href = './favicon.svg?v=1.1.4';
     document.head.appendChild(fav);
   }
 
@@ -1039,7 +1138,7 @@
   gModalBg.innerHTML = `
     <div class="modal gset-modal">
       <div class="gset-head">
-        <h3>General Settings <span class="gset-ver-badge">v1.1.3</span></h3>
+        <h3>General Settings <span class="gset-ver-badge">v1.1.4</span></h3>
         <button id="gsetCloseBtn" class="icon-btn" title="Close">
           <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
@@ -1386,7 +1485,7 @@
       const payload = {
         format: 'lotusx-studio-backup-v1',
         app: 'LoTusX Studio',
-        version: '1.1.3',
+        version: '1.1.4',
         exportedAt: new Date().toISOString(),
         projects: Array.isArray(d.projects) ? d.projects : [],
         templates: Array.isArray(d.templates) ? d.templates : [],
@@ -1659,13 +1758,16 @@
   homeEl.innerHTML = `
     <div class="home-topbar">
       <div class="home-brand">
-        <span class="brand-mark" style="width:30px;height:30px;border-radius:8px;"><img src="./logo.svg?v=1.1.3" alt="LoTusX Studio" width="30" height="30" /></span>
+        <span class="brand-mark" style="width:30px;height:30px;border-radius:8px;"><img src="./logo.svg?v=1.1.4" alt="LoTusX Studio" width="30" height="30" /></span>
         <div class="brand-stack">
           <span style="font-size:15px;font-weight:700;letter-spacing:-0.02em;color:var(--text);">LoTusX Studio</span>
           <span class="brand-by" style="font-size:10.5px;">by Lanzilotus</span>
         </div>
       </div>
       <div class="spacer"></div>
+      <button id="homeRefreshBtn" class="icon-btn home-refresh-btn" title="Refresh projects &amp; previews" aria-label="Refresh projects and previews">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+      </button>
       <button id="homeThemeBtn" class="icon-btn" title="Toggle Dark / Light mode">
         <svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
       </button>
@@ -1826,7 +1928,12 @@
   let thumbObserver = null;
   let thumbPumpTimer = null;
   let thumbIdleId = null;
-  const maxThumbConcurrency = (window.AndroidBridge || window.innerWidth <= 900) ? 3 : 4;
+  const maxThumbConcurrency = (window.AndroidBridge || window.innerWidth <= 900) ? 2 : 3;
+  const failedThumbKeys = new Set();
+  let currentThumbGen = 0;
+  let homeReadyTimer = null;
+  let homeRefreshSeq = 0;
+  let inFlightHomeRefresh = null;
   const THUMB_DB_NAME = 'lotusx_thumb_cache_v1';
   const THUMB_STORE = 'thumbs';
   const THUMB_MAX_ENTRIES = 60;
@@ -1834,11 +1941,34 @@
   let homeThumbsHydrated = false;
   let homeThumbsReadyEmitted = false;
 
+  async function clearAllThumbCaches() {
+    currentThumbGen++;
+    pdfThumbCache.clear();
+    failedThumbKeys.clear();
+    thumbQueue.length = 0;
+    try {
+      const db = await openThumbDb();
+      if (db) {
+        await new Promise((resolve) => {
+          try {
+            const tx = db.transaction(THUMB_STORE, 'readwrite');
+            tx.objectStore(THUMB_STORE).clear();
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+          } catch { resolve(); }
+        });
+      }
+    } catch {}
+  }
+
   function emitHomeThumbsReady() {
+    if (homeReadyTimer) { clearTimeout(homeReadyTimer); homeReadyTimer = null; }
     if (homeThumbsReadyEmitted) return;
     homeThumbsReadyEmitted = true;
     window.__lsHomeThumbsReady = true;
+    window.__lsHomeReady = true;
     window.dispatchEvent(new CustomEvent('ls-home-thumbs-ready'));
+    window.dispatchEvent(new CustomEvent('ls-home-ready'));
     try {
       if (window.AndroidBridge && typeof window.AndroidBridge.onHomeReady === 'function') {
         window.AndroidBridge.onHomeReady();
@@ -1980,15 +2110,58 @@
     return skel;
   }
 
-  function createEmptyPaperPreview(docType, isRow = false) {
+  function cleanTexPreviewText(raw) {
+    return String(raw || '')
+      .replace(/%[^\n]*/g, '')
+      .replace(/\\(?:documentclass|usepackage|usetheme|usecolortheme|newcommand|renewcommand|setlength|pagestyle|input|include|bibliography|bibliographystyle)(?:\[[^\]]*\])?(?:\{[^}]*\})?/g, '')
+      .replace(/\\(?:begin|end)\{[^}]*\}(?:\[[^\]]*\])?/g, '')
+      .replace(/\\(?:textbf|textit|emph|underline|texttt|textsc|section\*?|subsection\*?|frametitle|title|author|date)\{([^}]*)\}/g, '$1')
+      .replace(/\\[a-zA-Z@]+\*?(?:\[[^\]]*\])?/g, ' ')
+      .replace(/[{}~]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function createEmptyPaperPreview(projectOrDocType, isRow = false) {
+    const isObj = projectOrDocType && typeof projectOrDocType === 'object';
+    const docType = String((isObj ? projectOrDocType.docType : projectOrDocType) || 'LaTeX');
+    const isBeamer = /beamer|slide|presentation/i.test(docType);
+    const title = isObj ? cleanTexPreviewText(projectOrDocType.title || projectOrDocType.name || '') : '';
+    const snippet = isObj ? cleanTexPreviewText(projectOrDocType.snippet || '').slice(0, 140) : '';
     const wrap = document.createElement('div');
     wrap.className = 'proj-empty-paper' + (isRow ? ' compact' : '');
-    wrap.innerHTML = `
-      <div class="proj-paper-sheet">
-        <div class="proj-paper-icon">${getDocTypeIconSvg(docType)}</div>
-        ${isRow ? '' : '<div class="proj-paper-label">No PDF preview yet</div>'}
-      </div>
-    `;
+    const sheet = document.createElement('div');
+    sheet.className = 'proj-paper-sheet' + (isBeamer ? ' is-beamer' : '') + (isRow ? '' : ' is-tex-card');
+    if (isRow) {
+      sheet.innerHTML = `<div class="proj-paper-icon">${getDocTypeIconSvg(docType)}</div>`;
+    } else {
+      const clsEl = document.createElement('div');
+      clsEl.className = 'proj-paper-cls';
+      clsEl.textContent = docType;
+      sheet.appendChild(clsEl);
+      if (title) {
+        const tEl = document.createElement('div');
+        tEl.className = 'proj-paper-title';
+        tEl.textContent = title;
+        sheet.appendChild(tEl);
+      }
+      if (snippet && snippet !== title) {
+        const sEl = document.createElement('div');
+        sEl.className = 'proj-paper-snippet';
+        sEl.textContent = snippet;
+        sheet.appendChild(sEl);
+      } else if (!title) {
+        const ic = document.createElement('div');
+        ic.className = 'proj-paper-icon';
+        ic.innerHTML = getDocTypeIconSvg(docType);
+        sheet.appendChild(ic);
+      }
+      const lbl = document.createElement('div');
+      lbl.className = 'proj-paper-label';
+      lbl.textContent = 'Not compiled yet';
+      sheet.appendChild(lbl);
+    }
+    wrap.appendChild(sheet);
     return wrap;
   }
 
@@ -2002,15 +2175,28 @@
     persistThumbEntry(cacheKey, projectName, dataUrl);
   }
 
+  function attachEmptyFallback(slotEl, thumb, meta) {
+    if (slotEl && slotEl.parentNode) slotEl.remove();
+    if (thumb) {
+      thumb.querySelectorAll('.proj-thumb-skeleton').forEach(el => el.remove());
+      if (!thumb.querySelector('.proj-empty-paper')) {
+        const badge = thumb.querySelector('.proj-badge');
+        const emptyEl = createEmptyPaperPreview(meta.project || meta.docType || 'LaTeX', Boolean(meta.isRow));
+        if (badge) thumb.insertBefore(emptyEl, badge);
+        else thumb.appendChild(emptyEl);
+      }
+    }
+  }
+
   function pumpThumbQueue() {
     while (thumbInFlight < maxThumbConcurrency && thumbQueue.length) {
       const task = thumbQueue.shift();
-      if (!task.canvas.isConnected) {
+      if (!task.slot.isConnected || task.gen !== currentThumbGen) {
         if (typeof task.onDone === 'function') task.onDone();
         continue;
       }
       thumbInFlight++;
-      renderPdfThumbNow(task.canvas, task.url, task.targetWidth, task.meta)
+      renderPdfThumbNow(task.slot, task.url, task.targetWidth, { ...task.meta, gen: task.gen })
         .finally(() => {
           thumbInFlight--;
           if (typeof task.onDone === 'function') task.onDone();
@@ -2019,97 +2205,111 @@
     }
   }
 
-  async function renderPdfThumbNow(canvas, url, targetWidth, meta = {}) {
-    const thumb = meta.thumb || canvas.parentNode;
-    const isRow = Boolean(meta.isRow);
-    const docType = meta.docType || 'LaTeX';
+  async function renderPdfThumbNow(slotEl, url, targetWidth, meta = {}) {
+    const thumb = meta.thumb || slotEl.parentNode;
     const cacheKey = meta.cacheKey || url;
     const projectName = meta.projectName || '';
+    const gen = typeof meta.gen === 'number' ? meta.gen : currentThumbGen;
     const clearSkel = () => {
       if (thumb) thumb.querySelectorAll('.proj-thumb-skeleton').forEach(el => el.remove());
     };
-
-    if (pdfThumbCache.has(cacheKey)) {
+    const mountImg = (dataUrl) => {
       const img = document.createElement('img');
       img.className = 'proj-thumb-img loaded';
-      img.src = pdfThumbCache.get(cacheKey);
+      img.src = dataUrl;
       img.alt = '';
-      if (canvas.parentNode) canvas.replaceWith(img);
+      img.decoding = 'async';
+      if (slotEl.parentNode) slotEl.replaceWith(img);
+      else if (thumb && !thumb.querySelector('.proj-thumb-img')) {
+        const badge = thumb.querySelector('.proj-badge');
+        if (badge) thumb.insertBefore(img, badge);
+        else thumb.appendChild(img);
+      }
       clearSkel();
+    };
+
+    if (pdfThumbCache.has(cacheKey)) {
+      mountImg(pdfThumbCache.get(cacheKey));
       return;
     }
+    if (failedThumbKeys.has(cacheKey) || typeof pdfjsLib === 'undefined') {
+      attachEmptyFallback(slotEl, thumb, meta);
+      return;
+    }
+
+    let loadingTask = null;
     let doc = null;
     let page = null;
+    let offCanvas = null;
     try {
-      doc = await pdfjsLib.getDocument(url).promise;
+      loadingTask = pdfjsLib.getDocument(url);
+      doc = await loadingTask.promise;
+      if (gen !== currentThumbGen || !slotEl.isConnected) return;
       page = await doc.getPage(1);
+      if (gen !== currentThumbGen || !slotEl.isConnected) return;
       const vp1 = page.getViewport({ scale: 1 });
-      const scale = Math.min(1.4, targetWidth / vp1.width);
+      const scale = Math.min(1.4, Math.max(0.25, targetWidth / Math.max(1, vp1.width)));
       const vp = page.getViewport({ scale });
-      canvas.width = Math.floor(vp.width);
-      canvas.height = Math.floor(vp.height);
-      await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
-      canvas.classList.add('loaded');
-      clearSkel();
-      try { cacheThumbDataUrl(cacheKey, projectName, canvas.toDataURL('image/jpeg', 0.78)); } catch {}
+      offCanvas = document.createElement('canvas');
+      offCanvas.width = Math.max(1, Math.floor(vp.width));
+      offCanvas.height = Math.max(1, Math.floor(vp.height));
+      const ctx = offCanvas.getContext('2d', { alpha: false });
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, offCanvas.width, offCanvas.height);
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      if (gen !== currentThumbGen || !slotEl.isConnected) return;
+      const dataUrl = offCanvas.toDataURL('image/jpeg', 0.80);
+      cacheThumbDataUrl(cacheKey, projectName, dataUrl);
+      mountImg(dataUrl);
     } catch {
-      canvas.remove();
-      clearSkel();
-      if (thumb && !thumb.querySelector('.proj-empty-paper')) {
-        const badge = thumb.querySelector('.proj-badge');
-        const emptyEl = createEmptyPaperPreview(docType, isRow);
-        if (badge) thumb.insertBefore(emptyEl, badge);
-        else thumb.appendChild(emptyEl);
-      }
+      failedThumbKeys.add(cacheKey);
+      if (gen === currentThumbGen) attachEmptyFallback(slotEl, thumb, meta);
     } finally {
+      if (offCanvas) {
+        try { offCanvas.width = 0; offCanvas.height = 0; } catch {}
+        offCanvas = null;
+      }
       try { page?.cleanup?.(); } catch {}
       try { doc?.destroy?.(); } catch {}
+      try { loadingTask?.destroy?.(); } catch {}
     }
   }
 
-  function queuePdfThumb(canvas, url, targetWidth, meta = {}) {
+  function queuePdfThumb(slotEl, url, targetWidth, meta = {}) {
     const cacheKey = meta.cacheKey || url;
+    const gen = currentThumbGen;
     if (pdfThumbCache.has(cacheKey)) {
-      renderPdfThumbNow(canvas, url, targetWidth, meta);
+      renderPdfThumbNow(slotEl, url, targetWidth, { ...meta, gen });
+      if (typeof meta.onDone === 'function') meta.onDone();
+      return;
+    }
+    if (failedThumbKeys.has(cacheKey)) {
+      attachEmptyFallback(slotEl, meta.thumb || slotEl.parentNode, meta);
       if (typeof meta.onDone === 'function') meta.onDone();
       return;
     }
     if (meta.eager) {
-      thumbQueue.push({ canvas, url, targetWidth, meta, onDone: meta.onDone });
+      thumbQueue.push({ slot: slotEl, url, targetWidth, meta, gen, onDone: meta.onDone });
       scheduleThumbPump(0);
       return;
     }
-    canvas.dataset.thumbUrl = url;
-    canvas.dataset.thumbCacheKey = cacheKey;
-    canvas.dataset.thumbProject = meta.projectName || '';
-    canvas.dataset.thumbWidth = String(targetWidth);
-    canvas.dataset.thumbDocType = meta.docType || 'LaTeX';
-    canvas.dataset.thumbIsRow = meta.isRow ? '1' : '0';
+    slotEl._thumbMeta = { url, targetWidth, meta, gen };
     if (!thumbObserver && typeof IntersectionObserver === 'function') {
       thumbObserver = new IntersectionObserver((entries) => {
         for (const ent of entries) {
           if (!ent.isIntersecting) continue;
-          const cv = ent.target;
-          thumbObserver.unobserve(cv);
-          thumbQueue.push({
-            canvas: cv,
-            url: cv.dataset.thumbUrl,
-            targetWidth: Number(cv.dataset.thumbWidth) || 320,
-            meta: {
-              thumb: cv.parentNode,
-              cacheKey: cv.dataset.thumbCacheKey || cv.dataset.thumbUrl,
-              projectName: cv.dataset.thumbProject || '',
-              docType: cv.dataset.thumbDocType || 'LaTeX',
-              isRow: cv.dataset.thumbIsRow === '1'
-            }
-          });
+          const el = ent.target;
+          thumbObserver.unobserve(el);
+          const m = el._thumbMeta;
+          if (!m || m.gen !== currentThumbGen) continue;
+          thumbQueue.push({ slot: el, url: m.url, targetWidth: m.targetWidth, meta: m.meta, gen: m.gen, onDone: m.meta.onDone });
           scheduleThumbPump(0);
         }
-      }, { root: document.getElementById('homeBody'), rootMargin: '220px' });
+      }, { root: document.getElementById('homeBody'), rootMargin: '240px' });
     }
-    if (thumbObserver) thumbObserver.observe(canvas);
+    if (thumbObserver) thumbObserver.observe(slotEl);
     else {
-      thumbQueue.push({ canvas, url, targetWidth, meta, onDone: meta.onDone });
+      thumbQueue.push({ slot: slotEl, url, targetWidth, meta, gen, onDone: meta.onDone });
       scheduleThumbPump(0);
     }
   }
@@ -2239,11 +2439,16 @@
     const FIRST_ROW_LIMIT = 6;
     const eagerTargets = list.slice(0, FIRST_ROW_LIMIT).filter(p => Boolean(p.pdfUrl));
     let pendingFirstRow = eagerTargets.length;
+    if (homeReadyTimer) { clearTimeout(homeReadyTimer); homeReadyTimer = null; }
     const onFirstRowDone = () => {
       pendingFirstRow--;
       if (pendingFirstRow <= 0) emitHomeThumbsReady();
     };
-    if (pendingFirstRow === 0) emitHomeThumbsReady();
+    if (pendingFirstRow === 0) {
+      emitHomeThumbsReady();
+    } else if (!homeThumbsReadyEmitted) {
+      homeReadyTimer = setTimeout(() => emitHomeThumbsReady(), 5000);
+    }
 
     list.forEach((p, idx) => {
       const tInfo = formatTimeLabel(p, localOpened);
@@ -2261,22 +2466,24 @@
         const thumb = document.createElement('div');
         thumb.className = 'proj-thumb';
         if (p.pdfUrl) {
-          if (!pdfThumbCache.has(cacheKey)) {
+          if (!pdfThumbCache.has(cacheKey) && !failedThumbKeys.has(cacheKey)) {
             thumb.appendChild(createThumbSkeleton(false));
           }
-          const cv = document.createElement('canvas');
-          thumb.appendChild(cv);
-          queuePdfThumb(cv, p.pdfUrl, 340, {
+          const slot = document.createElement('div');
+          slot.className = 'proj-thumb-slot';
+          thumb.appendChild(slot);
+          queuePdfThumb(slot, p.pdfUrl, 340, {
             thumb,
             cacheKey,
             projectName: p.name,
             docType: p.docType || 'LaTeX',
+            project: p,
             isRow: false,
             eager: isEager,
             onDone: isEager ? onFirstRowDone : undefined
           });
         } else {
-          thumb.appendChild(createEmptyPaperPreview(p.docType || 'LaTeX', false));
+          thumb.appendChild(createEmptyPaperPreview(p, false));
         }
         const badge = document.createElement('span');
         badge.className = 'proj-badge';
@@ -2321,22 +2528,24 @@
         const thumb = document.createElement('div');
         thumb.className = 'proj-row-thumb';
         if (p.pdfUrl) {
-          if (!pdfThumbCache.has(cacheKey)) {
+          if (!pdfThumbCache.has(cacheKey) && !failedThumbKeys.has(cacheKey)) {
             thumb.appendChild(createThumbSkeleton(true));
           }
-          const cv = document.createElement('canvas');
-          thumb.appendChild(cv);
-          queuePdfThumb(cv, p.pdfUrl, 140, {
+          const slot = document.createElement('div');
+          slot.className = 'proj-thumb-slot';
+          thumb.appendChild(slot);
+          queuePdfThumb(slot, p.pdfUrl, 140, {
             thumb,
             cacheKey,
             projectName: p.name,
             docType: p.docType || 'LaTeX',
+            project: p,
             isRow: true,
             eager: isEager,
             onDone: isEager ? onFirstRowDone : undefined
           });
         } else {
-          thumb.appendChild(createEmptyPaperPreview(p.docType || 'LaTeX', true));
+          thumb.appendChild(createEmptyPaperPreview(p, true));
         }
 
         const main = document.createElement('div');
@@ -2381,7 +2590,15 @@
       const files = await (await fetch(`/api/projects/${encodeURIComponent(name)}/files`)).json();
       const texFiles = files.filter(f => f.endsWith('.tex'));
       const mainTex = texFiles.includes('main.tex') ? 'main.tex' : (texFiles[0] || null);
-      const pdfRel = files.find(f => f.endsWith('.pdf')) || null;
+      const pdfFiles = files.filter(f => f.toLowerCase().endsWith('.pdf'));
+      // 3-tier PDF lookup: (1) mainTex matching pdf, (2) main.pdf / */main.pdf, (3) first available pdf
+      const mainBase = mainTex ? mainTex.replace(/\.tex$/i, '') : '';
+      const mainLeaf = mainBase.split('/').pop();
+      const pdfRel =
+        (mainBase && pdfFiles.find(f => f === `${mainBase}.pdf`)) ||
+        (mainLeaf && pdfFiles.find(f => f.endsWith(`/${mainLeaf}.pdf`) || f === `${mainLeaf}.pdf`)) ||
+        pdfFiles.find(f => f === 'main.pdf' || f.endsWith('/main.pdf')) ||
+        pdfFiles[0] || null;
       let snippet = '', docType = 'LaTeX', title = '';
       if (mainTex) {
         const fd = await (await fetch(`/api/projects/${encodeURIComponent(name)}/file?name=${encodeURIComponent(mainTex)}`)).json();
@@ -2397,24 +2614,60 @@
     }));
   }
 
-  async function refreshHome() {
+  async function syncProjectSelectOptions(projects) {
     try {
-      await hydrateThumbCache();
-      const res = await fetch('/api/projects-summary');
-      const ct = res.headers.get('content-type') || '';
-      if (res.ok && ct.includes('application/json')) {
-        cachedProjects = await res.json();
-      } else {
-        cachedProjects = await loadSummaryFallback();
+      const sel = document.getElementById('projectSelect');
+      if (!sel || !Array.isArray(projects)) return;
+      const cur = sel.value;
+      const names = projects.map(p => typeof p === 'string' ? p : p.name).filter(Boolean);
+      const existing = [...sel.options].map(o => o.value);
+      if (names.length === existing.length && names.every((n, i) => n === existing[i])) return;
+      sel.innerHTML = '';
+      names.forEach(n => {
+        const opt = document.createElement('option');
+        opt.value = n;
+        opt.textContent = n;
+        sel.appendChild(opt);
+      });
+      if (cur && names.includes(cur)) sel.value = cur;
+      if (typeof sel._lsSyncBtn === 'function') sel._lsSyncBtn();
+    } catch {}
+  }
+
+  async function refreshHome(opts = {}) {
+    const force = Boolean(opts && opts.force);
+    if (!force && inFlightHomeRefresh) return inFlightHomeRefresh;
+    const seq = ++homeRefreshSeq;
+    const task = (async () => {
+      try {
+        await hydrateThumbCache();
+        const qs = force ? `?t=${Date.now()}` : '';
+        const res = await fetch('/api/projects-summary' + qs, { cache: force ? 'no-store' : 'default' });
+        const ct = res.headers.get('content-type') || '';
+        let nextList;
+        if (res.ok && ct.includes('application/json')) {
+          nextList = await res.json();
+        } else {
+          nextList = await loadSummaryFallback();
+        }
+        if (seq !== homeRefreshSeq) return;
+        cachedProjects = Array.isArray(nextList) ? nextList : [];
+        renderHomeItems();
+      } catch (err) {
+        if (seq !== homeRefreshSeq) return;
+        document.getElementById('homeBody').innerHTML = `<div class="empty-state">Failed to load projects: ${err.message}</div>`;
+        emitHomeThumbsReady();
+      } finally {
+        if (seq === homeRefreshSeq) {
+          inFlightHomeRefresh = null;
+          if (!window.__lsHomeThumbsReady && !homeReadyTimer) {
+            homeReadyTimer = setTimeout(() => emitHomeThumbsReady(), 5000);
+          }
+        }
       }
-      renderHomeItems();
-    } catch (err) {
-      document.getElementById('homeBody').innerHTML = `<div class="empty-state">Failed to load projects: ${err.message}</div>`;
-      emitHomeThumbsReady();
-    } finally {
-      window.__lsHomeReady = true;
-      window.dispatchEvent(new CustomEvent('ls-home-ready'));
-    }
+    })();
+    inFlightHomeRefresh = task;
+    return task;
   }
   window.renderHomeDashboard = refreshHome;
 
@@ -2457,6 +2710,38 @@
 
   brandWrap.onclick = openHome;
   const _hb = document.getElementById('homeBackBtn'); if (_hb) _hb.onclick = () => { closeHome(); };
+  const _hRefBtn = document.getElementById('homeRefreshBtn');
+  if (_hRefBtn) {
+    let _refreshing = false;
+    _hRefBtn.onclick = async () => {
+      if (_refreshing) return;
+      _refreshing = true;
+      const start = Date.now();
+      _hRefBtn.classList.add('spinning');
+      _hRefBtn.disabled = true;
+      try {
+        await clearAllThumbCaches();
+        try {
+          const pr = await fetch(`/api/projects?t=${Date.now()}`, { cache: 'no-store' });
+          if (pr.ok) {
+            const pNames = await pr.json();
+            await syncProjectSelectOptions(pNames);
+          }
+        } catch {}
+        await refreshHome({ force: true });
+        if (typeof window.__lsRefreshHomeEnrichment === 'function') {
+          await window.__lsRefreshHomeEnrichment(true);
+        }
+      } finally {
+        const wait = Math.max(0, 480 - (Date.now() - start));
+        setTimeout(() => {
+          _hRefBtn.classList.remove('spinning');
+          _hRefBtn.disabled = false;
+          _refreshing = false;
+        }, wait);
+      }
+    };
+  }
   document.getElementById('homeSettingsBtn').onclick = openGeneralSettings;
   document.getElementById('homeThemeBtn').onclick = (e) => {
     if (typeof window.toggleStudioTheme === 'function') window.toggleStudioTheme(e.currentTarget);

@@ -64,61 +64,48 @@
       height: 100% !important;
     }
 
-    /* Smooth Sliding Transitions (respects Smooth Micro-Animations & prefers-reduced-motion) */
+    /* Compositor-Only 60fps Pane Transitions (zero width/flex-basis/height animation) */
+    #editorPane,
+    #pdfPane {
+      contain: layout style paint;
+    }
     @media (prefers-reduced-motion: no-preference) {
-      body.smooth-motion .split-stage.ls-pane-slide #editorPane,
-      body.smooth-motion .split-stage.ls-pane-slide #pdfPane {
-        transition:
-          flex-basis 270ms cubic-bezier(0.22, 1, 0.36, 1),
-          width 270ms cubic-bezier(0.22, 1, 0.36, 1),
-          height 270ms cubic-bezier(0.22, 1, 0.36, 1),
-          opacity 240ms cubic-bezier(0.22, 1, 0.36, 1),
-          transform 270ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+      body.smooth-motion .split-stage.ls-enter-right #pdfPane {
+        animation: lsPaneFromRight 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
         will-change: transform, opacity;
       }
-      body.smooth-motion .split-stage.ls-pane-collapse-pdf #pdfPane,
-      body.smooth-motion .split-stage.ls-pane-collapse-editor #editorPane {
-        flex: 0 0 0px !important;
-        width: 0 !important;
-        min-width: 0 !important;
-        min-height: 0 !important;
-        opacity: 0 !important;
-        pointer-events: none !important;
-        overflow: hidden !important;
-        border: 0 !important;
-      }
-      body.smooth-motion .split-stage.ls-pane-collapse-pdf #resizer,
-      body.smooth-motion .split-stage.ls-pane-collapse-editor #resizer {
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 180ms ease;
-      }
-      body.smooth-motion .split-stage.ls-push-stage #resizer {
-        display: none !important;
-      }
-      body.smooth-motion .split-stage.ls-push-stage #editorPane,
-      body.smooth-motion .split-stage.ls-push-stage #pdfPane {
-        display: flex !important;
-        position: absolute !important;
-        inset: 0 !important;
-        width: 100% !important;
-        max-width: 100% !important;
-        height: 100% !important;
-        min-width: 0 !important;
-        flex: none !important;
+      body.smooth-motion .split-stage.ls-enter-left #editorPane {
+        animation: lsPaneFromLeft 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
         will-change: transform, opacity;
-        transition:
-          transform 275ms cubic-bezier(0.22, 1, 0.36, 1),
-          opacity 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+      }
+      body.smooth-motion .split-stage.ls-enter-split-pdf #pdfPane,
+      body.smooth-motion .split-stage.ls-enter-split-editor #editorPane,
+      body.smooth-motion .split-stage.ls-enter-split-both #editorPane,
+      body.smooth-motion .split-stage.ls-enter-split-both #pdfPane {
+        animation: lsPaneSplitGlide 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        will-change: transform, opacity;
       }
       body.smooth-motion .split-stage.ls-split-swapping #editorPane,
       body.smooth-motion .split-stage.ls-split-swapping #pdfPane {
-        animation: lsSwapFade 240ms cubic-bezier(0.22, 1, 0.36, 1);
+        animation: lsPaneSwapGlide 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        will-change: transform, opacity;
       }
     }
-    @keyframes lsSwapFade {
-      0% { opacity: 0.45; transform: scale(0.985); }
-      100% { opacity: 1; transform: scale(1); }
+    @keyframes lsPaneFromRight {
+      0% { opacity: 0.25; transform: translate3d(18px, 0, 0); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+    @keyframes lsPaneFromLeft {
+      0% { opacity: 0.25; transform: translate3d(-18px, 0, 0); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+    @keyframes lsPaneSplitGlide {
+      0% { opacity: 0.25; transform: translate3d(0, 0, 0) scale3d(0.988, 0.988, 1); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
+    }
+    @keyframes lsPaneSwapGlide {
+      0% { opacity: 0.3; transform: scale3d(0.988, 0.988, 1); }
+      100% { opacity: 1; transform: scale3d(1, 1, 1); }
     }
 
     /* Top Bar Layout Switcher Pill */
@@ -547,7 +534,15 @@
   }
 
   function clearPaneAnimState() {
-    splitStage.classList.remove('ls-pane-slide', 'ls-pane-collapse-pdf', 'ls-pane-collapse-editor', 'ls-push-stage');
+    window.__lsLayoutAnimating = false;
+    splitStage.classList.remove(
+      'ls-enter-right',
+      'ls-enter-left',
+      'ls-enter-split-pdf',
+      'ls-enter-split-editor',
+      'ls-enter-split-both',
+      'ls-split-swapping'
+    );
     editorPane.style.transform = '';
     editorPane.style.opacity = '';
     pdfPane.style.transform = '';
@@ -584,8 +579,7 @@
     }
   }
 
-  function finalizeLayoutMode(mode) {
-    clearPaneAnimState();
+  function snapLayoutClass(mode) {
     splitStage.classList.remove('layout-split', 'layout-vertical', 'layout-focus', 'layout-pdf');
     splitStage.classList.add('layout-' + mode);
     if (mode === 'split') {
@@ -597,7 +591,6 @@
       }
     }
     syncLayoutButtons(mode);
-    setTimeout(() => { try { cm.refresh(); } catch {} }, 30);
   }
 
   function applyLayout(mode, persist = true) {
@@ -608,101 +601,61 @@
     splitStage.dataset.lsInitDone = '1';
 
     const myGen = ++animGen;
-    if (!prevMode || prevMode === mode || !canAnimateLayout()) {
-      finalizeLayoutMode(mode);
-      return;
-    }
-
     clearPaneAnimState();
-    syncLayoutButtons(mode);
+    snapLayoutClass(mode);
 
-    // Direct Code <-> PDF horizontal push-slide
-    const isCodeToPdf = prevMode === 'focus' && mode === 'pdf';
-    const isPdfToCode = prevMode === 'pdf' && mode === 'focus';
-    if (isCodeToPdf || isPdfToCode) {
-      splitStage.classList.add('ls-push-stage');
-      if (isCodeToPdf) {
-        editorPane.style.transform = 'translateX(0)';
-        editorPane.style.opacity = '1';
-        pdfPane.style.transform = 'translateX(100%)';
-        pdfPane.style.opacity = '1';
-      } else {
-        pdfPane.style.transform = 'translateX(0)';
-        pdfPane.style.opacity = '1';
-        editorPane.style.transform = 'translateX(-100%)';
-        editorPane.style.opacity = '1';
+    if (!prevMode || prevMode === mode || !canAnimateLayout()) {
+      if (mode !== 'pdf') {
+        requestAnimationFrame(() => {
+          if (myGen === animGen) { try { cm.refresh(); } catch {} }
+        });
       }
-      // Force layout before starting transition
-      void splitStage.offsetWidth;
-      requestAnimationFrame(() => {
-        if (myGen !== animGen) return;
-        if (isCodeToPdf) {
-          editorPane.style.transform = 'translateX(-100%)';
-          editorPane.style.opacity = '0.35';
-          pdfPane.style.transform = 'translateX(0)';
-          pdfPane.style.opacity = '1';
-        } else {
-          pdfPane.style.transform = 'translateX(100%)';
-          pdfPane.style.opacity = '0.35';
-          editorPane.style.transform = 'translateX(0)';
-          editorPane.style.opacity = '1';
-        }
-      });
-      setTimeout(() => {
-        if (myGen !== animGen) return;
-        finalizeLayoutMode(mode);
-      }, 285);
       return;
     }
 
-    // Split <-> Code / PDF smooth slide/collapse
-    const isCollapsingFromSplit = (prevMode === 'split' || prevMode === 'vertical') && (mode === 'focus' || mode === 'pdf');
-    const isExpandingToSplit = (prevMode === 'focus' || prevMode === 'pdf') && (mode === 'split' || mode === 'vertical');
-
-    if (isCollapsingFromSplit) {
-      splitStage.classList.add('ls-pane-slide');
-      void splitStage.offsetWidth;
-      requestAnimationFrame(() => {
-        if (myGen !== animGen) return;
-        splitStage.classList.add(mode === 'focus' ? 'ls-pane-collapse-pdf' : 'ls-pane-collapse-editor');
-      });
-      setTimeout(() => {
-        if (myGen !== animGen) return;
-        finalizeLayoutMode(mode);
-      }, 275);
-      return;
+    let animCls = '';
+    if (mode === 'pdf') {
+      animCls = 'ls-enter-right';
+    } else if (mode === 'focus') {
+      animCls = 'ls-enter-left';
+    } else if (prevMode === 'focus') {
+      animCls = 'ls-enter-split-pdf';
+    } else if (prevMode === 'pdf') {
+      animCls = 'ls-enter-split-editor';
+    } else {
+      animCls = 'ls-enter-split-both';
     }
 
-    if (isExpandingToSplit) {
-      splitStage.classList.remove('layout-split', 'layout-vertical', 'layout-focus', 'layout-pdf');
-      splitStage.classList.add('layout-' + mode, 'ls-pane-slide', prevMode === 'focus' ? 'ls-pane-collapse-pdf' : 'ls-pane-collapse-editor');
-      if (mode === 'split') pdfPane.style.height = '';
-      void splitStage.offsetWidth;
-      requestAnimationFrame(() => {
-        if (myGen !== animGen) return;
-        splitStage.classList.remove('ls-pane-collapse-pdf', 'ls-pane-collapse-editor');
-      });
-      setTimeout(() => {
-        if (myGen !== animGen) return;
-        finalizeLayoutMode(mode);
-      }, 280);
-      return;
-    }
-
-    finalizeLayoutMode(mode);
+    window.__lsLayoutAnimating = true;
+    splitStage.classList.add(animCls);
+    setTimeout(() => {
+      if (myGen !== animGen) return;
+      splitStage.classList.remove(animCls);
+      window.__lsLayoutAnimating = false;
+      if (mode !== 'pdf') {
+        try { cm.refresh(); } catch {}
+      }
+    }, 230);
   }
 
   function toggleSplitSwap() {
     splitSwapped = !splitSwapped;
     localStorage.setItem(SPLIT_SWAP_KEY, splitSwapped ? '1' : '0');
+    const myGen = ++animGen;
+    clearPaneAnimState();
     splitStage.classList.toggle('split-swapped', splitSwapped);
     if (canAnimateLayout()) {
-      splitStage.classList.remove('ls-split-swapping');
-      void splitStage.offsetWidth;
+      window.__lsLayoutAnimating = true;
       splitStage.classList.add('ls-split-swapping');
-      setTimeout(() => splitStage.classList.remove('ls-split-swapping'), 260);
+      setTimeout(() => {
+        if (myGen !== animGen) return;
+        splitStage.classList.remove('ls-split-swapping');
+        window.__lsLayoutAnimating = false;
+        try { cm.refresh(); } catch {}
+      }, 230);
+    } else {
+      requestAnimationFrame(() => { try { cm.refresh(); } catch {} });
     }
-    setTimeout(() => { try { cm.refresh(); } catch {} }, 40);
     const label = layoutMode === 'vertical'
       ? (splitSwapped ? 'Layout: PDF / Code' : 'Layout: Code / PDF')
       : (splitSwapped ? 'Layout: PDF | Code' : 'Layout: Code | PDF');
@@ -813,12 +766,14 @@
     if (thumbsDrawer.classList.contains('open')) renderThumbs();
   };
   document.getElementById('closeThumbsBtn').onclick = () => thumbsDrawer.classList.remove('open');
+  window.__lsRefreshPdfThumbsDrawer = () => {
+    if (thumbsDrawer.classList.contains('open')) renderThumbs();
+  };
 
-  // Auto-refresh open thumbnail strip when PDF recompiles
+  // Auto-refresh open thumbnail strip when PDF recompiles (skip zoom-only redraws)
   const origDrawPdf = window.drawPdfPages;
   window.drawPdfPages = async function() {
-    await origDrawPdf();
-    if (thumbsDrawer.classList.contains('open')) renderThumbs();
+    await origDrawPdf.apply(this, arguments);
   };
 
   // =========================================================================

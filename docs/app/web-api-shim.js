@@ -1760,16 +1760,16 @@
 
     // ----- /api/studio/* -----
     if (pathname === '/api/studio/version') {
-      return jsonResponse({ ok: true, version: '1.1.3', versionName: '1.1.3', webMode: true });
+      return jsonResponse({ ok: true, version: '1.1.4', versionName: '1.1.4', webMode: true });
     }
     if (pathname === '/api/studio/check-update') {
       return jsonResponse({
         ok: true,
         reachable: true,
         hasUpdate: false,
-        currentVersion: '1.1.3',
-        current: { versionName: '1.1.3', versionCode: 113 },
-        remote: { versionName: '1.1.3', versionCode: 113 }
+        currentVersion: '1.1.4',
+        current: { versionName: '1.1.4', versionCode: 114 },
+        remote: { versionName: '1.1.4', versionCode: 114 }
       });
     }
     if (pathname === '/api/studio/diag') {
@@ -1990,9 +1990,40 @@
         if (rootFile && filesMap[rootFile] && !filesMap[rootFile].isBinary) {
           snippet = String(filesMap[rootFile].text || '').slice(0, 6000).split(/\r?\n/).filter((l) => l.trim()).slice(0, 11).join('\n');
         }
-        const preferredPdf = rootFile ? rootFile.replace(/\.tex$/i, '.pdf') : null;
-        const pdfRel = (preferredPdf && filesMap[preferredPdf]) ? preferredPdf : (files.find((f) => f.toLowerCase().endsWith('.pdf')) || null);
-        const pdfUrl = pdfRel ? getOrCreateSummaryPdfBlobUrl(p.name, pdfRel, filesMap[pdfRel]) : null;
+        const preferredPdfs = [];
+        if (p.manualRoot) {
+          const mr = String(p.manualRoot).replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '');
+          preferredPdfs.push(mr.replace(/\.tex$/i, '.pdf'));
+          preferredPdfs.push(posixBasename(mr).replace(/\.tex$/i, '.pdf'));
+        }
+        if (rootFile) {
+          preferredPdfs.push(rootFile.replace(/\.tex$/i, '.pdf'));
+          preferredPdfs.push(posixBasename(rootFile).replace(/\.tex$/i, '.pdf'));
+        }
+        const pdfFiles = files.filter((f) => f.toLowerCase().endsWith('.pdf'));
+        const pdfLowerMap = new Map(pdfFiles.map((f) => [f.toLowerCase(), f]));
+        let pdfRel = null;
+        for (const cand of preferredPdfs) {
+          const hit = pdfLowerMap.get(String(cand || '').toLowerCase());
+          if (hit) { pdfRel = hit; break; }
+        }
+        if (!pdfRel) {
+          pdfRel = pdfLowerMap.get('main.pdf') || pdfFiles.find((f) => f.toLowerCase().endsWith('/main.pdf')) || null;
+        }
+        if (!pdfRel && pdfFiles.length) {
+          let newestMs = -1;
+          for (const f of pdfFiles) {
+            const entry = filesMap[f];
+            if (entry && entry.size > 0 && (entry.mtimeMs || 0) >= newestMs) {
+              newestMs = entry.mtimeMs || 0;
+              pdfRel = f;
+            }
+          }
+        }
+        const pdfEntry = pdfRel ? filesMap[pdfRel] : null;
+        const pdfUrl = pdfRel && pdfEntry
+          ? `/files/${encodeURIComponent(p.name)}/${pdfRel.split('/').map(encodeURIComponent).join('/')}?t=${Math.floor(pdfEntry.mtimeMs || updatedAt)}`
+          : null;
         const lastOpenedAt = p.lastOpenedAt || null;
         summary.push({
           name: p.name,
@@ -2323,7 +2354,7 @@
         ok: true,
         format: 'lotusx-studio-backup-v1',
         app: 'LoTusX Studio',
-        version: '1.1.3',
+        version: '1.1.4',
         exportedAt: new Date().toISOString(),
         projects,
         templates,

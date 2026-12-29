@@ -147,22 +147,14 @@
     [data-theme="light"] .pdf-floating-bar button:hover { background: rgba(15, 23, 42, 0.08); }
     [data-theme="light"] .pill-sep { background: rgba(15, 23, 42, 0.15); }
 
-    /* Animated Light / Dark Mode Transition (View Transitions API + smooth fallback) */
+    /* Animated Light / Dark Mode Transition (Native 220ms View Transitions crossfade + smooth fallback) */
     ::view-transition-old(root),
     ::view-transition-new(root) {
-      animation: none;
+      animation-duration: 220ms;
+      animation-timing-function: ease-out;
       mix-blend-mode: normal;
     }
-    ::view-transition-new(root) {
-      z-index: 9999;
-      will-change: clip-path;
-      transform: translateZ(0);
-    }
-    ::view-transition-old(root) {
-      z-index: 1;
-      transform: translateZ(0);
-    }
-    /* Freeze child transitions while the GPU circle wipe runs so Chrome never re-rasterizes mid-wipe */
+    /* Freeze child transitions while the GPU crossfade runs so WebView never re-rasterizes mid-transition */
     html.ls-theme-vt,
     html.ls-theme-vt *,
     html.ls-theme-vt *::before,
@@ -437,27 +429,12 @@
       if (activeVt && typeof activeVt.skipTransition === 'function') {
         try { activeVt.skipTransition(); } catch {}
       }
-      const orig = resolveOrigin(sourceElOrPoint);
-      const x = Math.round(orig.x);
-      const y = Math.round(orig.y);
-      const maxR = Math.ceil(Math.hypot(
-        Math.max(x, window.innerWidth - x),
-        Math.max(y, window.innerHeight - y)
-      ));
-
       try {
         document.documentElement.classList.add('ls-theme-vt');
         const vt = document.startViewTransition(() => {
           applyThemeDom(target, false, true);
         });
         activeVt = vt;
-
-        vt.ready.then(() => {
-          document.documentElement.animate(
-            { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${maxR}px at ${x}px ${y}px)`] },
-            { duration: 380, easing: 'cubic-bezier(0.25, 1, 0.5, 1)', pseudoElement: '::view-transition-new(root)' }
-          );
-        }).catch(() => {});
 
         vt.finished.finally(() => {
           if (activeVt === vt) activeVt = null;

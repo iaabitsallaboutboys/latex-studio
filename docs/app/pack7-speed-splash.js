@@ -77,12 +77,12 @@
       <div class="ls-splash-title">LoTusX Studio</div>
       <div class="ls-splash-meta">
         <span>by Lanzilotus</span>
-        <span class="ls-splash-ver">v1.1.3</span>
+        <span class="ls-splash-ver">v1.1.4</span>
       </div>
       <div class="ls-splash-bar"></div>
       <div class="ls-splash-status">
         <span class="ls-splash-dot"></span>
-        <span class="ls-splash-status-txt">Blooming your workspace...</span>
+        <span class="ls-splash-status-txt">Preparing your workspace...</span>
       </div>
     </div>
     <div class="ls-splash-hint">Tap anywhere to skip</div>
@@ -90,6 +90,9 @@
 
   function notifyAndroidReady() {
     try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.onWebSplashPainted === 'function') {
+        window.AndroidBridge.onWebSplashPainted();
+      }
       if (window.AndroidBridge && typeof window.AndroidBridge.onWebAppReady === 'function') {
         window.AndroidBridge.onWebAppReady();
       }
@@ -108,22 +111,9 @@
     const existingBoot = !force ? document.getElementById('lsBootSplash') : null;
     if (force && document.querySelector('.ls-splash')) return;
 
-    const isAndroidWebView = Boolean(
-      window.AndroidBridge && typeof window.AndroidBridge.onWebAppReady === 'function'
-    );
     const fadeMs = 320;
     const minMs = 2500;
-    const maxMs = 4000;
-
-    // On Android APK, native splash IS the single seamless splash screen — never stack a second HTML splash
-    if (!force && isAndroidWebView) {
-      if (existingBoot) existingBoot.remove();
-      document.documentElement.classList.remove('ls-booting');
-      window.__lsSplashDone = true;
-      window.dispatchEvent(new CustomEvent('ls-splash-done'));
-      notifyAndroidReady();
-      return;
-    }
+    const maxMs = 5000;
 
     let el = existingBoot;
     if (!force && !splashEnabled) {
@@ -173,11 +163,11 @@
     const elapsed = Math.max(0, nowTs - startTs);
 
     const statusTxt = el.querySelector('.ls-splash-status-txt');
-    if (statusTxt) statusTxt.textContent = 'Blooming your workspace...';
+    if (statusTxt) statusTxt.textContent = 'Preparing your workspace...';
 
     const remainingMinMs = Math.max(0, minMs - elapsed);
     const remainingMaxMs = Math.max(0, maxMs - elapsed);
-    const readyCopyDelay = 1350;
+    const readyCopyDelay = 1450;
     el.dataset.splashMode = force ? 'preview' : 'launch';
     el.dataset.splashMs = String(minMs);
     el.style.setProperty('--ls-splash-dur', '2.5s');
@@ -185,7 +175,7 @@
 
     let done = false;
     let minTimerDone = remainingMinMs === 0;
-    let thumbsReady = Boolean(force || window.__lsHomeThumbsReady);
+    let homeReady = Boolean(force || window.__lsHomeReady || window.__lsHomeThumbsReady);
     let statusTimer = null;
     let minTimer = null;
     let maxTimer = null;
@@ -196,13 +186,13 @@
         dismiss(true);
       }
     };
-    const onThumbsReady = () => {
-      thumbsReady = true;
+    const onHomeReady = () => {
+      homeReady = true;
       if (minTimerDone) dismiss(false);
     };
     const dismiss = (fromUser = false) => {
       if (done) return;
-      if (fromUser && !force && !thumbsReady) {
+      if (fromUser && !force && !homeReady) {
         const homeEl = document.getElementById('homeOverlay');
         if (homeEl) homeEl.classList.add('open');
       }
@@ -211,7 +201,8 @@
       if (minTimer) clearTimeout(minTimer);
       if (maxTimer) clearTimeout(maxTimer);
       window.removeEventListener('keydown', onKey);
-      window.removeEventListener('ls-home-thumbs-ready', onThumbsReady);
+      window.removeEventListener('ls-home-thumbs-ready', onHomeReady);
+      window.removeEventListener('ls-home-ready', onHomeReady);
       document.documentElement.classList.remove('ls-booting');
       el.classList.add('out');
       setTimeout(() => {
@@ -225,20 +216,21 @@
 
     statusTimer = setTimeout(() => {
       const txt = el.querySelector('.ls-splash-status-txt');
-      if (txt) txt.textContent = 'Ready to typeset';
+      if (txt) txt.textContent = homeReady ? 'Ready to typeset' : 'Loading your projects...';
     }, Math.max(0, readyCopyDelay - (force ? 0 : Math.min(elapsed, readyCopyDelay))));
 
     el.addEventListener('pointerdown', () => dismiss(true));
     window.addEventListener('keydown', onKey);
-    if (!force && !thumbsReady) {
-      window.addEventListener('ls-home-thumbs-ready', onThumbsReady);
+    if (!force && !homeReady) {
+      window.addEventListener('ls-home-thumbs-ready', onHomeReady);
+      window.addEventListener('ls-home-ready', onHomeReady);
     }
     if (remainingMinMs === 0) {
-      if (thumbsReady) dismiss(false);
+      if (homeReady) dismiss(false);
     } else {
       minTimer = setTimeout(() => {
         minTimerDone = true;
-        if (thumbsReady) dismiss(false);
+        if (homeReady) dismiss(false);
       }, remainingMinMs);
     }
     if (!force) {

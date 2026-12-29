@@ -571,16 +571,26 @@
   });
 
   async function renderSingleCrispPage(wrap, seq) {
-    if (!currentPdfDoc || seq !== crispSeq || wrap._state === 'rendering' || wrap._state === 'done') return;
+    if (!currentPdfDoc || seq !== crispSeq) return;
+    if (wrap._renderedScale === currentScale && wrap._state === 'done' && wrap._renderedDoc === currentPdfDoc) return;
+    if (wrap._state === 'rendering' && wrap._renderingSeq === seq) return;
+    if (wrap._renderTask) {
+      try { wrap._renderTask.cancel(); } catch {}
+      wrap._renderTask = null;
+    }
     wrap._state = 'rendering';
+    wrap._renderingSeq = seq;
     const pageNum = parseInt(wrap.dataset.page, 10);
+    const targetDoc = currentPdfDoc;
+    const targetScale = currentScale;
+    let nextCanvas = null;
 
     try {
-      const page = await currentPdfDoc.getPage(pageNum);
-      if (seq !== crispSeq) return;
+      const page = await targetDoc.getPage(pageNum);
+      if (seq !== crispSeq || currentPdfDoc !== targetDoc) return;
 
       const vp1 = page.getViewport({ scale: 1 });
-      const vp = page.getViewport({ scale: currentScale });
+      const vp = page.getViewport({ scale: targetScale });
       const cssW = Math.round(vp.width);
       const cssH = Math.round(vp.height);
 
@@ -593,20 +603,17 @@
       wrap.style.width = cssW + 'px';
       wrap.style.height = cssH + 'px';
 
-      let canvas = wrap.querySelector('canvas');
-      if (!canvas) {
-        canvas = document.createElement('canvas');
-        wrap.appendChild(canvas);
-      }
-      canvas.width = Math.round(cssW * outputScale);
-      canvas.height = Math.round(cssH * outputScale);
-      canvas.style.width = cssW + 'px';
-      canvas.style.height = cssH + 'px';
+      // Render offscreen first so the currently visible canvas never flashes blank
+      nextCanvas = document.createElement('canvas');
+      nextCanvas.width = Math.round(cssW * outputScale);
+      nextCanvas.height = Math.round(cssH * outputScale);
+      nextCanvas.style.width = cssW + 'px';
+      nextCanvas.style.height = cssH + 'px';
 
-      const ctx = canvas.getContext('2d', { alpha: false });
+      const ctx = nextCanvas.getContext('2d', { alpha: false });
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillRect(0, 0, nextCanvas.width, nextCanvas.height);
 
       const renderTask = page.render({
         canvasContext: ctx,
@@ -614,14 +621,39 @@
         transform: [outputScale, 0, 0, outputScale, 0, 0],
         intent: 'display'
       });
+      wrap._renderTask = renderTask;
       await renderTask.promise;
-      if (seq !== crispSeq) return;
+      if (wrap._renderTask === renderTask) wrap._renderTask = null;
+
+      if (seq !== crispSeq || currentPdfDoc !== targetDoc) {
+        nextCanvas.width = 0;
+        nextCanvas.height = 0;
+        return;
+      }
+
+      const prevCanvas = wrap.querySelector('canvas');
+      if (prevCanvas) {
+        prevCanvas.replaceWith(nextCanvas);
+        prevCanvas.width = 0;
+        prevCanvas.height = 0;
+      } else {
+        wrap.appendChild(nextCanvas);
+      }
 
       const ph = wrap.querySelector('.pdf-page-placeholder');
       if (ph) ph.style.display = 'none';
       wrap._state = 'done';
-    } catch {
-      wrap._state = 'idle';
+      wrap._renderedScale = targetScale;
+      wrap._renderedDoc = targetDoc;
+    } catch (err) {
+      if (nextCanvas) {
+        nextCanvas.width = 0;
+        nextCanvas.height = 0;
+      }
+      if (wrap._renderingSeq === seq) {
+        wrap._renderTask = null;
+        wrap._state = wrap.querySelector('canvas') ? 'stale' : 'idle';
+      }
     }
   }
 
@@ -630,16 +662,21 @@
     const viewTop = pdfContainer.scrollTop;
     const viewBot = viewTop + pdfContainer.clientHeight;
     pdfContainer.querySelectorAll('.pdf-page-wrap').forEach(wrap => {
-      if (wrap._state !== 'done') return;
+      if (wrap._state !== 'done' && wrap._state !== 'stale') return;
       const top = wrap.offsetTop;
       const bot = top + wrap.offsetHeight;
       const _evictMargin = window.__lsIsIOS ? 1800 : 3600;
       if (bot < viewTop - _evictMargin || top > viewBot + _evictMargin) {
+        if (wrap._renderTask) {
+          try { wrap._renderTask.cancel(); } catch {}
+          wrap._renderTask = null;
+        }
         const cv = wrap.querySelector('canvas');
         if (cv) { cv.width = 0; cv.height = 0; cv.remove(); }
         const ph = wrap.querySelector('.pdf-page-placeholder');
         if (ph) ph.style.display = 'flex';
         wrap._state = 'idle';
+        wrap._renderedScale = 0;
       }
     });
   }
@@ -649,8 +686,21 @@
     evictTimer = setTimeout(evictFarPages, 400);
   });
 
+  function cancelAllPageRenderTasks() {
+    pdfContainer.querySelectorAll('.pdf-page-wrap').forEach(wrap => {
+      if (wrap._renderTask) {
+        try { wrap._renderTask.cancel(); } catch {}
+        wrap._renderTask = null;
+      }
+      if (wrap._state === 'rendering') {
+        wrap._state = wrap.querySelector('canvas') ? 'stale' : 'idle';
+      }
+    });
+  }
+
   window.__lsResetPdfRenderer = function __lsResetPdfRenderer() {
     crispSeq++;
+    cancelAllPageRenderTasks();
     textContentCache.clear();
     clearTimeout(evictTimer);
     if (pageObserver) {
@@ -666,14 +716,169 @@
     return wrap;
   };
 
-  let pendingPinchScroll = null;
   let lastPinchEndTs = 0;
+  let lastRenderedPdfDoc = null;
   window.__lsPdfPinching = false;
 
-  window.drawPdfPages = async function() {
+  function captureFocalAnchor(focalX, focalY, panDx = 0, panDy = 0) {
+    const fx = (typeof focalX === 'number' && !Number.isNaN(focalX)) ? focalX : (pdfContainer.clientWidth * 0.5);
+    const fy = (typeof focalY === 'number' && !Number.isNaN(focalY)) ? focalY : (pdfContainer.clientHeight * 0.5);
+    const wraps = [...pdfContainer.querySelectorAll('.pdf-page-wrap')];
+    if (!wraps.length) return null;
+    const sx = pdfContainer.scrollLeft + fx;
+    const sy = pdfContainer.scrollTop + fy;
+
+    let best = wraps[0];
+    let bestDist = Infinity;
+    for (const w of wraps) {
+      const top = w.offsetTop;
+      const bot = top + w.offsetHeight;
+      if (sy >= top && sy <= bot) {
+        best = w;
+        bestDist = 0;
+        break;
+      }
+      const d = Math.min(Math.abs(sy - top), Math.abs(sy - bot));
+      if (d < bestDist) {
+        bestDist = d;
+        best = w;
+      }
+    }
+
+    return {
+      pageNum: parseInt(best.dataset.page, 10) || 1,
+      u: (sx - best.offsetLeft) / Math.max(1, best.offsetWidth),
+      v: (sy - best.offsetTop) / Math.max(1, best.offsetHeight),
+      fx,
+      fy,
+      panDx: Number(panDx) || 0,
+      panDy: Number(panDy) || 0
+    };
+  }
+
+  function applyFocalAnchor(anchor) {
+    if (!anchor) return false;
+    const wrap = pdfContainer.querySelector(`.pdf-page-wrap[data-page="${anchor.pageNum}"]`)
+      || pdfContainer.querySelector('.pdf-page-wrap');
+    if (!wrap) return false;
+    const targetLeft = (wrap.offsetLeft + anchor.u * wrap.offsetWidth) - (anchor.fx + (anchor.panDx || 0));
+    const targetTop = (wrap.offsetTop + anchor.v * wrap.offsetHeight) - (anchor.fy + (anchor.panDy || 0));
+    const maxLeft = Math.max(0, pdfContainer.scrollWidth - pdfContainer.clientWidth);
+    const maxTop = Math.max(0, pdfContainer.scrollHeight - pdfContainer.clientHeight);
+    pdfContainer.scrollLeft = Math.max(0, Math.min(maxLeft, targetLeft));
+    pdfContainer.scrollTop = Math.max(0, Math.min(maxTop, targetTop));
+    return true;
+  }
+
+  function createPageWrap(pageNum, baseW, baseH, vp1) {
+    const wrap = document.createElement('div');
+    wrap.className = 'pdf-page-wrap';
+    wrap.dataset.page = String(pageNum);
+    wrap._state = 'idle';
+    wrap._renderedScale = 0;
+    wrap._renderedDoc = null;
+    wrap._renderTask = null;
+    wrap._pageW = vp1.width;
+    wrap._pageH = vp1.height;
+    wrap.style.width = baseW + 'px';
+    wrap.style.height = baseH + 'px';
+    wrap.title = 'Double-tap/click (or turn on Sync Tap) to jump to LaTeX source';
+
+    const ph = document.createElement('div');
+    ph.className = 'pdf-page-placeholder';
+    ph.textContent = `Page ${pageNum}`;
+    wrap.appendChild(ph);
+
+    // Single click (when Sync Tap ON or Ctrl/Alt held)
+    wrap.addEventListener('click', (e) => {
+      if (window.__lsPdfPinching || (Date.now() - lastPinchEndTs < 260)) return;
+      if (syncTapMode || e.ctrlKey || e.metaKey || e.altKey) {
+        e.preventDefault();
+        runSmartInverseSync(wrap, pageNum, e.clientX, e.clientY);
+      }
+    });
+
+    // Double-click (desktop / mouse / S Pen)
+    wrap.addEventListener('dblclick', (e) => {
+      if (syncTapMode || window.__lsPdfPinching || (Date.now() - lastPinchEndTs < 260)) return;
+      e.preventDefault();
+      runSmartInverseSync(wrap, pageNum, e.clientX, e.clientY);
+    });
+
+    // Touch double-tap (Android finger/stylus)
+    let lastTap = 0, lx = 0, ly = 0;
+    wrap.addEventListener('touchend', (e) => {
+      if (syncTapMode || window.__lsPdfPinching || (Date.now() - lastPinchEndTs < 260) || e.changedTouches.length !== 1) return;
+      const t = e.changedTouches[0];
+      const now = Date.now();
+      if (now - lastTap < 350 && Math.hypot(t.clientX - lx, t.clientY - ly) < 30) {
+        e.preventDefault();
+        lastTap = 0;
+        runSmartInverseSync(wrap, pageNum, t.clientX, t.clientY);
+      } else {
+        lastTap = now; lx = t.clientX; ly = t.clientY;
+      }
+    }, { passive: false });
+
+    return wrap;
+  }
+
+  function renderVisibleQueue(stage, seq) {
+    const wraps = [...stage.querySelectorAll('.pdf-page-wrap')];
+    if (!wraps.length) return;
+    const viewTop = pdfContainer.scrollTop;
+    const viewH = pdfContainer.clientHeight || 600;
+    const viewBot = viewTop + viewH;
+    const viewMid = viewTop + viewH * 0.5;
+    const nearMargin = 600;
+
+    const visible = wraps.filter(w => {
+      const top = w.offsetTop;
+      const bot = top + w.offsetHeight;
+      return bot >= viewTop - nearMargin && top <= viewBot + nearMargin;
+    });
+    visible.sort((a, b) => {
+      const ca = Math.abs((a.offsetTop + a.offsetHeight * 0.5) - viewMid);
+      const cb = Math.abs((b.offsetTop + b.offsetHeight * 0.5) - viewMid);
+      return ca - cb;
+    });
+
+    let idx = 0;
+    const maxWorkers = 2;
+    const runWorker = async () => {
+      while (idx < visible.length && seq === crispSeq) {
+        const w = visible[idx++];
+        if (w._state === 'done' && w._renderedScale === currentScale && w._renderedDoc === currentPdfDoc) continue;
+        await renderSingleCrispPage(w, seq);
+      }
+    };
+    const count = Math.min(maxWorkers, visible.length);
+    for (let k = 0; k < count; k++) runWorker();
+  }
+
+  window.lsZoomPdfTo = function lsZoomPdfTo(nextScale, focalOpts = null) {
+    if (!currentPdfDoc) return Promise.resolve();
+    const clamped = Math.max(0.35, Math.min(4.0, Number(nextScale) || currentScale || 1));
+    if (typeof window.lsSetZoomLocked === 'function') window.lsSetZoomLocked(true);
+    const focalAnchor = (focalOpts && typeof focalOpts.pageNum === 'number')
+      ? focalOpts
+      : captureFocalAnchor(
+          focalOpts && typeof focalOpts.fx === 'number' ? focalOpts.fx : undefined,
+          focalOpts && typeof focalOpts.fy === 'number' ? focalOpts.fy : undefined
+        );
+    currentScale = clamped;
+    const zl = document.getElementById('zoomLabel');
+    if (zl) zl.textContent = `${Math.round(currentScale * 100)}%`;
+    return window.drawPdfPages({ focalAnchor });
+  };
+
+  window.drawPdfPages = async function(opts = {}) {
     if (!currentPdfDoc) return;
     const seq = ++crispSeq;
-    textContentCache.clear();
+    cancelAllPageRenderTasks();
+    const docChanged = lastRenderedPdfDoc !== currentPdfDoc;
+    lastRenderedPdfDoc = currentPdfDoc;
+    if (docChanged) textContentCache.clear();
     if (pageObserver) { pageObserver.disconnect(); pageObserver = null; }
 
     const prevScroll = {
@@ -686,94 +891,100 @@
     const restoreTop = hasExisting ? prevScroll.top : (saved ? saved.top : 0);
     const restoreLeft = hasExisting ? prevScroll.left : (saved ? saved.left : 0);
     const prevH = hasExisting ? prevScroll.h : (saved ? saved.h : 0);
-    const focalOverride = pendingPinchScroll;
-    pendingPinchScroll = null;
+    const focalAnchor = (opts && opts.focalAnchor)
+      ? opts.focalAnchor
+      : ((opts && opts.preserveFocal && hasExisting) ? captureFocalAnchor() : null);
 
     const numPages = currentPdfDoc.numPages;
-    document.getElementById('pageCount').textContent = `${numPages} pg${numPages > 1 ? 's' : ''}`;
-    document.getElementById('zoomLabel').textContent = `${Math.round(currentScale * 100)}%`;
+    const pgEl = document.getElementById('pageCount');
+    if (pgEl) pgEl.textContent = `${numPages} pg${numPages > 1 ? 's' : ''}`;
+    const zlEl = document.getElementById('zoomLabel');
+    if (zlEl) zlEl.textContent = `${Math.round(currentScale * 100)}%`;
 
-    // Measure page 1 immediately for instant layout scaffolding
-    const firstPage = await currentPdfDoc.getPage(1);
-    if (seq !== crispSeq) return;
-    const vp1 = firstPage.getViewport({ scale: 1 });
-    const vpScaled = firstPage.getViewport({ scale: currentScale });
-    const baseW = Math.round(vpScaled.width);
-    const baseH = Math.round(vpScaled.height);
+    // Cache unscaled page 1 viewport on the PDF document so zoom updates execute synchronously in 1 frame
+    let vp1 = currentPdfDoc._lsBaseVp1;
+    if (!vp1) {
+      const firstPage = await currentPdfDoc.getPage(1);
+      if (seq !== crispSeq) return;
+      vp1 = firstPage.getViewport({ scale: 1 });
+      currentPdfDoc._lsBaseVp1 = vp1;
+    }
 
-    const stage = document.createElement('div');
-    stage.className = 'pdf-pages-stage';
-    stage.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:14px;min-width:100%;transform-origin:0 0;will-change:transform;';
+    const baseW = Math.round(vp1.width * currentScale);
+    const baseH = Math.round(vp1.height * currentScale);
+
+    // Clear empty placeholder if present, then reuse #pdfStage in place (zero container wipe!)
+    pdfContainer.querySelectorAll('.empty-state').forEach(el => el.remove());
+    let stage = document.getElementById('pdfStage') || pdfContainer.querySelector('.pdf-pages-stage');
+    if (!stage) {
+      stage = document.createElement('div');
+      stage.id = 'pdfStage';
+      stage.className = 'pdf-pages-stage';
+      pdfContainer.appendChild(stage);
+    } else {
+      stage.id = 'pdfStage';
+      stage.classList.add('pdf-pages-stage');
+    }
+
+    stage.style.transition = 'none';
+    stage.style.transform = '';
+    stage.style.transformOrigin = '0 0';
+
+    const existingWraps = [...stage.querySelectorAll('.pdf-page-wrap')];
+    for (let i = existingWraps.length - 1; i >= numPages; i--) {
+      const w = existingWraps[i];
+      if (w._renderTask) {
+        try { w._renderTask.cancel(); } catch {}
+        w._renderTask = null;
+      }
+      const cv = w.querySelector('canvas');
+      if (cv) { cv.width = 0; cv.height = 0; }
+      w.remove();
+    }
 
     const frag = document.createDocumentFragment();
     for (let i = 1; i <= numPages; i++) {
-      const wrap = document.createElement('div');
-      wrap.className = 'pdf-page-wrap';
-      wrap.dataset.page = String(i);
-      wrap._state = 'idle';
-      wrap._pageW = vp1.width;
-      wrap._pageH = vp1.height;
-      wrap.style.width = baseW + 'px';
-      wrap.style.height = baseH + 'px';
-      wrap.title = 'Double-tap/click (or turn on Sync Tap) to jump to LaTeX source';
-
-      const ph = document.createElement('div');
-      ph.className = 'pdf-page-placeholder';
-      ph.textContent = `Page ${i}`;
-      wrap.appendChild(ph);
-
-      // Single click (when Sync Tap ON or Ctrl/Alt held)
-      wrap.addEventListener('click', (e) => {
-        if (window.__lsPdfPinching || (Date.now() - lastPinchEndTs < 260)) return;
-        if (syncTapMode || e.ctrlKey || e.metaKey || e.altKey) {
-          e.preventDefault();
-          runSmartInverseSync(wrap, i, e.clientX, e.clientY);
-        }
-      });
-
-      // Double-click (desktop / mouse / S Pen)
-      wrap.addEventListener('dblclick', (e) => {
-        if (syncTapMode || window.__lsPdfPinching || (Date.now() - lastPinchEndTs < 260)) return;
-        e.preventDefault();
-        runSmartInverseSync(wrap, i, e.clientX, e.clientY);
-      });
-
-      // Touch double-tap (Android finger/stylus)
-      let lastTap = 0, lx = 0, ly = 0;
-      wrap.addEventListener('touchend', (e) => {
-        if (syncTapMode || window.__lsPdfPinching || (Date.now() - lastPinchEndTs < 260) || e.changedTouches.length !== 1) return;
-        const t = e.changedTouches[0];
-        const now = Date.now();
-        if (now - lastTap < 350 && Math.hypot(t.clientX - lx, t.clientY - ly) < 30) {
-          e.preventDefault();
-          lastTap = 0;
-          runSmartInverseSync(wrap, i, t.clientX, t.clientY);
+      let wrap = existingWraps[i - 1];
+      if (wrap) {
+        const wPt = wrap._pageW || vp1.width;
+        const hPt = wrap._pageH || vp1.height;
+        const newW = Math.round(wPt * currentScale);
+        const newH = Math.round(hPt * currentScale);
+        wrap.style.width = newW + 'px';
+        wrap.style.height = newH + 'px';
+        // Stretch existing canvas cleanly in place while offscreen hi-res canvas renders
+        const cv = wrap.querySelector('canvas');
+        if (cv) {
+          cv.style.width = newW + 'px';
+          cv.style.height = newH + 'px';
+          if (wrap._renderedScale !== currentScale || wrap._renderedDoc !== currentPdfDoc) {
+            wrap._state = 'stale';
+          }
         } else {
-          lastTap = now; lx = t.clientX; ly = t.clientY;
+          wrap._state = 'idle';
         }
-      }, { passive: false });
-
-      frag.appendChild(wrap);
+      } else {
+        wrap = createPageWrap(i, baseW, baseH, vp1);
+        frag.appendChild(wrap);
+      }
     }
+    if (frag.childNodes.length) stage.appendChild(frag);
 
-    if (seq !== crispSeq) return;
-    stage.appendChild(frag);
-    pdfContainer.innerHTML = '';
-    pdfContainer.appendChild(stage);
-
-    // Restore focal scroll (from pinch/wheel) or previous scroll position
-    if (focalOverride) {
-      pdfContainer.scrollLeft = Math.max(0, Math.min(focalOverride.left, Math.max(0, pdfContainer.scrollWidth - pdfContainer.clientWidth)));
-      pdfContainer.scrollTop = Math.max(0, Math.min(focalOverride.top, Math.max(0, pdfContainer.scrollHeight - pdfContainer.clientHeight)));
-    } else if (restoreTop > 0) {
+    // Synchronously restore exact focal-point scroll position in the same frame
+    if (focalAnchor && applyFocalAnchor(focalAnchor)) {
+      // Locked precisely to focal anchor inside target page
+    } else if (restoreTop > 0 || restoreLeft > 0) {
       const newH = pdfContainer.scrollHeight;
       const ratio = prevH > 0 ? newH / prevH : 1;
       const targetTop = Math.abs(ratio - 1) > 0.08 ? restoreTop * ratio : restoreTop;
       pdfContainer.scrollTop = Math.min(targetTop, Math.max(0, newH - pdfContainer.clientHeight));
-      pdfContainer.scrollLeft = restoreLeft;
+      pdfContainer.scrollLeft = Math.max(0, Math.min(restoreLeft, Math.max(0, pdfContainer.scrollWidth - pdfContainer.clientWidth)));
     }
 
-    // Lazily render visible + adjacent pages at Ultra-Crisp HiDPI
+    // Prioritized offscreen render for visible pages first (concurrency 2)
+    renderVisibleQueue(stage, seq);
+
+    // Lazily render adjacent/scrolled pages at Ultra-Crisp HiDPI
     pageObserver = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         if (entry.isIntersecting) {
@@ -782,10 +993,14 @@
       }
     }, { root: pdfContainer, rootMargin: '900px 0px' });
 
-    pdfContainer.querySelectorAll('.pdf-page-wrap').forEach(w => pageObserver.observe(w));
+    stage.querySelectorAll('.pdf-page-wrap').forEach(w => pageObserver.observe(w));
+
+    if (docChanged && typeof window.__lsRefreshPdfThumbsDrawer === 'function') {
+      window.__lsRefreshPdfThumbsDrawer();
+    }
   };
 
-  // Continuous two-finger pinch-to-zoom (0.35x–4.00x, zero snapping)
+  // Continuous GPU-only two-finger pinch-to-zoom (0.35x–4.00x, zero layout reflows)
   (function installPdfPinchAndWheelZoom() {
     if (pdfContainer.dataset.lsPinchInstalled) return;
     pdfContainer.dataset.lsPinchInstalled = '1';
@@ -796,44 +1011,61 @@
     let startDist = 0;
     let startScale = 1;
     let targetScale = 1;
-    let midX = 0;
-    let midY = 0;
-    let startScrollLeft = 0;
-    let startScrollTop = 0;
+    let startMidX = 0;
+    let startMidY = 0;
+    let lastPanDx = 0;
+    let lastPanDy = 0;
+    let lastLabelPct = -1;
+    let pinchAnchor = null;
     let activeStage = null;
 
     const zoomLabelEl = () => document.getElementById('zoomLabel');
-    const getStage = () => pdfContainer.querySelector('.pdf-pages-stage');
+    const getStage = () => document.getElementById('pdfStage') || pdfContainer.querySelector('.pdf-pages-stage');
     const touchDist = (t0, t1) => Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
 
     pdfContainer.addEventListener('touchstart', (e) => {
       if (e.touches.length !== 2 || !currentPdfDoc) return;
       const stage = getStage();
       if (!stage) return;
+      e.preventDefault();
+      if (typeof window.lsSetZoomLocked === 'function') window.lsSetZoomLocked(true);
       pinching = true;
       window.__lsPdfPinching = true;
       activeStage = stage;
       startDist = Math.max(10, touchDist(e.touches[0], e.touches[1]));
       startScale = currentScale;
       targetScale = currentScale;
+      lastPanDx = 0;
+      lastPanDy = 0;
+      lastLabelPct = Math.round(currentScale * 100);
       const rect = pdfContainer.getBoundingClientRect();
-      midX = ((e.touches[0].clientX + e.touches[1].clientX) * 0.5) - rect.left;
-      midY = ((e.touches[0].clientY + e.touches[1].clientY) * 0.5) - rect.top;
-      startScrollLeft = pdfContainer.scrollLeft;
-      startScrollTop = pdfContainer.scrollTop;
+      startMidX = ((e.touches[0].clientX + e.touches[1].clientX) * 0.5) - rect.left;
+      startMidY = ((e.touches[0].clientY + e.touches[1].clientY) * 0.5) - rect.top;
+      const sl = pdfContainer.scrollLeft;
+      const st = pdfContainer.scrollTop;
+      pinchAnchor = captureFocalAnchor(startMidX, startMidY, 0, 0);
       activeStage.style.transition = 'none';
-      activeStage.style.transformOrigin = `${startScrollLeft + midX}px ${startScrollTop + midY}px`;
+      activeStage.style.transformOrigin = `${sl + startMidX}px ${st + startMidY}px`;
     }, { passive: false });
 
     pdfContainer.addEventListener('touchmove', (e) => {
       if (!pinching || e.touches.length !== 2 || !activeStage) return;
       e.preventDefault();
       const curDist = Math.max(10, touchDist(e.touches[0], e.touches[1]));
+      const rect = pdfContainer.getBoundingClientRect();
+      const curMidX = ((e.touches[0].clientX + e.touches[1].clientX) * 0.5) - rect.left;
+      const curMidY = ((e.touches[0].clientY + e.touches[1].clientY) * 0.5) - rect.top;
+      lastPanDx = curMidX - startMidX;
+      lastPanDy = curMidY - startMidY;
       targetScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, startScale * (curDist / startDist)));
       const vRatio = targetScale / startScale;
-      activeStage.style.transform = `scale(${vRatio})`;
-      const zl = zoomLabelEl();
-      if (zl) zl.textContent = `${Math.round(targetScale * 100)}%`;
+      activeStage.style.transform = `translate3d(${lastPanDx}px, ${lastPanDy}px, 0) scale(${vRatio})`;
+      const pct = Math.round(targetScale * 100);
+      if (pct !== lastLabelPct) {
+        lastLabelPct = pct;
+        const zl = zoomLabelEl();
+        if (zl) zl.textContent = `${pct}%`;
+      }
     }, { passive: false });
 
     const finishPinch = (e) => {
@@ -843,36 +1075,39 @@
       window.__lsPdfPinching = false;
       lastPinchEndTs = Date.now();
       const stage = activeStage;
-      activeStage = null;
-      if (stage) {
-        stage.style.transform = '';
-        stage.style.transformOrigin = '';
-        stage.style.transition = '';
-      }
+      const anchor = pinchAnchor;
+      const panDx = lastPanDx;
+      const panDy = lastPanDy;
       const prevScale = startScale || currentScale || 1;
       const finalScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, targetScale));
-      if (Math.abs(finalScale - prevScale) > 0.004) {
-        const ratio = finalScale / prevScale;
-        currentScale = finalScale;
-        pendingPinchScroll = {
-          left: Math.max(0, (startScrollLeft + midX) * ratio - midX),
-          top: Math.max(0, (startScrollTop + midY) * ratio - midY)
-        };
-        window.drawPdfPages();
+      activeStage = null;
+      pinchAnchor = null;
+
+      if (Math.abs(finalScale - prevScale) > 0.002) {
+        const focalOpts = anchor ? { ...anchor, panDx, panDy } : { fx: startMidX, fy: startMidY };
+        window.lsZoomPdfTo(finalScale, focalOpts);
+      } else {
+        if (stage) {
+          stage.style.transform = '';
+          stage.style.transformOrigin = '';
+          stage.style.transition = '';
+        }
+        if (Math.abs(panDx) > 0.5 || Math.abs(panDy) > 0.5) {
+          pdfContainer.scrollLeft = Math.max(0, pdfContainer.scrollLeft - panDx);
+          pdfContainer.scrollTop = Math.max(0, pdfContainer.scrollTop - panDy);
+        }
       }
     };
     pdfContainer.addEventListener('touchend', finishPinch, { passive: true });
     pdfContainer.addEventListener('touchcancel', finishPinch, { passive: true });
 
-    // Trackpad pinch / Ctrl+wheel continuous zoom
+    // Trackpad pinch / Ctrl+wheel continuous GPU zoom
     let wheelTimer = null;
     let wheelActive = false;
     let wheelStartScale = 1;
     let wheelTargetScale = 1;
-    let wheelFx = 0;
-    let wheelFy = 0;
-    let wheelSL = 0;
-    let wheelST = 0;
+    let wheelAnchor = null;
+    let wheelPct = -1;
 
     pdfContainer.addEventListener('wheel', (e) => {
       if (!(e.ctrlKey || e.metaKey) || !currentPdfDoc) return;
@@ -881,39 +1116,35 @@
       e.preventDefault();
       if (!wheelActive) {
         wheelActive = true;
+        if (typeof window.lsSetZoomLocked === 'function') window.lsSetZoomLocked(true);
         wheelStartScale = currentScale;
         wheelTargetScale = currentScale;
+        wheelPct = Math.round(currentScale * 100);
         const rect = pdfContainer.getBoundingClientRect();
-        wheelFx = e.clientX - rect.left;
-        wheelFy = e.clientY - rect.top;
-        wheelSL = pdfContainer.scrollLeft;
-        wheelST = pdfContainer.scrollTop;
+        const fx = e.clientX - rect.left;
+        const fy = e.clientY - rect.top;
+        wheelAnchor = captureFocalAnchor(fx, fy, 0, 0);
         stage.style.transition = 'none';
-        stage.style.transformOrigin = `${wheelSL + wheelFx}px ${wheelST + wheelFy}px`;
+        stage.style.transformOrigin = `${pdfContainer.scrollLeft + fx}px ${pdfContainer.scrollTop + fy}px`;
       }
       const factor = Math.exp(-e.deltaY * 0.004);
       wheelTargetScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, wheelTargetScale * factor));
       stage.style.transform = `scale(${wheelTargetScale / wheelStartScale})`;
-      const zl = zoomLabelEl();
-      if (zl) zl.textContent = `${Math.round(wheelTargetScale * 100)}%`;
+      const pct = Math.round(wheelTargetScale * 100);
+      if (pct !== wheelPct) {
+        wheelPct = pct;
+        const zl = zoomLabelEl();
+        if (zl) zl.textContent = `${pct}%`;
+      }
 
       clearTimeout(wheelTimer);
       wheelTimer = setTimeout(() => {
-        const curStage = getStage();
-        if (curStage) {
-          curStage.style.transform = '';
-          curStage.style.transformOrigin = '';
-          curStage.style.transition = '';
-        }
-        const ratio = wheelTargetScale / wheelStartScale;
-        currentScale = wheelTargetScale;
-        pendingPinchScroll = {
-          left: Math.max(0, (wheelSL + wheelFx) * ratio - wheelFx),
-          top: Math.max(0, (wheelST + wheelFy) * ratio - wheelFy)
-        };
+        const finalScale = wheelTargetScale;
+        const anchor = wheelAnchor;
         wheelActive = false;
-        window.drawPdfPages();
-      }, 140);
+        wheelAnchor = null;
+        window.lsZoomPdfTo(finalScale, anchor);
+      }, 130);
     }, { passive: false });
   })();
 

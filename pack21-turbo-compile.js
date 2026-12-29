@@ -98,9 +98,14 @@ function clearProjectCompileCache(project, projDir = null) {
   lastRenderedKey.delete(project);
   if (projDir) {
     const pState = getOrCreateProjState(safeProj, projDir);
+    pState.lastGoodPreambleSig = null;
     pState.lastGoodStructSig = null;
     pState.preferTectonic = false;
     saveDiskState(projDir, pState);
+    try {
+      const cacheDir = path.join(projDir, BUILD_CACHE_DIR);
+      if (fs.existsSync(cacheDir)) fs.rmSync(cacheDir, { recursive: true, force: true });
+    } catch {}
   } else {
     projectState.delete(safeProj);
     projectState.delete(project);
@@ -113,9 +118,9 @@ try { pack26 = require('./pack26-book-studio'); } catch (err) { dbg('pack26-book
 let deps = null;
 let cliCaps = {
   probed: false,
-  onlyCached: false,
-  keepIntermediates: false,
-  reruns: false,
+  onlyCached: true,
+  keepIntermediates: true,
+  reruns: true,
   continueOnErrors: false,
   hasPdflatex: false,
   hasBibtex: false
@@ -124,6 +129,7 @@ let cpPatched = false;
 
 const TRACKED_EXT_RE = /\.(tex|bib|cls|sty|bst|def|cfg|png|jpg|jpeg|svg|eps|ttf|otf)$/i;
 const TURBO_PREFIX = '_turbo_';
+const BUILD_CACHE_DIR = '.lotusx-build';
 const STATE_FILE = '.turbo_state.json';
 const TECTONIC_BIN = process.env.TECTONIC_BIN || 'tectonic';
 const isTectonicCmd = (cmd) => {
@@ -132,32 +138,37 @@ const isTectonicCmd = (cmd) => {
 };
 
 const AUX_EXTS = ['.aux', '.toc', '.nav', '.snm', '.out', '.bbl', '.blg', '.vrb', '.lof', '.lot'];
+const TEXT_AUX_EXTS = new Set(['.aux', '.nav', '.toc', '.out', '.snm', '.lof', '.lot']);
 
 function probeTectonicCaps() {
   if (cliCaps.probed) return cliCaps;
-  cliCaps.probed = true;
+  let helpOk = false;
   try {
     const out = cp.execFileSync(TECTONIC_BIN, ['--help'], { timeout: 8000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     cliCaps.onlyCached = /--only-cached|\-C\b/.test(out);
     cliCaps.keepIntermediates = /--keep-intermediates|\-k\b/.test(out);
     cliCaps.reruns = /--reruns|\-r\b/.test(out);
+    helpOk = true;
   } catch (err) {
-    dbg('tectonic --help probe failed', err);
+    dbg('tectonic --help probe failed (keeping optimistic defaults)', err);
   }
-  try {
-    const zout = cp.execFileSync(TECTONIC_BIN, ['-Z', 'help'], { timeout: 8000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    cliCaps.continueOnErrors = /continue-on-errors/i.test(zout);
-  } catch (err) {
-    dbg('tectonic -Z help probe failed', err);
+  if (helpOk) {
+    cliCaps.probed = true;
+    try {
+      const zout = cp.execFileSync(TECTONIC_BIN, ['-Z', 'help'], { timeout: 8000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      cliCaps.continueOnErrors = /continue-on-errors/i.test(zout);
+    } catch (err) {
+      dbg('tectonic -Z help probe failed', err);
+    }
+    try {
+      cp.execFileSync('pdflatex', ['--version'], { timeout: 2500, stdio: 'ignore' });
+      cliCaps.hasPdflatex = true;
+    } catch {}
+    try {
+      cp.execFileSync('bibtex', ['--version'], { timeout: 2000, stdio: 'ignore' });
+      cliCaps.hasBibtex = true;
+    } catch {}
   }
-  try {
-    cp.execFileSync('pdflatex', ['--version'], { timeout: 2500, stdio: 'ignore' });
-    cliCaps.hasPdflatex = true;
-  } catch {}
-  try {
-    cp.execFileSync('bibtex', ['--version'], { timeout: 2000, stdio: 'ignore' });
-    cliCaps.hasBibtex = true;
-  } catch {}
   return cliCaps;
 }
 
@@ -236,27 +247,61 @@ function computeProjectFingerprint(projDir, listFilesRecursive) {
 function extractSignatures(projDir, rootFile, listFilesRecursive) {
   let pkgLines = [];
   let structLines = [];
-  const texFiles = listFilesRecursive(projDir)
-    .filter(f => {
-      const b = path.basename(f);
-      return f.toLowerCase().endsWith('.tex') && !b.startsWith(TURBO_PREFIX) && !b.startsWith('.');
-    })
-    .sort();
+  let preambleRaw = '';
+  let isBeamer = false;
+  const allFiles = listFilesRecursive(projDir).filter(f => {
+    const b = path.basename(f);
+    return !b.startsWith(TURBO_PREFIX) && !b.startsWith('.');
+  });
+  const texFiles = allFiles.filter(f => f.toLowerCase().endsWith('.tex')).sort();
+  const styleFiles = allFiles.filter(f => /\.(sty|cls|cfg|def)$/i.test(f)).sort();
+  const bibFiles = allFiles.filter(f => f.toLowerCase().endsWith('.bib')).sort();
 
+  const preambleHash = crypto.createHash('sha1');
   for (const rel of texFiles) {
     let src = '';
     try { src = stripComments(fs.readFileSync(path.join(projDir, rel), 'utf8')); } catch { continue; }
     if (rel === rootFile) {
       const m = src.match(/\\(?:documentclass|usepackage|usetheme|usecolortheme|usetikzlibrary|RequirePackage|babelfont|setmainfont|setsansfont|setmonofont)(?:\[[^\]]*\])?\{[^}]+\}/g);
       if (m) pkgLines = pkgLines.concat(m);
+      const bdIdx = src.search(/\\begin\s*\{document\}/);
+      preambleRaw = bdIdx >= 0 ? src.slice(0, bdIdx) : src;
+      isBeamer = /\\documentclass(?:\[[^\]]*\])?\{\s*beamer\s*\}/i.test(preambleRaw);
+      preambleHash.update('ROOT:' + preambleRaw + '\n');
+      const incRe = /\\(?:input|include)\s*\{([^}]+)\}/g;
+      let im;
+      while ((im = incRe.exec(preambleRaw))) {
+        const arg = im[1].trim();
+        const hit = resolveTexIncludePath(arg, rel, texFiles);
+        if (hit && hit.rel) {
+          try {
+            preambleHash.update('PINC:' + hit.rel + ':' + stripComments(fs.readFileSync(path.join(projDir, hit.rel), 'utf8')) + '\n');
+          } catch {}
+        }
+      }
     }
-    const sm = src.match(/\\(?:chapter|section|subsection|subsubsection|label|cite[a-z]*|bibitem|bibliography|tableofcontents|listoffigures|listoftables|input|include|subfile|pagenumbering|newtcbtheorem)\*?(?:\[[^\]]*\])?\{[^}]+\}/g);
+    const sm = src.match(/\\(?:part|chapter|section|subsection|subsubsection|label|ref|pageref|autoref|eqref|cite[a-zA-Z]*|nocite|bibitem|bibliography|addbibresource|tableofcontents|listoffigures|listoftables|input|include|subfile|pagenumbering|newtcbtheorem)\*?(?:\[[^\]]*\])?\{[^}]+\}/g);
     if (sm) structLines.push(rel + ':' + sm.join('|'));
+  }
+
+  for (const rel of styleFiles) {
+    try {
+      preambleHash.update('STY:' + rel + ':' + stripComments(fs.readFileSync(path.join(projDir, rel), 'utf8')) + '\n');
+    } catch {}
+  }
+
+  for (const rel of bibFiles) {
+    try {
+      const st = fs.statSync(path.join(projDir, rel));
+      structLines.push(`BIB:${rel}:${st.size}:${Math.round(st.mtimeMs)}`);
+    } catch {}
   }
 
   return {
     pkgSig: crypto.createHash('sha1').update(pkgLines.join('|')).digest('hex').slice(0, 16),
-    structSig: crypto.createHash('sha1').update(structLines.join('\n')).digest('hex').slice(0, 16)
+    preambleSig: preambleHash.digest('hex').slice(0, 16),
+    structSig: crypto.createHash('sha1').update(structLines.join('\n')).digest('hex').slice(0, 16),
+    isBeamer
   };
 }
 
@@ -432,6 +477,7 @@ function saveDiskState(projDir, stateObj) {
     const p = path.join(projDir, STATE_FILE);
     fs.writeFileSync(p, JSON.stringify({
       lastGoodPkgSig: stateObj.lastGoodPkgSig || null,
+      lastGoodPreambleSig: stateObj.lastGoodPreambleSig || null,
       lastGoodStructSig: stateObj.lastGoodStructSig || null,
       preferTectonic: Boolean(stateObj.preferTectonic),
       lastEngine: stateObj.lastEngine || null,
@@ -448,6 +494,7 @@ function getOrCreateProjState(project, projDir) {
     const disk = projDir ? loadDiskState(projDir) : {};
     projectState.set(project, {
       lastGoodPkgSig: disk.lastGoodPkgSig || null,
+      lastGoodPreambleSig: disk.lastGoodPreambleSig || null,
       lastGoodStructSig: disk.lastGoodStructSig || null,
       preferTectonic: Boolean(disk.preferTectonic),
       lastEngine: disk.lastEngine || null,
@@ -456,6 +503,67 @@ function getOrCreateProjState(project, projDir) {
     });
   }
   return projectState.get(project);
+}
+
+function getCacheStem(rootBase) {
+  return String(rootBase || 'main').replace(/[\\/]+/g, '__');
+}
+
+function copyAuxWithJobnameRewrite(srcPath, dstPath, ext, fromStem, toStem) {
+  if (!fs.existsSync(srcPath)) return false;
+  try {
+    fs.mkdirSync(path.dirname(dstPath), { recursive: true });
+    if (fromStem && toStem && fromStem !== toStem && TEXT_AUX_EXTS.has(ext)) {
+      const content = fs.readFileSync(srcPath, 'utf8');
+      const re = new RegExp(escapeRegex(fromStem) + '\\.(aux|nav|toc|out|snm|vrb|lof|lot|bbl)\\b', 'g');
+      fs.writeFileSync(dstPath, content.replace(re, `${toStem}.$1`), 'utf8');
+    } else {
+      fs.copyFileSync(srcPath, dstPath);
+    }
+    return true;
+  } catch (err) {
+    dbg(`copyAuxWithJobnameRewrite failed: ${ext}`, err);
+    return false;
+  }
+}
+
+function restoreIntermediatesFromCache(projDir, rootBase) {
+  const cacheDir = path.join(projDir, BUILD_CACHE_DIR);
+  if (!fs.existsSync(cacheDir)) return 0;
+  const cacheStem = getCacheStem(rootBase);
+  let restored = 0;
+  for (const ext of AUX_EXTS) {
+    const dst = path.join(projDir, rootBase + ext);
+    let hasValidDst = false;
+    try { hasValidDst = fs.existsSync(dst) && fs.statSync(dst).size > 0; } catch {}
+    if (hasValidDst) continue;
+    const src = path.join(cacheDir, cacheStem + ext);
+    try {
+      if (fs.existsSync(src) && fs.statSync(src).size > 0) {
+        fs.copyFileSync(src, dst);
+        restored++;
+      }
+    } catch (err) { dbg(`restoreIntermediatesFromCache failed: ${ext}`, err); }
+  }
+  return restored;
+}
+
+function persistIntermediatesToCache(projDir, srcBase, rootBase) {
+  const cacheDir = path.join(projDir, BUILD_CACHE_DIR);
+  const cacheStem = getCacheStem(rootBase);
+  const fromLeaf = path.basename(srcBase);
+  const toLeaf = path.basename(rootBase);
+  try { fs.mkdirSync(cacheDir, { recursive: true }); } catch {}
+  for (const ext of AUX_EXTS) {
+    const src = path.join(projDir, srcBase + ext);
+    try {
+      if (!fs.existsSync(src) || fs.statSync(src).size === 0) continue;
+      if (srcBase !== rootBase) {
+        copyAuxWithJobnameRewrite(src, path.join(projDir, rootBase + ext), ext, fromLeaf, toLeaf);
+      }
+      copyAuxWithJobnameRewrite(src, path.join(cacheDir, cacheStem + ext), ext, fromLeaf, toLeaf);
+    } catch (err) { dbg(`persistIntermediatesToCache failed: ${ext}`, err); }
+  }
 }
 
 function materializeShadowWrap(ctx, sourceOverride = null) {
@@ -477,13 +585,17 @@ function materializeShadowWrap(ctx, sourceOverride = null) {
 
   fs.writeFileSync(wrapperFull, srcToWrite, 'utf8');
 
-  // CRITICAL SPEED FIX: Seed ALL warm TeX auxiliary files (.aux, .toc, .nav, .snm, .out, .bbl, .vrb...) so Tectonic/pdfLaTeX doesn't force 3 reruns!
+  // Seed ALL warm TeX auxiliary files (.aux, .toc, .nav, .snm, .out, .bbl, .vrb...) with jobname rewriting
+  const cacheDir = path.join(projDir, BUILD_CACHE_DIR);
+  const cacheStem = getCacheStem(rootBase);
+  const fromLeaf = path.basename(rootBase);
+  const toLeaf = path.basename(wrapperBase);
   for (const ext of AUX_EXTS) {
-    const src = path.join(projDir, rootBase + ext);
+    const srcProj = path.join(projDir, rootBase + ext);
+    const srcCache = path.join(cacheDir, cacheStem + ext);
     const dst = path.join(projDir, wrapperBase + ext);
-    if (fs.existsSync(src)) {
-      try { fs.copyFileSync(src, dst); } catch (err) { dbg(`seed aux copy failed: ${ext}`, err); }
-    }
+    const src = fs.existsSync(srcProj) ? srcProj : (fs.existsSync(srcCache) ? srcCache : null);
+    if (src) copyAuxWithJobnameRewrite(src, dst, ext, fromLeaf, toLeaf);
   }
 
   const wrap = {
@@ -600,15 +712,9 @@ function finalizeShadowBuild(wrap, succeeded, projDir) {
       if (fs.existsSync(wrap.turboSynctex)) {
         try { fs.copyFileSync(wrap.turboSynctex, wrap.origSynctex); } catch {}
       }
-      // Persist ALL warm auxiliary files back to the real project jobname for non-draft full builds!
+      // Persist ALL warm auxiliary files back to the real project jobname AND .lotusx-build/ for non-draft full builds!
       if (!wrap.isChapterOnly && !wrap.isDraft && projDir) {
-        for (const ext of AUX_EXTS) {
-          const src = path.join(projDir, wrap.wrapperBase + ext);
-          const dst = path.join(projDir, wrap.rootBase + ext);
-          if (fs.existsSync(src)) {
-            try { fs.copyFileSync(src, dst); } catch {}
-          }
-        }
+        persistIntermediatesToCache(projDir, wrap.wrapperBase, wrap.rootBase);
       }
     }
   } catch {}
@@ -665,6 +771,10 @@ function optimizeTectonicArgs(rawArgs, ctx) {
     extra.push('-Z', 'continue-on-errors');
     ctx.appliedContinueOnErrors = true;
   }
+
+  const loggedFlags = [...extra];
+  if (cleaned.includes('--synctex')) loggedFlags.push('--synctex');
+  ctx.lastOptFlags = loggedFlags;
 
   cleaned.splice(insertPos, 0, ...extra);
   return cleaned;
@@ -743,6 +853,13 @@ async function checkInternetQuick() {
 
 async function decideRetryActionAsync(ctx, logText) {
   const caps = probeTectonicCaps();
+  const flagMatch = String(logText || '').match(/(?:unexpected argument|unrecognized option|Found argument|unknown option)[^\n]*(--reruns|--only-cached|--keep-intermediates)/i);
+  if (flagMatch) {
+    const flag = flagMatch[1].toLowerCase();
+    if (flag === '--reruns' && caps.reruns) { caps.reruns = false; return 'flag-retry'; }
+    if (flag === '--only-cached' && caps.onlyCached) { caps.onlyCached = false; return 'flag-retry'; }
+    if (flag === '--keep-intermediates' && caps.keepIntermediates) { caps.keepIntermediates = false; return 'flag-retry'; }
+  }
   const miss = detectMissingTexPackages(logText);
 
   if (ctx.appliedOfflineCache && (miss.isCacheMiss || miss.isNetworkError)) {
@@ -1117,7 +1234,12 @@ function createTurboMiddleware() {
     const t0 = Date.now();
     const body = req.body || {};
     const forceFull = Boolean(body.forceFull);
-    const compileMode = forceFull ? 'full' : (['smart', 'draft', 'full'].includes(body.compileMode) ? body.compileMode : (body.chapterOnly ? 'draft' : 'smart'));
+    const rawMode = String(body.compileMode || '').toLowerCase();
+    const compileMode = forceFull
+      ? 'full'
+      : (rawMode === 'fast'
+          ? 'smart'
+          : (['smart', 'draft', 'full'].includes(rawMode) ? rawMode : ((body.chapterOnly ? 'draft' : 'smart'))));
     const enginePref = ['auto', 'pdflatex', 'tectonic'].includes(body.enginePref) ? body.enginePref : 'auto';
     const allowOffline = body.offlineCache !== false;
     const compatEnabled = body.autoCompat !== false;
@@ -1137,8 +1259,11 @@ function createTurboMiddleware() {
     const isSubActive = Boolean(activeFile && normalizeTexRef(activeFile) !== normalizeTexRef(targetFile));
     const draftSlot = (compileMode === 'draft' && !isSubActive && pack26 && cursorLine > 0) ? pack26.detectDraftCursorSlot(projDir, targetFile, cursorLine) : '';
     const cacheKey = `${project}|${targetFile}|${compileMode}|${compileMode === 'draft' && isSubActive ? activeFile : (draftSlot || 'ALL')}|${enginePref}|${compatEnabled ? 'C1' : 'C0'}`;
-    const targetPdfFull = path.join(projDir, targetFile.replace(/\.tex$/i, '.pdf'));
-    const targetAuxFull = path.join(projDir, targetFile.replace(/\.tex$/i, '.aux'));
+    const targetBase = targetFile.replace(/\.tex$/i, '');
+    const targetPdfFull = path.join(projDir, targetBase + '.pdf');
+    const targetAuxFull = path.join(projDir, targetBase + '.aux');
+    const targetNavFull = path.join(projDir, targetBase + '.nav');
+    const targetBblFull = path.join(projDir, targetBase + '.bbl');
 
     // 1. ZERO-CHANGE INSTANT CACHE HIT (~5ms) — strictly only for cached SUCCESSFUL compiles!
     if (!forceFull && compileMode !== 'full') {
@@ -1148,8 +1273,11 @@ function createTurboMiddleware() {
         pState.stats.cacheHits++;
         pState.stats.lastMs = ms;
         pState.stats.lastMode = 'Cached';
+        const hitLog = String(hit.response.log || '');
+        const hitHdr = `[LoTusX Compile] mode=${compileMode} (Cached) | engine=${pState.lastEngine || 'tectonic'} | flags=cache-hit | passes=0 | elapsed=${(ms / 1000).toFixed(2)}s\n`;
         return res.json({
           ...hit.response,
+          log: hitLog.startsWith('[LoTusX Compile]') ? hitLog : hitHdr + hitLog,
           needsOnline: false,
           turbo: {
             durationMs: ms, cacheHit: true, modeLabel: 'Cached',
@@ -1161,10 +1289,30 @@ function createTurboMiddleware() {
       }
     }
 
-    const { pkgSig, structSig } = extractSignatures(projDir, targetFile, listFilesRecursive);
-    const warmAux = fs.existsSync(targetAuxFull);
+    // Restore persistent intermediates (.aux/.nav/.toc/.out/.bbl...) before validating warm state
+    restoreIntermediatesFromCache(projDir, targetBase);
+
+    const { pkgSig, preambleSig, structSig, isBeamer } = extractSignatures(projDir, targetFile, listFilesRecursive);
+    let warmAux = false;
+    try { warmAux = fs.existsSync(targetAuxFull) && fs.statSync(targetAuxFull).size > 0; } catch {}
+    let warmNav = !isBeamer;
+    if (isBeamer) {
+      try { warmNav = fs.existsSync(targetNavFull) && fs.statSync(targetNavFull).size > 0; } catch { warmNav = false; }
+    }
+    let warmBbl = true;
+    if (warmAux) {
+      try {
+        const auxTxt = fs.readFileSync(targetAuxFull, 'utf8');
+        if (/\\bibdata\{|\\abx@aux@/.test(auxTxt)) {
+          warmBbl = fs.existsSync(targetBblFull) && fs.statSync(targetBblFull).size > 0;
+        }
+      } catch {}
+    }
+    const hasValidIntermediates = warmAux && warmNav && warmBbl;
     const samePkgs = Boolean(pState.lastGoodPkgSig && pState.lastGoodPkgSig === pkgSig);
+    const samePreamble = Boolean(pState.lastGoodPreambleSig && pState.lastGoodPreambleSig === preambleSig);
     const sameStruct = Boolean(pState.lastGoodStructSig && pState.lastGoodStructSig === structSig);
+    const canSinglePass = compileMode === 'smart' && hasValidIntermediates && samePreamble && sameStruct;
 
     const ctx = {
       project,
@@ -1180,13 +1328,18 @@ function createTurboMiddleware() {
       draftNotes: [],
       isChapterOnly: false,
       shadowWrap: null,
-      auxWasCold: !warmAux,
+      auxWasCold: !hasValidIntermediates,
+      warmAux,
+      warmNav,
+      isBeamer,
+      lastOptFlags: [],
       // Always try local cache first when warm (even in Full mode) so offline compiling works seamlessly;
       // decideRetryActionAsync retries online automatically if online & a package is missing!
       useOfflineCache: allowOffline && (hasWarmTectonicCache() || samePkgs),
-      // Smart: 1 pass when warm & structure unchanged, max 2 passes (--reruns 1) on cold/structural edits; Draft: 1 pass + skip synctex; Full: uncapped
-      useSinglePass: compileMode === 'draft' || (compileMode === 'smart' && warmAux && sameStruct),
-      maxReruns: compileMode === 'draft' ? 0 : (compileMode === 'smart' ? (warmAux && sameStruct ? 0 : 1) : null),
+      // Smart/Fast: 1 pass (--reruns 0) when intermediates (.aux/.nav/.bbl) are valid & preamble+structure unchanged;
+      // Draft: 1 pass + skip synctex; Full or changed/cold: uncapped multi-pass so refs/TOC/nav converge cleanly.
+      useSinglePass: compileMode === 'draft' || canSinglePass,
+      maxReruns: compileMode === 'draft' ? 0 : (canSinglePass ? 0 : null),
       skipSynctex: compileMode === 'draft',
       passesRun: 0,
       downloadedPkgs: 0,
@@ -1256,10 +1409,17 @@ function createTurboMiddleware() {
             ? (ctx.draftIsoLabel ? `Draft · ${ctx.draftIsoLabel}` : 'Draft')
             : (ctx.appliedSinglePass ? '1-Pass' : (compileMode === 'full' ? 'Full' : 'Smart')));
 
+      const passesRun = ctx.passesRun || (ctx.appliedSinglePass ? 1 : 2);
       if (isOk) {
         verifiedCacheWarm = true;
         pState.lastGoodPkgSig = pkgSig;
-        if (!ctx.isChapterOnly && compileMode !== 'draft') pState.lastGoodStructSig = structSig;
+        if (!ctx.isChapterOnly && compileMode !== 'draft') {
+          pState.lastGoodPreambleSig = preambleSig;
+          pState.lastGoodStructSig = structSig;
+          if (!ctx.shadowWrap) {
+            persistIntermediatesToCache(projDir, targetBase, targetBase);
+          }
+        }
         if (ctx.pdflatexFallback) pState.preferTectonic = true;
         pState.lastEngine = ctx.actualEngine;
         pState.lastStagedFiles = ctx.shadowWrap && ctx.shadowWrap.stagedFiles ? { ...ctx.shadowWrap.stagedFiles } : {};
@@ -1272,7 +1432,7 @@ function createTurboMiddleware() {
         st.lastEngine = ctx.actualEngine;
         st.lastCompatFixes = [...(ctx.compatFixes || [])];
         st.bestMs = st.bestMs ? Math.min(st.bestMs, ms) : ms;
-        st.recent.unshift({ ms, mode: modeLabel, engine: ctx.actualEngine, passes: ctx.passesRun || 1, dl: ctx.downloadedPkgs || 0, ts: Date.now() });
+        st.recent.unshift({ ms, mode: modeLabel, engine: ctx.actualEngine, passes: passesRun, dl: ctx.downloadedPkgs || 0, ts: Date.now() });
         if (st.recent.length > 8) st.recent.pop();
         st.avgMs = Math.round(st.recent.reduce((a, b) => a + b.ms, 0) / st.recent.length);
 
@@ -1296,6 +1456,14 @@ function createTurboMiddleware() {
       }
 
       if (payload && typeof payload === 'object') {
+        if (!ctx.cancelled) {
+          const logStr = String(payload.log || '');
+          if (!logStr.startsWith('[LoTusX Compile]')) {
+            const flagsTxt = (ctx.lastOptFlags && ctx.lastOptFlags.length) ? ctx.lastOptFlags.join(' ') : 'default';
+            const hdr = `[LoTusX Compile] mode=${compileMode} (${modeLabel}) | engine=${ctx.actualEngine} | flags=${flagsTxt} | passes=${passesRun} | warmAux=${ctx.warmAux ? 'yes' : 'no'}${ctx.isBeamer ? ` | warmNav=${ctx.warmNav ? 'yes' : 'no'}` : ''} | elapsed=${(ms / 1000).toFixed(2)}s\n`;
+            payload.log = hdr + logStr;
+          }
+        }
         if (!isOk && !ctx.cancelled && ctx.needsOnline) {
           payload.needsOnline = true;
           payload.missingResources = Array.isArray(ctx.missingResources) ? ctx.missingResources.slice(0, 12) : [];
@@ -1312,7 +1480,7 @@ function createTurboMiddleware() {
           chapterOnly: Boolean(ctx.isChapterOnly),
           singlePass: Boolean(ctx.appliedSinglePass),
           offlineCached: Boolean(ctx.appliedOfflineCache),
-          passes: ctx.passesRun || (ctx.appliedSinglePass ? 1 : 2),
+          passes: passesRun,
           downloadedPkgs: ctx.downloadedPkgs || 0,
           compatFixes: [...(ctx.compatFixes || [])]
         };

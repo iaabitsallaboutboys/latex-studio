@@ -717,6 +717,17 @@ app.post('/api/projects/:project/clean', (req, res) => {
     }
   }
   walkClean(projDir);
+  const buildCacheDir = path.join(projDir, '.lotusx-build');
+  if (fs.existsSync(buildCacheDir)) {
+    const cacheRes = removeCacheDir(buildCacheDir);
+    removed += cacheRes.removedFiles;
+  }
+  try {
+    const p21 = require('./pack21-turbo-compile');
+    if (typeof p21.clearProjectCompileCache === 'function') {
+      p21.clearProjectCompileCache(project, projDir);
+    }
+  } catch (err) { dbg('clearProjectCompileCache on /clean failed', err); }
   res.json({ ok: true, removed });
 });
 
@@ -787,6 +798,12 @@ function removeAuxFiles(projDir) {
     }
   };
   walk(projDir);
+  try {
+    const buildCacheDir = path.join(projDir, '.lotusx-build');
+    if (fs.existsSync(buildCacheDir) && fs.readdirSync(buildCacheDir).length === 0) {
+      fs.rmdirSync(buildCacheDir);
+    }
+  } catch {}
   return { removedFiles, freedBytes };
 }
 
@@ -1135,14 +1152,52 @@ app.get('/api/projects-summary', (req, res) => {
         dbg(`projects-summary read failed: ${name}/${rootFile}`, err);
       }
     }
-    const preferredPdf = rootFile ? rootFile.replace(/\.tex$/i, '.pdf') : null;
-    const pdfRel = (preferredPdf && files.includes(preferredPdf))
-      ? preferredPdf
-      : (files.find(f => f.endsWith('.pdf')) || null);
+    const preferredPdfs = [];
+    try {
+      const metaPath = path.join(dir, '.latex-studio.json');
+      if (fs.existsSync(metaPath)) {
+        const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+        const savedRoot = meta && typeof meta.rootFile === 'string'
+          ? meta.rootFile.trim().replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '')
+          : '';
+        if (savedRoot) {
+          preferredPdfs.push(savedRoot.replace(/\.tex$/i, '.pdf'));
+          preferredPdfs.push(path.posix.basename(savedRoot).replace(/\.tex$/i, '.pdf'));
+        }
+      }
+    } catch {}
+    if (rootFile) {
+      preferredPdfs.push(rootFile.replace(/\.tex$/i, '.pdf'));
+      preferredPdfs.push(path.posix.basename(rootFile).replace(/\.tex$/i, '.pdf'));
+    }
+
+    const pdfFiles = files.filter(f => f.toLowerCase().endsWith('.pdf'));
+    const pdfLowerMap = new Map(pdfFiles.map(f => [f.toLowerCase(), f]));
+    let pdfRel = null;
+    for (const cand of preferredPdfs) {
+      const hit = pdfLowerMap.get(String(cand || '').toLowerCase());
+      if (hit) { pdfRel = hit; break; }
+    }
+    if (!pdfRel) {
+      pdfRel = pdfLowerMap.get('main.pdf') || pdfFiles.find(f => f.toLowerCase().endsWith('/main.pdf')) || null;
+    }
+    let pdfMtime = updatedAt;
+    if (!pdfRel && pdfFiles.length) {
+      let newestMs = -1;
+      for (const f of pdfFiles) {
+        try {
+          const st = fs.statSync(path.join(dir, f));
+          if (st.size > 0 && st.mtimeMs >= newestMs) {
+            newestMs = st.mtimeMs;
+            pdfRel = f;
+            pdfMtime = st.mtimeMs;
+          }
+        } catch {}
+      }
+    }
     let pdfUrl = null;
     if (pdfRel) {
-      let pdfMtime = updatedAt;
-      try { pdfMtime = fs.statSync(path.join(dir, pdfRel)).mtimeMs || updatedAt; } catch {}
+      try { pdfMtime = fs.statSync(path.join(dir, pdfRel)).mtimeMs || pdfMtime || updatedAt; } catch {}
       const enc = pdfRel.split('/').map(encodeURIComponent).join('/');
       pdfUrl = `/files/${encodeURIComponent(name)}/${enc}?t=${Math.floor(pdfMtime)}`;
     }

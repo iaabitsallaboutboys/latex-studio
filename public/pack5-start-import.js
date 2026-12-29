@@ -1261,9 +1261,10 @@
   // 3. STARTUP ROUTING (Always Open on Home Menu)
   // =========================================================================
   const _urlParams = new URLSearchParams(window.location.search);
-  if (_urlParams.has('fresh')) {
+  if (_urlParams.has('fresh') || _urlParams.has('launchElapsed')) {
     try {
       _urlParams.delete('fresh');
+      _urlParams.delete('launchElapsed');
       const cleanQs = _urlParams.toString();
       window.history.replaceState(null, '', window.location.pathname + (cleanQs ? '?' + cleanQs : '') + window.location.hash);
     } catch {}

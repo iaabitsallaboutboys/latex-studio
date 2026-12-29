@@ -878,10 +878,10 @@
     }
   }
 
-  async function refreshEnrichment() {
+  async function refreshEnrichment(force = false) {
     const body = document.getElementById('homeBody');
     const alreadyEnriched = Boolean(body && body.querySelector('[data-p18-enriched="1"]'));
-    if (!alreadyEnriched) {
+    if (force || !alreadyEnriched) {
       try {
         const res = await fetch('/api/home/enrich');
         if (res.ok) enrichCache = await res.json();
@@ -890,6 +890,7 @@
     enhanceHomeDashboard();
     fetchAndRenderTemplatesShelf();
   }
+  window.__lsRefreshHomeEnrichment = refreshEnrichment;
 
   // Observe #homeBody re-renders (run 1 frame after Pack 13 attaches .save-tpl-btn!)
   const homeBody = document.getElementById('homeBody');
