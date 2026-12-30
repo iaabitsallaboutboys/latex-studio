@@ -1833,10 +1833,10 @@
         storage: { summary: `${stats.fileCount} cached TeX Live files (${mb} MB)` },
         kits: [{
           id: 'starter',
-          name: 'Offline Starter Pack (Article, Beamer & Math)',
+          name: 'Offline Starter Pack (Article, Beamer, TikZ & tcolorbox)',
           ready: stats.fileCount > 0,
           installed: stats.fileCount > 0,
-          desc: 'Pre-cache packages needed to compile starter templates offline.'
+          desc: 'Pre-cache core Article, Beamer, Math, TikZ & tcolorbox packages for fast offline compiles.'
         }],
         setup: wasmPrewarmState
       });
@@ -3203,10 +3203,12 @@
       }
       if (sub === 'clean' || sub === 'clear-draft-bg-cache') {
         compileHashCache.delete(project);
+        if (wasmCompiler && typeof wasmCompiler.invalidateAux === 'function') wasmCompiler.invalidateAux();
         return jsonResponse({ ok: true, removed: 0 });
       }
       if (sub === 'turbo-clear-cache') {
         compileHashCache.delete(project);
+        if (wasmCompiler && typeof wasmCompiler.invalidateAux === 'function') wasmCompiler.invalidateAux();
         return jsonResponse({ ok: true });
       }
       if (sub === 'compile-progress') {
@@ -3345,11 +3347,30 @@
             filesMap: fmap,
             mainFile,
             autoRerun: compileMode !== 'draft',
+            compileMode,
+            forceFull,
+            projectKey: project,
             onProgress: (info) => {
+              const phaseText = info.label || 'Compiling…';
               compileProgressMap.set(project, {
                 active: true,
-                progress: { phase: info.label || 'Compiling…', percent: info.percent || 50 }
+                progress: { phase: phaseText, percent: info.percent || 50 }
               });
+              if (info.stage === 'fetch') {
+                global.__lsCompilePhase = phaseText;
+                const stTxt = document.getElementById('statusText');
+                if (stTxt) stTxt.textContent = phaseText;
+                if (typeof global.__lsUpdateLiveStatus === 'function') {
+                  global.__lsUpdateLiveStatus({
+                    compiling: true,
+                    rawPhase: phaseText,
+                    setup: typeof info.percent === 'number' ? { percent: info.percent } : undefined
+                  });
+                }
+                document.querySelectorAll('.ls-wasm-badge .ls-wasm-lbl').forEach((lbl) => {
+                  lbl.textContent = phaseText;
+                });
+              }
             }
           });
 
@@ -4196,8 +4217,36 @@
     openWebStarterModal();
   }
 
+  function applyWebEngineTitle() {
+    const titleEl = document.getElementById('compilerOutputTitle') || document.querySelector('#logDrawer .log-head > span');
+    if (titleEl && /Tectonic/i.test(titleEl.textContent || '')) {
+      titleEl.textContent = 'Compiler Output (WebAssembly pdfTeX)';
+    }
+  }
+
+  let wasmPrehydrateScheduled = false;
+  function scheduleWasmPrehydrate() {
+    if (wasmPrehydrateScheduled || !wasmCompiler) return;
+    wasmPrehydrateScheduled = true;
+    const kick = () => {
+      if (wasmCompiler.status === 'idle') {
+        wasmCompiler.ensureReady().then(() => {
+          refreshWasmBadge();
+        }).catch(() => {});
+      }
+    };
+    if (typeof global.requestIdleCallback === 'function') {
+      global.requestIdleCallback(kick, { timeout: 2200 });
+    } else {
+      setTimeout(kick, 1200);
+    }
+  }
+
   function scheduleStarterPrompt() {
-    const run = () => setTimeout(() => { maybePromptWebStarterPack(); }, 450);
+    const run = () => {
+      scheduleWasmPrehydrate();
+      setTimeout(() => { maybePromptWebStarterPack(); }, 450);
+    };
     if (global.__lsSplashDone) run();
     else global.addEventListener('ls-splash-done', run, { once: true });
   }
@@ -4205,6 +4254,7 @@
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
       injectWebModeStyles();
+      applyWebEngineTitle();
       attachSettingsObserver();
       installOverlayWatchdog();
       scheduleStarterPrompt();
@@ -4213,6 +4263,7 @@
     });
   } else {
     injectWebModeStyles();
+    applyWebEngineTitle();
     attachSettingsObserver();
     installOverlayWatchdog();
     scheduleStarterPrompt();
@@ -4220,6 +4271,8 @@
     setTimeout(hideImpossibleWorkflowRows, 900);
   }
   global.addEventListener('load', () => {
+    applyWebEngineTitle();
+    scheduleWasmPrehydrate();
     setTimeout(mountWasmBadges, 1200);
     setTimeout(hideImpossibleWorkflowRows, 1500);
   });

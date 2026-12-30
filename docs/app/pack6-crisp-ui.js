@@ -823,20 +823,37 @@
     return wrap;
   }
 
-  function renderVisibleQueue(stage, seq) {
+  function renderVisibleQueue(stage, seq, isLargePdf) {
     const wraps = [...stage.querySelectorAll('.pdf-page-wrap')];
     if (!wraps.length) return;
     const viewTop = pdfContainer.scrollTop;
     const viewH = pdfContainer.clientHeight || 600;
     const viewBot = viewTop + viewH;
     const viewMid = viewTop + viewH * 0.5;
-    const nearMargin = 600;
 
-    const visible = wraps.filter(w => {
-      const top = w.offsetTop;
-      const bot = top + w.offsetHeight;
-      return bot >= viewTop - nearMargin && top <= viewBot + nearMargin;
-    });
+    let visible = [];
+    if (isLargePdf) {
+      // Strictly render visible viewport pages + 1-2 neighbor pages immediately for 20+ page PDFs
+      const visIndices = [];
+      for (let i = 0; i < wraps.length; i++) {
+        const top = wraps[i].offsetTop;
+        const bot = top + wraps[i].offsetHeight;
+        if (bot >= viewTop && top <= viewBot) visIndices.push(i);
+      }
+      const firstIdx = visIndices.length ? Math.max(0, visIndices[0] - 1) : 0;
+      const lastIdx = visIndices.length
+        ? Math.min(wraps.length - 1, visIndices[visIndices.length - 1] + 2)
+        : Math.min(wraps.length - 1, 2);
+      for (let i = firstIdx; i <= lastIdx; i++) visible.push(wraps[i]);
+    } else {
+      const nearMargin = 600;
+      visible = wraps.filter(w => {
+        const top = w.offsetTop;
+        const bot = top + w.offsetHeight;
+        return bot >= viewTop - nearMargin && top <= viewBot + nearMargin;
+      });
+    }
+
     visible.sort((a, b) => {
       const ca = Math.abs((a.offsetTop + a.offsetHeight * 0.5) - viewMid);
       const cb = Math.abs((b.offsetTop + b.offsetHeight * 0.5) - viewMid);
@@ -981,17 +998,19 @@
       pdfContainer.scrollLeft = Math.max(0, Math.min(restoreLeft, Math.max(0, pdfContainer.scrollWidth - pdfContainer.clientWidth)));
     }
 
-    // Prioritized offscreen render for visible pages first (concurrency 2)
-    renderVisibleQueue(stage, seq);
+    // Prioritized offscreen render for visible pages first (strictly visible + 1-2 neighbors for 20+ page PDFs)
+    const isLargePdf = numPages >= 20;
+    renderVisibleQueue(stage, seq, isLargePdf);
 
     // Lazily render adjacent/scrolled pages at Ultra-Crisp HiDPI
+    const obsMarginPx = isLargePdf ? Math.max(180, Math.min(450, Math.round(baseH * 1.5))) : 900;
     pageObserver = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         if (entry.isIntersecting) {
           renderSingleCrispPage(entry.target, seq);
         }
       }
-    }, { root: pdfContainer, rootMargin: '900px 0px' });
+    }, { root: pdfContainer, rootMargin: `${obsMarginPx}px 0px` });
 
     stage.querySelectorAll('.pdf-page-wrap').forEach(w => pageObserver.observe(w));
 

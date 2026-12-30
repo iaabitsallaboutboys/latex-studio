@@ -157,11 +157,30 @@ function resolvePdfPath() {
     return candidates[0];
 }
 
+function checkHasAux() {
+    var mainNoExt = String(self.mainfile || "main.tex").replace(/\.(?:tex|ltx)$/i, "");
+    var base = mainNoExt.split("/").pop();
+    var candidates = [
+        WORKROOT + "/" + mainNoExt + ".aux",
+        WORKROOT + "/" + base + ".aux",
+        WORKROOT + "/" + mainNoExt + ".nav",
+        WORKROOT + "/" + base + ".nav"
+    ];
+    for (var i = 0; i < candidates.length; i++) {
+        try {
+            var st = FS.stat(candidates[i]);
+            if (st && st.size > 0) return true;
+        } catch (_) {}
+    }
+    return false;
+}
+
 function compileLaTeXRoutine(runBibtex) {
     prepareExecutionContext();
     var setMainFunction = cwrap("setMainEntry", "number", ["string"]);
     setMainFunction(self.mainfile);
     var status = _compileLaTeX();
+    var hasAux = checkHasAux();
     if (status === 0) {
         if (runBibtex !== false) {
             try { _compileBibtex(); } catch (_) {}
@@ -176,6 +195,7 @@ function compileLaTeXRoutine(runBibtex) {
                 "result": "failed",
                 "status": status,
                 "log": self.memlog,
+                "hasAux": hasAux,
                 "offlineMisses": self.offlineMisses.slice(),
                 "fetchFailures": self.fetchFailures.slice(),
                 "cmd": "compile"
@@ -188,6 +208,7 @@ function compileLaTeXRoutine(runBibtex) {
             "status": status,
             "log": self.memlog,
             "pdf": pdfCopy.buffer,
+            "hasAux": hasAux,
             "fetchedCount": self.fetchCount,
             "fetchedBytes": self.fetchBytes,
             "offlineMisses": self.offlineMisses.slice(),
@@ -199,6 +220,7 @@ function compileLaTeXRoutine(runBibtex) {
             "result": "failed",
             "status": status,
             "log": self.memlog,
+            "hasAux": hasAux,
             "fetchedCount": self.fetchCount,
             "fetchedBytes": self.fetchBytes,
             "offlineMisses": self.offlineMisses.slice(),
@@ -235,6 +257,19 @@ function writeFileRoutine(filename, content) {
         self.postMessage({ "result": "ok", "cmd": "writefile" });
     } catch (err) {
         self.postMessage({ "result": "failed", "cmd": "writefile", "error": String(err) });
+    }
+}
+
+function deleteFileRoutine(filename) {
+    try {
+        var target = String(filename || "");
+        if (!target.startsWith("/")) {
+            target = WORKROOT + "/" + target.replace(/^\/+/, "");
+        }
+        try { FS.unlink(target); } catch (_) {}
+        self.postMessage({ "result": "ok", "cmd": "deletefile" });
+    } catch (err) {
+        self.postMessage({ "result": "failed", "cmd": "deletefile", "error": String(err) });
     }
 }
 
@@ -476,6 +511,14 @@ function kpse_find_file_impl(nameptr, format, _mustexist) {
         self.pendingTex200[cacheKey] = savepath;
         self.fetchCount += 1;
         self.fetchBytes += bytes.byteLength;
+        var streamCopy = new Uint8Array(bytes);
+        self.postMessage({
+            "cmd": "cache-file",
+            "cacheType": "tex200",
+            "cacheKey": cacheKey,
+            "path": savepath,
+            "data": streamCopy.buffer
+        }, [streamCopy.buffer]);
         self.postMessage({
             "cmd": "progress",
             "phase": "cached",
@@ -487,6 +530,11 @@ function kpse_find_file_impl(nameptr, format, _mustexist) {
     } else if (result.status === 301 || result.status === 404) {
         self.texlive404_cache[cacheKey] = 1;
         self.pendingTex404[cacheKey] = 1;
+        self.postMessage({
+            "cmd": "cache-404",
+            "cacheType": "tex404",
+            "cacheKey": cacheKey
+        });
         return 0;
     } else if (result.reason === "offline") {
         recordOfflineMiss(reqname);
@@ -539,6 +587,14 @@ function kpse_find_pk_impl(nameptr, dpi) {
         self.pendingPk200[cacheKey] = savepath;
         self.fetchCount += 1;
         self.fetchBytes += bytes.byteLength;
+        var pkCopy = new Uint8Array(bytes);
+        self.postMessage({
+            "cmd": "cache-file",
+            "cacheType": "pk200",
+            "cacheKey": cacheKey,
+            "path": savepath,
+            "data": pkCopy.buffer
+        }, [pkCopy.buffer]);
         self.postMessage({
             "cmd": "progress",
             "phase": "cached",
@@ -550,6 +606,11 @@ function kpse_find_pk_impl(nameptr, dpi) {
     } else if (result.status === 301 || result.status === 404) {
         self.pk404_cache[cacheKey] = 1;
         self.pendingPk404[cacheKey] = 1;
+        self.postMessage({
+            "cmd": "cache-404",
+            "cacheType": "pk404",
+            "cacheKey": cacheKey
+        });
         return 0;
     } else if (result.reason === "offline") {
         recordOfflineMiss(reqname);

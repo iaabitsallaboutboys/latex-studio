@@ -238,43 +238,66 @@
       color: var(--muted);
       margin-top: 1px;
     }
-    .ls-sp-stat-tile {
+    button.ls-sp-stat-tile {
       cursor: pointer;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
+      gap: 2px;
+      height: auto;
+      min-height: 44px;
+      width: 100%;
+      line-height: 1.2;
       font-family: inherit;
-      padding: 6px 4px;
+      padding: 7px 4px;
+      overflow: visible;
       transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
     }
-    .ls-sp-stat-tile:hover {
+    button.ls-sp-stat-tile b {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.15;
+      color: var(--text);
+      flex-shrink: 0;
+      overflow: visible;
+    }
+    button.ls-sp-stat-tile span {
+      display: block;
+      font-size: 9.8px;
+      line-height: 1.15;
+      color: var(--muted);
+      margin-top: 0;
+      flex-shrink: 0;
+    }
+    button.ls-sp-stat-tile:hover {
       background: var(--panel-2);
       border-color: var(--border-strong);
       transform: translateY(-1px);
     }
-    .ls-sp-stat-tile.has-err {
+    button.ls-sp-stat-tile.has-err {
       border-color: rgba(248, 113, 113, 0.45);
       background: rgba(248, 113, 113, 0.1);
     }
-    .ls-sp-stat-tile.has-err b,
-    .ls-sp-stat-tile.has-err span {
+    button.ls-sp-stat-tile.has-err b,
+    button.ls-sp-stat-tile.has-err span {
       color: #fca5a5;
     }
-    .ls-sp-stat-tile.has-warn {
+    button.ls-sp-stat-tile.has-warn {
       border-color: rgba(245, 158, 11, 0.45);
       background: rgba(245, 158, 11, 0.1);
     }
-    .ls-sp-stat-tile.has-warn b,
-    .ls-sp-stat-tile.has-warn span {
+    button.ls-sp-stat-tile.has-warn b,
+    button.ls-sp-stat-tile.has-warn span {
       color: #fbbf24;
     }
-    [data-theme="light"] .ls-sp-stat-tile.has-err b,
-    [data-theme="light"] .ls-sp-stat-tile.has-err span {
+    [data-theme="light"] button.ls-sp-stat-tile.has-err b,
+    [data-theme="light"] button.ls-sp-stat-tile.has-err span {
       color: #b91c1c;
     }
-    [data-theme="light"] .ls-sp-stat-tile.has-warn b,
-    [data-theme="light"] .ls-sp-stat-tile.has-warn span {
+    [data-theme="light"] button.ls-sp-stat-tile.has-warn b,
+    [data-theme="light"] button.ls-sp-stat-tile.has-warn span {
       color: #b45309;
     }
     .ls-sp-errbox {
